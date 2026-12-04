@@ -703,6 +703,8 @@ The owner's ask from 2026-12-04: a vehicle for going deep fast, so the far dive 
 - Sound: a thruster hum pitched by throttle, a ballast blow on a fast rise, hull scrape, and the sonar ping. CC0 sources, credited.
 - The water hull mask (`water/hull-mask.ts`) covers it at the surface so the sea doesn't draw inside the dome.
 
+**Status (`sub-model`): the shape and the model are built; it isn't in the world yet.** The owner's call changed two things above: it seats **six** (the pilot in the dome, five behind), so the hull is about 7.5 m long and 3.9 m wide over the thruster guards, and the model is **authored in code** (`client/src/sub-model.ts`, from the numbers in `shared/sub.ts`), not the Sketchfab one: three draws (vertex-coloured body, acrylic, lamp lenses), about 18k, 6k and 1.5k triangles at the three levels of detail, nothing to download. Still to do: handling and collision, the berth and hire, seats and lock-out, the wire, the view (lights, dome camera, HUD, sound).
+
 **Size:** medium to large. Two or three PRs, about a week of thread work: (a) `sub.ts` handling, collision and tests; (b) server berth, rental, seats, lock-out, damage, protocol, e2e; (c) client model, lights, dome view, HUD, touch controls, sound, perf checks and screenshots.
 
 #### Open questions for the owner
