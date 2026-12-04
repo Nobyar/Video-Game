@@ -77,3 +77,23 @@ export function insideSubCabin(x: number, y: number, z: number): boolean {
 
 /** The pilot's eye, looking out through the dome (the dome view's camera). */
 export const SUB_PILOT_EYE = { x: 0, y: SEAT_Y + SUB_SEATED_HEAD - 0.08, z: SUB_SEATS[0]!.z - 0.1 } as const;
+
+/**
+ * As a vehicle the sub is a boat (boat.ts SUB): its vehicle origin is at the waterline when she floats, with the hull's
+ * axis this far under it, so the dome's crown and the hatch stand clear of the water at the berth.
+ */
+export const SUB_FLOAT = 0.55;
+/** Rising and diving on ballast and the vertical thrusters, m/s. */
+export const SUB_VERTICAL = 2.5;
+/** Bow-up or bow-down at full speed while changing depth, rad (about 20 degrees). */
+export const SUB_PITCH = 0.35;
+/**
+ * Her origin this far under the waterline (m), she is clear of every keel: surface traffic passes over her, and she
+ * steers by the seabed and the shore instead of the hulls round her.
+ */
+export const SUB_DEEP = 3;
+/** She keeps this much water under the skids, and climbs a rise in the bottom no higher than SUB_STEP in one move. */
+export const SUB_CLEARANCE = 0.12;
+export const SUB_STEP = 0.8;
+/** A swimmer boards within this height of the hatch (m): from the jetty or the water when she floats, alongside her when she's down. */
+export const SUB_HATCH_REACH = 3.2;
