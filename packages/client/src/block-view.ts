@@ -164,21 +164,36 @@ const SEAWALL_FOOT = WATER_LEVEL - 2.6;
  * The mainland's ground: sidewalk paving over the land, asphalt along each road's own span, paint,
  * and a concrete seawall round the edge. The bay itself is water/water.ts.
  */
-export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Material; sidewalk: THREE.Material; concrete: THREE.Material; sand: THREE.Material; grass: THREE.Material }): { group: THREE.Group; dispose(): void } {
+export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Material; sidewalk: THREE.Material; concrete: THREE.Material; sand: THREE.Material; grass: THREE.Material }, distant?: (box: THREE.Box3) => boolean): { group: THREE.Group; far: THREE.Group; dispose(): void } {
   const group = new THREE.Group();
   group.name = 'streets';
   // Over a bridge the road, sidewalks and paint ride its raised deck.
   const decks = bridgesOf(layout.lands);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => groundRect(x0, x1, z0, z1, y, decks);
   const geometries: THREE.BufferGeometry[] = [];
+  // Parts that lie wholly where `distant` says (the eastern islands' ground, from main.ts) are merged apart from the
+  // rest, in a group of their own the game hides from far off: merged in, their triangles were drawn in every view. A
+  // part that reaches back out of there (the highway's one long strip of asphalt) stays with the rest.
+  const far = new THREE.Group();
+  far.name = 'streets-far';
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
-    const merged = mergeGeometries(parts);
+    const away = distant
+      ? parts.filter((p) => {
+          p.computeBoundingBox();
+          return distant(p.boundingBox!);
+        })
+      : [];
+    const sets: [THREE.BufferGeometry[], THREE.Group, string][] = [[away.length ? parts.filter((p) => !away.includes(p)) : parts, group, name], [away, far, `${name}-far`]];
+    for (const [list, into, label] of sets) {
+      if (!list.length) continue;
+      const merged = mergeGeometries(list);
+      geometries.push(merged);
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.name = label;
+      mesh.receiveShadow = true;
+      into.add(mesh);
+    }
     for (const p of parts) p.dispose();
-    geometries.push(merged);
-    const mesh = new THREE.Mesh(merged, material);
-    mesh.name = name;
-    mesh.receiveShadow = true;
-    group.add(mesh);
   };
   // The decks on piles (DOCK_LANDS) are dock-view.ts's, not paving.
   // Pools sunk into a land (Palazzo Mare's and Casa Luma's on Lantern Point, the casino terrace's) are cut out of its
@@ -283,8 +298,10 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const paintMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   add(paint, paintMaterial, 'road-paint');
 
+  group.add(far);
   return {
     group,
+    far,
     dispose() {
       for (const g of geometries) g.dispose();
       paintMaterial.dispose();

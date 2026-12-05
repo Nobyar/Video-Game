@@ -207,32 +207,45 @@ export class Causeway {
   private readonly drawn: number[] = [];
 
   /** seabed: the bay floor's height, where columns and piers stand. */
-  constructor(materials: CausewayMaterials, seabed: number, bridges: readonly BridgeSpec[] = BRIDGES, street?: StreetMaterials) {
+  /**
+   * The fixed parts (deck, piers, parapets, lamps) of the bridges named in `distant`, merged apart from the others' so
+   * the game can hide them from far off (main.ts): merged in, a bridge across the bay was drawn in every view.
+   */
+  readonly far = new THREE.Group();
+
+  constructor(materials: CausewayMaterials, seabed: number, bridges: readonly BridgeSpec[] = BRIDGES, street?: StreetMaterials, distant: ReadonlySet<string> = new Set()) {
     this.group.name = 'causeway';
+    this.far.name = 'causeway-far';
+    this.group.add(this.far);
     this.bridges = bridges;
-    const parts: Record<keyof CausewayMaterials | 'lamps', THREE.BufferGeometry[]> = { concrete: [], metal: [], stucco: [], lamps: [] };
+    type Parts = Record<keyof CausewayMaterials | 'lamps', THREE.BufferGeometry[]>;
+    const parts: Parts = { concrete: [], metal: [], stucco: [], lamps: [] };
+    const away: Parts = { concrete: [], metal: [], stucco: [], lamps: [] };
     for (const c of bridges) {
       // Each bridge is built in its own frame (bridge.ts) and turned onto the world: an east-west one a quarter turn.
-      const before = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.length])) as Record<keyof typeof parts, number>;
-      this.build(c, parts, seabed);
+      const into = distant.has(c.name) ? away : parts;
+      const before = Object.fromEntries(Object.entries(into).map(([k, v]) => [k, v.length])) as Record<keyof Parts, number>;
+      this.build(c, into, seabed);
       if (c.axis !== 'ew') continue;
       const turn = new THREE.Matrix4().makeRotationY(frameTurn(c));
-      for (const [k, list] of Object.entries(parts) as [keyof typeof parts, THREE.BufferGeometry[]][]) for (const g of list.slice(before[k])) g.applyMatrix4(turn);
+      for (const [k, list] of Object.entries(into) as [keyof Parts, THREE.BufferGeometry[]][]) for (const g of list.slice(before[k])) g.applyMatrix4(turn);
     }
 
     this.lampHeads = new THREE.MeshStandardNodeMaterial({ color: 0x222222, roughness: 0.4, emissive: 0xffc48a, emissiveIntensity: 0 });
     this.owned.push(this.lampHeads);
     const lookup: Record<keyof typeof parts, THREE.Material> = { ...materials, lamps: this.lampHeads };
-    for (const [name, list] of Object.entries(parts) as [keyof typeof parts, THREE.BufferGeometry[]][]) {
-      if (!list.length) continue;
-      const merged = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
-      for (const g of list) g.dispose();
-      this.geometries.push(merged);
-      const mesh = new THREE.Mesh(merged, lookup[name]);
-      mesh.name = `causeway-${name}`;
-      mesh.castShadow = name !== 'lamps';
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
+    for (const [set, into, suffix] of [[parts, this.group, ''], [away, this.far, '-far']] as const) {
+      for (const [name, list] of Object.entries(set) as [keyof Parts, THREE.BufferGeometry[]][]) {
+        if (!list.length) continue;
+        const merged = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+        for (const g of list) g.dispose();
+        this.geometries.push(merged);
+        const mesh = new THREE.Mesh(merged, lookup[name]);
+        mesh.name = `causeway-${name}${suffix}`;
+        mesh.castShadow = name !== 'lamps';
+        mesh.receiveShadow = true;
+        into.add(mesh);
+      }
     }
 
     // The moving parts, each one instanced draw for every bridge (all the bridges share a width and deck depth).
