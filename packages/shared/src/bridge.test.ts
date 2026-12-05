@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bentPositions, BRIDGE_PARAPET, BRIDGE_RISE, DECK_DEPTH, LEAF_LENGTH, LEAF_OPEN, LeafPhase, leafAngle, MIN_CLOSED_TICKS, PHASE_TICKS, bridgeSurface, bridgesOf, clearanceAt, deckAt, overBridge, rampGrade, stepBridge, tallBoatAt, barred, gateLines } from './bridge';
+import { bentPositions, BRIDGE_PARAPET, BRIDGE_RISE, DECK_DEPTH, LEAF_LENGTH, LEAF_OPEN, LeafPhase, leafAngle, MIN_CLOSED_TICKS, PHASE_TICKS, bridgeSurface, bridgesOf, clearanceAt, deckAt, overBridge, rampGrade, stepBridge, tallBoatAt, barred, gateLines, toLocal, toWorld } from './bridge';
 import { initPhysics } from './physics';
 import { Simulation } from './sim';
 import { TICK_DT } from './constants';
@@ -18,8 +18,8 @@ const bridges = bridgesOf(CITY.lands);
 const causeway = bridges.find((b) => b.name === 'Causeway')!;
 
 describe('bridges', () => {
-  it('finds the causeway, the Lantern Bridge and the airport drawbridge', () => {
-    expect(bridges.map((b) => b.name).sort()).toEqual(['Airport bridge', 'Causeway', 'Lantern Bridge']);
+  it('finds the causeway, the Lantern Bridge, the airport drawbridge and the Boomer Key Bridge', () => {
+    expect(bridges.map((b) => b.name).sort()).toEqual(['Airport bridge', 'Boomer Key Bridge', 'Causeway', 'Lantern Bridge']);
   });
 
   it('climbs smoothly from street level to the crest and down again, no steeper than about 8.5%', () => {
@@ -260,18 +260,20 @@ describe('the drawbridge', () => {
     for (const b of bridges) {
       for (const dir of [1, -1]) {
         const s = new Simulation(CITY);
-        const yaw = dir > 0 ? 0 : Math.PI;
-        const z0 = dir > 0 ? b.south + 20 : b.north - 20;
-        s.setVehicle({ ...createVehicle(900, b.x + dir * 3, z0, yaw), speed: 58, driver: 1 });
-        s.setPlayer(1, { x: b.x + dir * 3, y: 0, z: z0, vx: 0, vz: 0, yaw, vehicle: 900 });
+        // In the bridge's own frame (an east-west bridge's is the world turned a quarter: toLocal), then in the world.
+        const yaw = (dir > 0 ? 0 : Math.PI) - (b.axis === 'ew' ? Math.PI / 2 : 0);
+        const [x0, z0] = toWorld(b, b.x + dir * 3, dir > 0 ? b.south + 20 : b.north - 20);
+        s.setVehicle({ ...createVehicle(900, x0, z0, yaw), speed: 58, driver: 1 });
+        s.setPlayer(1, { x: x0, y: 0, z: z0, vx: 0, vz: 0, yaw, vehicle: 900 });
         let crossed = false;
         for (let i = 0; i < 30 * 4 && !crossed; i++) {
           s.applyInput(1, { seq: i + 1, moveX: 0, moveZ: -1, yaw, buttons: 0 }, TICK_DT);
           const v = s.vehicles.get(900)!;
           expect(v.vy).toBeUndefined();
-          const deck = deckAt(b, v.z);
+          const along = toLocal(b, v.x, v.z)[1];
+          const deck = deckAt(b, along);
           if (overBridge(b, v.x, v.z) && deck) expect(v.y).toBeCloseTo(deck.h, 1);
-          crossed = dir > 0 ? v.z < b.north - 5 : v.z > b.south + 5;
+          crossed = dir > 0 ? along < b.north - 5 : along > b.south + 5;
         }
         expect(crossed).toBe(true);
         s.dispose();

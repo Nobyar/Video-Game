@@ -7,6 +7,7 @@ import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
 import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
 import { airportTowerStatics } from './world/airport-tower';
+import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { hasNavalPort, navalPortStatics } from './world/naval-port';
 import { battleshipStatics, GANGWAY_RAIL_GAP, type RailGap } from './world/battleship';
@@ -234,6 +235,8 @@ export class PhysicsWorld {
   private poolFloors = new Set<number>();
   /** Whether the layout has Palma de Sal's quay (the casino terrace's pool and turntables). */
   private quay = false;
+  /** Whether the layout has the Mudshark Tunnel (world/mudshark-tunnel.ts): its road under the ground and the sea. */
+  readonly tunnel: boolean;
   private feeler = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, FEELER_RADIUS);
   /** The invisible walls over the seawalls' parapets, by handle: shots and sight lines pass through them. */
   private rails = new Set<number>();
@@ -297,6 +300,9 @@ export class PhysicsWorld {
     // And the casino terrace's pool in the resort quay.
     const quay = layout.lands.some((l) => l.name === PALMA_QUAY.name);
     if (quay) this.pits.push(TERRACE_PIT);
+    // The Mudshark Tunnel's open cuts: the ground taken away down to its road (its deck is the floor there).
+    this.tunnel = hasTunnel(layout.lands);
+    const cuts = this.tunnel ? TUNNEL_CUTS : [];
     for (const l of layout.lands) {
       if (l.kind === 'bridge') continue;
       // An isle's ground and beaches are one heightfield over its coast (isleGround).
@@ -308,7 +314,7 @@ export class PhysicsWorld {
       }
       // The slab, in pieces round every pit inside it (Lantern Point holds two: Palazzo Mare's and Casa Luma's).
       let pieces: [number, number, number, number][] = [[l.west, l.east, l.north, l.south]];
-      for (const pit of this.pits.filter((p) => p.west >= l.west && p.east <= l.east && p.north >= l.north && p.south <= l.south)) {
+      for (const pit of [...this.pits, ...cuts].filter((p) => p.east > l.west && p.west < l.east && p.south > l.north && p.north < l.south)) {
         pieces = pieces.flatMap(([w, e, n, s]): [number, number, number, number][] => {
           if (pit.east <= w || pit.west >= e || pit.south <= n || pit.north >= s) return [[w, e, n, s]];
           const [pw, pe, pn, ps] = [Math.max(w, pit.west), Math.min(e, pit.east), Math.max(n, pit.north), Math.min(s, pit.south)];
@@ -337,33 +343,38 @@ export class PhysicsWorld {
       // The deck is ground (people stand on it, cars ride its profile: carGround); its barriers stop everything.
       if (c.kind === 'deck') this.ground.add(collider.handle);
     }
+    // The Mudshark Tunnel's walls, its roof and its cuts' retaining walls (world/mudshark-tunnel.ts).
+    if (this.tunnel) for (const c of tunnelStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(c.q));
     for (let i = 0; i < this.bridges.length; i++) this.bridgeAngles.push(0);
     const foot = WATER_LEVEL - FLOOR_DEPTH - 0.5;
-    const wallHalf = (SEAWALL_TOP - foot) / 2;
-    const wallMid = (SEAWALL_TOP + foot) / 2;
     const t = SEAWALL_THICKNESS / 2;
     const sands = layout.lands.filter((l) => l.kind === 'sand');
     const railGaps = hasNavalPort(layout.lands) ? [GANGWAY_RAIL_GAP] : [];
     const bridgeLands = layout.lands.filter((l) => l.kind === 'bridge');
-    for (const e of shoreEdges(layout.lands)) {
+    // Where the Mudshark Tunnel's tube passes through a seawall, the wall stands only over its roof.
+    const gaps = this.tunnel ? tunnelSeawallGaps() : [];
+    for (const edge of shoreEdges(layout.lands)) {
       // Beaches have no seawall: people walk into the water there (water.ts beachGround). Bridges have their own parapets.
-      if (sands.some((l) => edgeOf(e, l)) || bridgeLands.some((l) => edgeOf(e, l))) continue;
-      const mid = (e.from + e.to) / 2;
-      const half = (e.to - e.from) / 2 + SEAWALL_THICKNESS;
-      const at = e.at + e.out * t;
-      if (e.axis === 'x') this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, wallHalf, t).setTranslation(mid, wallMid, at));
-      else this.world.createCollider(RAPIER.ColliderDesc.cuboid(t, wallHalf, half).setTranslation(at, wallMid, mid));
-      // Over it, from the foot up past head height, an invisible wall a centimetre proud of both faces, so walkers and
-      // swimmers slide along one flat face. (The parapet's top edge at hip height made the controller ride up and
-      // stall. A rail standing on the parapet, flush with it, left a seam there and two coplanar faces, and which one a
-      // sweep met first depended on the broad phase's shape, so the server and a replaying client slid differently.)
-      // Bullets pass through it and meet the parapet.
-      // Where a gangway crosses the wall high over it (railGaps), the rail stops under the gangway's deck.
-      const rt = t + RAIL_PROUD;
-      for (const [a, b, top] of railRuns(e, mid - half, mid + half, SEAWALL_TOP + RAIL_HEIGHT, railGaps)) {
-        const [railHalf, railMid, along] = [(top - foot) / 2, (top + foot) / 2, (a + b) / 2];
-        const rail = e.axis === 'x' ? RAPIER.ColliderDesc.cuboid((b - a) / 2, railHalf, rt).setTranslation(along, railMid, at) : RAPIER.ColliderDesc.cuboid(rt, railHalf, (b - a) / 2).setTranslation(at, railMid, along);
-        this.rails.add(this.world.createCollider(rail).handle);
+      if (sands.some((l) => edgeOf(edge, l)) || bridgeLands.some((l) => edgeOf(edge, l))) continue;
+      for (const e of seawallPieces(edge, gaps, foot)) {
+        const half = (e.to - e.from) / 2 + (e.padFrom + e.padTo) / 2;
+        const mid = (e.from + e.to) / 2 + (e.padTo - e.padFrom) / 2;
+        const at = e.at + e.out * t;
+        const [wHalf, wMid] = [(SEAWALL_TOP - e.foot) / 2, (SEAWALL_TOP + e.foot) / 2];
+        if (e.axis === 'x') this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, wHalf, t).setTranslation(mid, wMid, at));
+        else this.world.createCollider(RAPIER.ColliderDesc.cuboid(t, wHalf, half).setTranslation(at, wMid, mid));
+        // Over it, from the foot up past head height, an invisible wall a centimetre proud of both faces, so walkers and
+        // swimmers slide along one flat face. (The parapet's top edge at hip height made the controller ride up and
+        // stall. A rail standing on the parapet, flush with it, left a seam there and two coplanar faces, and which one a
+        // sweep met first depended on the broad phase's shape, so the server and a replaying client slid differently.)
+        // Bullets pass through it and meet the parapet.
+        // Where a gangway crosses the wall high over it (railGaps), the rail stops under the gangway's deck.
+        const rt = t + RAIL_PROUD;
+        for (const [a, b, top] of railRuns(e, mid - half, mid + half, SEAWALL_TOP + RAIL_HEIGHT, railGaps)) {
+          const [railHalf, railMid, along] = [(top - e.foot) / 2, (top + e.foot) / 2, (a + b) / 2];
+          const rail = e.axis === 'x' ? RAPIER.ColliderDesc.cuboid((b - a) / 2, railHalf, rt).setTranslation(along, railMid, at) : RAPIER.ColliderDesc.cuboid(rt, railHalf, (b - a) / 2).setTranslation(at, railMid, along);
+          this.rails.add(this.world.createCollider(rail).handle);
+        }
       }
     }
     this.lands = layout.lands;
@@ -613,7 +624,7 @@ export class PhysicsWorld {
     if (this.hulls.size) [nx, nz] = this.clearOfHulls(t.x, t.z, nx, nz, t.y - CAPSULE_LIFT, height);
     // Stepping off the sand's edge onto a beach's slope, or onto a bridge's ramp.
     const beach = this.slopeAt(nx, nz);
-    const feet = beach !== undefined ? Math.fround(beach) : Math.max(this.floorAt(nx, nz), t.y + move.y - CAPSULE_LIFT);
+    const feet = beach !== undefined ? Math.fround(beach) : Math.max(this.floorAt(nx, nz, t.y - CAPSULE_LIFT), t.y + move.y - CAPSULE_LIFT);
     const next = centre(nx, feet, nz);
     this.characters.set(id, next);
     return { x: next.x, y: feet, z: next.z };
@@ -623,8 +634,13 @@ export class PhysicsWorld {
    * The lowest anyone can stand at (x, z): the top of the land's ground slab, 0, or a pit's floor. Feet never go
    * below it, and a walker this close to it has nowhere to fall (fall.ts).
    */
-  floorAt(x: number, z: number): number {
+  floorAt(x: number, z: number, y = Infinity): number {
     for (const p of this.pits) if (x > p.west && x < p.east && z > p.north && z < p.south) return p.floor;
+    // Inside the Mudshark Tunnel (under its roof, or down in a cut): its road.
+    if (this.tunnel) {
+      const road = tunnelRoadAt(x, z, y);
+      if (road !== undefined) return road;
+    }
     return 0;
   }
 
@@ -1096,16 +1112,20 @@ export class PhysicsWorld {
 
   /** What a car's wheels stand on at (x, z): a bridge's deck, else water.ts carGround (a beach, or the street). */
   carGround(x: number, z: number, ref = Infinity): CarGround {
+    // Inside the Mudshark Tunnel the road is under the ground (or the sea): it's what the wheels are on.
+    const road = this.tunnel ? tunnelRoadAt(x, z, ref) : undefined;
+    if (road !== undefined) return { y: road, sand: false };
     const base = this.baseGround(x, z);
     if (this.viaducts.empty) return base;
     const v = this.viaducts.surfaceAt(x, z, ref);
-    return v && v.h > base.y ? { y: v.h, sand: false } : base;
+    return v && v.h > base.y && !this.viaducts.viaducts[v.viaduct]!.tunnel ? { y: v.h, sand: false } : base;
   }
 
-  /** The road under something at height `ref` at (x, z), if it's a viaduct's and above the ground there. */
+  /** The road under something at height `ref` at (x, z), if it's a viaduct's and above the ground there (or a tunnel's, inside it). */
   viaductUnder(x: number, z: number, ref = Infinity): ViaductSurface | undefined {
     if (this.viaducts.empty) return undefined;
     const v = this.viaducts.surfaceAt(x, z, ref);
+    if (v && this.viaducts.viaducts[v.viaduct]!.tunnel) return tunnelRoadAt(x, z, ref) !== undefined ? v : undefined;
     return v && v.h > this.baseGround(x, z).y ? v : undefined;
   }
 
@@ -1651,4 +1671,22 @@ interface Hull {
   x: number;
   y: number;
   z: number;
+}
+
+/**
+ * A shore edge's seawall in pieces: the whole edge (reaching SEAWALL_THICKNESS past each end, round the corner) from
+ * `foot` up, except where a tunnel's tube passes through it, where it stands only over the tube's roof.
+ */
+export function seawallPieces(e: ShoreEdge, gaps: readonly { at: number; from: number; to: number; top: number }[], foot: number): (ShoreEdge & { foot: number; padFrom: number; padTo: number })[] {
+  const cut = e.axis === 'x' ? gaps.filter((g) => Math.abs(g.at - e.at) < 1e-6 && g.to > e.from && g.from < e.to).sort((a, b) => a.from - b.from) : [];
+  const out: (ShoreEdge & { foot: number; padFrom: number; padTo: number })[] = [];
+  let x = e.from;
+  for (const g of cut) {
+    const [g0, g1] = [Math.max(e.from, g.from), Math.min(e.to, g.to)];
+    if (g0 > x) out.push({ ...e, from: x, to: g0, foot, padFrom: x === e.from ? SEAWALL_THICKNESS : 0, padTo: 0 });
+    out.push({ ...e, from: g0, to: g1, foot: Math.max(foot, g.top), padFrom: g0 === e.from ? SEAWALL_THICKNESS : 0, padTo: g1 === e.to ? SEAWALL_THICKNESS : 0 });
+    x = g1;
+  }
+  if (x < e.to || !out.length) out.push({ ...e, from: x, to: e.to, foot, padFrom: x === e.from ? SEAWALL_THICKNESS : 0, padTo: SEAWALL_THICKNESS });
+  return out;
 }

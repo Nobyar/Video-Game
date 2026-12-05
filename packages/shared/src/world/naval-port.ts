@@ -2,8 +2,7 @@ import type { StaticBox } from '../casino/geometry';
 import type { Land } from './block';
 
 /**
- * Cayo Hierro: a naval port on its own island out in the Isla Larga crossing, north of the highway and well west of
- * the cruise channel. No bridge: it's reached by boat or by air. A paved island with a seawall all round (kind 'land',
+ * Cayo Hierro: a naval port on its own island out in the bay north of Isla Larga and east of Cayo Sereno. No bridge: it's reached by boat or by air. A paved island with a seawall all round (kind 'land',
  * like the airport island, standing out in the deep on its own shelf): the battleship's berth along the south quay,
  * the patrol boats' berth along the east quay, two gantry cranes over the battleship, warehouses along the north
  * side, the station's headquarters, stacks of containers and a helipad.
@@ -15,8 +14,14 @@ import type { Land } from './block';
 
 export const NAVAL_PORT_NAME = 'Cayo Hierro';
 
+/**
+ * The island's west edge. Everything on it is placed from here, so the port moves as one piece. Clear of Cayo Sereno
+ * and its yacht pier (x up to 562) to the west and of Isla Larga (north shore z -163) to the south.
+ */
+const X0 = 640;
+
 /** The island: 300 m east to west, 160 m north to south. */
-export const NAVAL_PORT: Land = { name: NAVAL_PORT_NAME, kind: 'land', west: 1400, east: 1700, north: -500, south: -340 };
+export const NAVAL_PORT: Land = { name: NAVAL_PORT_NAME, kind: 'land', west: X0, east: X0 + 300, north: -500, south: -340 };
 
 /** Every land the naval port adds (after the crossing's, so nothing earlier moves its index). */
 export const NAVAL_PORT_LANDS: readonly Land[] = [NAVAL_PORT];
@@ -28,7 +33,7 @@ export const hasNavalPort = (lands: readonly { name: string }[]): boolean => lan
  * The battleship's berth: alongside the south quay, bow east. `x` and `z` are the hull's centre on the water, `length`
  * and `beam` its size; the quay face is `gap` metres off its port side.
  */
-export const BATTLESHIP_BERTH = { x: 1545, z: NAVAL_PORT.south + 6 + 16, length: 200, beam: 32, gap: 6 } as const;
+export const BATTLESHIP_BERTH = { x: X0 + 145, z: NAVAL_PORT.south + 6 + 16, length: 200, beam: 32, gap: 6 } as const;
 
 /**
  * The berth is dredged: off the south quay the shelf (water.ts) is let down to `floor` over the whole basin, so the
@@ -77,9 +82,9 @@ export interface PortBlock {
 
 /** The warehouses along the north side and the headquarters by the west quay. */
 export const PORT_BLOCKS: readonly PortBlock[] = [
-  { name: 'warehouse-1', west: 1415, east: 1495, north: -492, south: -456, height: 12 },
-  { name: 'warehouse-2', west: 1510, east: 1590, north: -492, south: -456, height: 12 },
-  { name: 'headquarters', west: 1412, east: 1446, north: -430, south: -404, height: 14 },
+  { name: 'warehouse-1', west: X0 + 15, east: X0 + 95, north: -492, south: -456, height: 12 },
+  { name: 'warehouse-2', west: X0 + 110, east: X0 + 190, north: -492, south: -456, height: 12 },
+  { name: 'headquarters', west: X0 + 12, east: X0 + 46, north: -430, south: -404, height: 14 },
 ];
 
 /**
@@ -87,7 +92,7 @@ export const PORT_BLOCKS: readonly PortBlock[] = [
  * crane's centre line; the legs stand `span` apart across the quay, the portal's beam is at `height`.
  */
 export const PORT_CRANES = {
-  xs: [1490, 1600] as readonly number[],
+  xs: [X0 + 90, X0 + 200] as readonly number[],
   /** The landside and waterside legs' z. */
   land: NAVAL_PORT.south - 22,
   water: NAVAL_PORT.south - 3,
@@ -107,7 +112,7 @@ export const SHIPPING_CONTAINER = { length: 12.2, width: 2.44, height: 2.6 } as 
  * The container yard: rows of stacks east of the warehouses, each stack 1 to 3 high. Laid out in a fixed pattern (no
  * randomness: every machine builds the same yard), lengthwise east-west, with aisles a truck fits down.
  */
-export const CONTAINER_YARD = { west: 1610, east: 1690, north: -490, south: -400 } as const;
+export const CONTAINER_YARD = { west: X0 + 210, east: X0 + 290, north: -490, south: -400 } as const;
 
 export interface ContainerStack {
   x: number;
@@ -133,7 +138,7 @@ export const CONTAINER_STACKS: readonly ContainerStack[] = (() => {
 })();
 
 /** The helipad, a painted circle on the quay's south-east corner. */
-export const PORT_HELIPAD = { x: 1672, z: NAVAL_PORT.south - 22, r: 11 } as const;
+export const PORT_HELIPAD = { x: X0 + 272, z: NAVAL_PORT.south - 22, r: 11 } as const;
 
 const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): StaticBox => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, hz: (z1 - z0) / 2 });
 
