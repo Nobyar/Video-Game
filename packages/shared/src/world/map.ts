@@ -20,7 +20,8 @@ import { DEEP_WRECK_SITE } from '../water';
 import type { BlockLayout, Land } from './block';
 import { RENTAL_DESK } from './city';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './isla-larga';
-import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
+import { FORT_ISLAND, FORT_NAME } from './fort-island';
+import { FORT_CENTRE } from './fort-boomer';
 import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
