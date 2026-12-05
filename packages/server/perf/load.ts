@@ -8,6 +8,10 @@
  *   PERF_SECONDS=120 pnpm --filter @game/server perf
  *   PERF_WARMUP_TICKS=0 pnpm --filter @game/server perf   # without production's warm-up room (warmup.ts), to see cold JIT
  *
+ * The bots run on a worker thread (bots-worker.ts), so the main thread holds only the server, as in production, where
+ * players are on other machines. Until 2026-12-05 they shared its thread: their snapshot decoding and garbage landed
+ * between and inside ticks, and the mean read about 1.7 to 2.3 ms on main for the same server work.
+ *
  * Budgets (docs/PLAN.md) are for Render's 0.5 CPU. Unthrottled CI runs about twice as fast,
  * so the gate here is half the budget: mean tick under 2 ms and p99 under 4 ms.
  *
@@ -17,7 +21,7 @@
  */
 import { performance } from 'node:perf_hooks';
 import { CRASH_CAR } from './run-in';
-import { startBot } from './bots';
+import { Worker } from 'node:worker_threads';
 import { startGameServer } from '../src/game-server';
 import { TRAFFIC_COUNT } from '../src/traffic';
 import { PED_COUNT } from '../src/pedestrians';
@@ -105,20 +109,22 @@ server.room.step = () => {
   samples.push(performance.now() - t);
 };
 
-let snapshotBytes = 0;
-let snapshotCount = 0;
 const wsUrl = server.url.replace('http', 'ws') + '/ws';
-const bots = await Promise.all(Array.from({ length: BOTS }, (_, i) =>
-  startBot(wsUrl, i === 0 ? 'driver' : i, i === 1 ? (_m, bytes) => { snapshotBytes += bytes; snapshotCount++; } : undefined)));
+const botThread = new Worker(new URL('./bots-worker.ts', import.meta.url), { workerData: { wsUrl, count: BOTS } });
+await new Promise<void>((resolve, reject) => {
+  botThread.once('error', reject);
+  botThread.once('message', () => resolve());
+});
 const gc = (globalThis as { gc?: () => void }).gc;
 const heap = (): number => { gc?.(); return process.memoryUsage().heapUsed; };
 // Let the room warm up (Rapier, JIT) before taking the memory baseline.
 await new Promise((r) => setTimeout(r, 3000));
 const heapStart = heap();
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
-/** Where the driver bot ended up, printed if it never broke the café (to tell a missed run from a stuck car). */
-const driverAtEnd = bots[0]!.describe();
-for (const b of bots) b.stop();
+const botsDone = new Promise<{ snapshotBytes: number; snapshotCount: number; driverAtEnd: string }>((resolve) => botThread.once('message', resolve));
+botThread.postMessage('stop');
+const { snapshotBytes, snapshotCount, driverAtEnd } = await botsDone;
+await botThread.terminate();
 const heapEnd = heap();
 const rssEnd = process.memoryUsage().rss;
 await server.close();
@@ -136,7 +142,7 @@ const result = {
   maxTickMs: +sorted.at(-1)!.toFixed(3),
   chunksDestroyed: server.room.sim.destruction.destroyedCount,
   meanSnapshotBytes: Math.round(snapshotBytes / Math.max(1, snapshotCount)),
-  rssMb: +(rssEnd / 1e6).toFixed(1), // includes the 16 bot clients in this process
+  rssMb: +(rssEnd / 1e6).toFixed(1), // includes the 16 bot clients' worker thread
   heapGrowthMb: +((heapEnd - heapStart) / 1e6).toFixed(2),
   marineStepMs: +marineMs.toFixed(4),
   outbreakStepMs: +outbreak.ms.toFixed(4),
