@@ -6,7 +6,7 @@ import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../in
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, ISLAND_BAR, islandFloor } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, ISLAND_BAR, islandFloor, ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, inIslandCasino } from './private-island';
 import { ISLAND_PEOPLE } from './private-island-people';
 import { PartyAct } from '../leisure/club-party';
 import { palmTrees } from './trees';
@@ -428,5 +428,49 @@ describe('Cayo Sereno, the private island', () => {
     // The bar on the grass, clear of the dance floor.
     expect(-polygonDistance(PRIVATE_ISLAND_OUTLINE, ISLAND_BAR.west, ISLAND_BAR.north)).toBeGreaterThan(9.5);
     expect(ISLAND_BAR.south).toBeLessThan(ISLAND_DANCE_FLOOR.north - 2);
+  });
+
+  it('stands the casino at the east spoke\'s end on the grass, its doors on the spoke, clear of the paths, houses and pools', () => {
+    const c = ISLAND_CASINO;
+    const coast = (x: number, z: number) => -polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z);
+    for (const [x, z] of [[c.west, c.north], [c.east, c.north], [c.west, c.south], [c.east, c.south]] as const) expect(coast(x, z)).toBeGreaterThan(9.5);
+    const spoke = CART_PATHS[3]!.points.at(-1)!;
+    expect(spoke[0]).toBeCloseTo(c.west, 6);
+    expect(Math.abs(spoke[1] - ISLAND_CASINO_DOOR.z)).toBeLessThan(ISLAND_CASINO_DOOR.halfWidth - CART_PATH_WIDTH / 2 + 0.01);
+    CART_PATHS.forEach((p, k) => {
+      if (k === 3) return;
+      const pts = p.loop ? [...p.points, p.points[0]!] : p.points;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        for (let t = 0; t <= 1; t += 0.05) {
+          const x = pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t;
+          const z = pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t;
+          const pad = CART_PATH_WIDTH / 2;
+          expect(x > c.west - pad && x < c.east + pad && z > c.north - pad && z < c.south + pad, `path ${k} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(false);
+        }
+      }
+    });
+    const clear = (x0: number, x1: number, z0: number, z1: number) => x1 < c.west - 2 || x0 > c.east + 2 || z1 < c.north - 2 || z0 > c.south + 2;
+    for (const h of BEACH_HOUSES) {
+      const [dx0, dx1, dz0, dz1] = beachHouseDeck(h);
+      expect(clear(Math.min(h.x - h.w / 2, dx0), Math.max(h.x + h.w / 2, dx1), Math.min(h.z - h.d / 2, dz0), Math.max(h.z + h.d / 2, dz1)), h.id).toBe(true);
+    }
+    for (const p of HOUSE_POOLS) expect(clear(p.west - RIM, p.east + RIM, p.north - RIM, p.south + RIM), p.house).toBe(true);
+  });
+
+  it('lets a walker in through the casino\'s doors, and its walls stop one anywhere else', () => {
+    const physics = new PhysicsWorld({ ...world(), lands: [PRIVATE_ISLAND] });
+    const c = ISLAND_CASINO;
+    physics.addCharacter(1, c.west - 3, 0, ISLAND_CASINO_DOOR.z);
+    let at = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 100; i++) at = physics.moveCharacter(1, 0.08, 0);
+    expect(inIslandCasino(at.x, at.z)).toBe(true);
+    // Through the hall to the east wall, which holds.
+    for (let i = 0; i < 300; i++) at = physics.moveCharacter(1, 0.08, 0);
+    expect(at.x).toBeLessThan(c.east - c.wall);
+    physics.removeCharacter(1);
+    physics.addCharacter(2, c.west - 3, 0, c.north + 4);
+    for (let i = 0; i < 100; i++) at = physics.moveCharacter(2, 0.08, 0);
+    expect(at.x).toBeLessThan(c.west);
+    expect(islandCasinoStatics().at(-1)!.y).toBeGreaterThan(c.height);
   });
 });

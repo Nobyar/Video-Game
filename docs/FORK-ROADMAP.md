@@ -62,7 +62,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 8. Main building with a rooftop patio. **Built**: two white storeys north of the garden with a glass front and an entrance canopy, an open stair up the east side to a teak roof patio behind a parapet, with a pergola, a bar and loungers looking over the garden (`MAIN_BUILDING`, `mainBuildingStatics`); solid from outside, no walk-in yet.
 9. Stage and dance floor with a DJ and house music. **Built**: at the west spoke's end, a raised stage under a lighting truss with the DJ's booth, speaker stacks and steps up its back, and a lit dance floor whose tiles flash on the beat. The DJ plays original synthesized house music at 124 BPM on the world clock, like the Beach Club's (`ISLAND_STAGE`, `ISLAND_DANCE_FLOOR`, `ISLAND_DJ`; client `audio/club-music.ts`).
 10. Dancing crowd, and the bar with its patrons. **Built**: sixteen dancers on the floor, the DJ at the decks, and a beach bar under a canvas shade with a bartender and five patrons (`ISLAND_PEOPLE`, `ISLAND_BAR`). They are real pedestrians held at their marks like Club Lucero's (server `island-crowd.ts` on the shared `MarkedCrowd`), sent only to players within 120 m.
-11. Casino building.
+11. Casino building. **Built**: a limestone hall at the east spoke's end with dark glass high up, a gold cornice and a marquee over wide doors you walk or drive a cart through; inside, carpet, papered walls and chandeliers (`ISLAND_CASINO`, `islandCasinoStatics`). Empty until C12.
 12. Casino games inside.
 13. Big-yacht docks and a yacht.
 14. A mouth of the Blackwater Caves on one side.

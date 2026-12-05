@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, ISLAND_DANCE_FLOOR, ISLAND_STAGE, ISLAND_TEMPO, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, ISLAND_DANCE_FLOOR, ISLAND_STAGE, ISLAND_TEMPO, ISLAND_CASINO, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
 import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
-import { danceTiles, fountainWater, gardenParts, mainBuildingParts, stageParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
+import { casinoParts, danceTiles, fountainWater, gardenParts, mainBuildingParts, stageParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
 import { isleParts } from './beach-shore';
 
 const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
@@ -17,7 +17,8 @@ describe('the private island view', () => {
     const meshes = meshesOf(view);
     expect(meshes.map((m) => m.name)).toEqual(['private-island-ground', 'private-island-pools', 'private-island-dance-floor', 'private-island-dance-floor']);
     const pos = meshes[0]!.geometry.getAttribute('position');
-    expect(pos.count / 3).toBeLessThan(8000);
+    // The whole resort in one draw, under 12k triangles, and none of it drawn from the city (hidden past the draw distance).
+    expect(pos.count / 3).toBeLessThan(12000);
     for (let i = 0; i < pos.count; i++) expect(insideLand(PRIVATE_ISLAND, pos.getX(i), pos.getZ(i))).toBe(true);
     view.dispose();
   });
@@ -154,5 +155,20 @@ describe('the private island view', () => {
     view.update(new THREE.Vector3(PRIVATE_ISLAND_CENTRE.x - 2000, 2, PRIVATE_ISLAND_CENTRE.z), beat * 3.01);
     expect(view.group.visible).toBe(false);
     view.dispose();
+  });
+
+  it('draws the casino over its plan, the marquee out over the doors', () => {
+    const b = new THREE.Box3();
+    for (const p of casinoParts()) {
+      p.computeBoundingBox();
+      b.union(p.boundingBox!);
+    }
+    const c = ISLAND_CASINO;
+    expect(b.min.x).toBeGreaterThan(c.west - 3.5);
+    expect(b.min.x).toBeLessThan(c.west - 2.5);
+    expect(b.max.x).toBeLessThan(c.east + 0.3);
+    expect(b.min.z).toBeGreaterThan(c.north - 0.3);
+    expect(b.max.z).toBeLessThan(c.south + 0.3);
+    expect(b.min.y).toBeGreaterThan(-0.01);
   });
 });
