@@ -95,7 +95,8 @@ function flatPolygon(poly: readonly (readonly [number, number])[], y: number): T
   g.setAttribute('uv', new THREE.Float32BufferAttribute(poly.flatMap(([x, z]) => [x, -z]), 2));
   // Ear-clipped, each face wound so its normal is up.
   const index: number[] = [];
-  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+  for (const face of THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+    const [a, b, c] = face as [number, number, number];
     const [pa, pb, pc] = [poly[a]!, poly[b]!, poly[c]!];
     const up = (pb[1] - pa[1]) * (pc[0] - pa[0]) - (pb[0] - pa[0]) * (pc[1] - pa[1]) > 0;
     index.push(...(up ? [a, b, c] : [a, c, b]));

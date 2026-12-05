@@ -50,7 +50,7 @@ describe('Fort Boomer', () => {
       const cross = (near[0] - C.x) * (s![1] - C.z) - (near[1] - C.z) * (s![0] - C.x);
       expect(Math.abs(cross)).toBeLessThan(1e-6);
       // Flanks FORT_FLANK long, square to their curtains (their feet on the curtains' faces).
-      for (const [foot, end] of [[p1!, f1!], [p2!, f2!]]) {
+      for (const [foot, end] of [[p1!, f1!], [p2!, f2!]] as const) {
         expect(Math.hypot(end[0] - foot[0], end[1] - foot[1])).toBeCloseTo(FORT_FLANK, 6);
         expect(basinReach(FORT_MOAT, foot[0], foot[1])).toBeCloseTo(FORT_APOTHEM, 6);
       }
