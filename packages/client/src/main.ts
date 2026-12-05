@@ -80,6 +80,7 @@ import { AirportHangarsView } from './airport-hangars-view';
 import { IslaHomesView } from './isla-homes-view';
 import { IslaBusinessesView } from './isla-businesses-view';
 import { IslaSportsView } from './isla-sports-view';
+import { IslaBeachView } from './isla-beach-view';
 import { AirportTowerView } from './airport-tower-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
@@ -886,6 +887,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (islaSports) {
     world.scene.add(islaSports.group);
     disposers.push(() => islaSports.dispose());
+  }
+  // ...and its beach furniture and lifeguard stands (shared world/isla-beach.ts).
+  const islaBeach = hasIsla(layout.lands) ? new IslaBeachView(layout, profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaBeach) {
+    world.scene.add(islaBeach.group);
+    disposers.push(() => islaBeach.dispose());
   }
   // The East Quay rental shack on the jetty head (shared world/rental-shack.ts), where the layout has the head.
   const rentalShack = layout.lands.some((l) => l.name === 'East Quay jetty head') ? new RentalShackView(profile.tier !== 'low') : null;
@@ -1916,6 +1923,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     else if (prop.kind === PropKind.Hoop) placeRig(courtView.hoop, prop, pose);
     else if (prop.kind === PropKind.VolleyNet) placeRig(volleyView.rig, prop, pose);
     else if (isClubKind(prop.kind)) beachClubView.placeProp(id, pose);
+    else if (islaBeach?.owns(id)) islaBeach.placeProp(id, pose);
     else beachView.placeProp(id, pose);
   });
   propsView.onSplash = (id, x, z) => fx.waterImpact(x, z, propMass(sim.props.props[id]!.kind), 5);
@@ -6148,6 +6156,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaHomes?.update(camera.position);
     islaShops?.update(camera.position);
     islaSports?.update(camera.position);
+    islaBeach?.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
     groundVehiclesView?.update(camera.position);
