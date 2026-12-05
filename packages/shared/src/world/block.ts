@@ -95,6 +95,8 @@ export interface Land extends Bounds {
   piled?: boolean;
   /** Water let into an isle's ground: Fort Boomer's moat (basinGround). */
   basin?: Basin;
+  /** Seen through the water with a shelf of its own, not merged with a land it touches (the Mudshark portal island). */
+  ownShelf?: boolean;
 }
 
 /**

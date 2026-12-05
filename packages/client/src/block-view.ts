@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, basinInner, basinPolygon, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, basinInner, basinPolygon, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -200,17 +200,11 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   // The decks on piles (DOCK_LANDS) are dock-view.ts's, not paving.
   // Pools sunk into a land (Palazzo Mare's and Casa Luma's on Lantern Point, the casino terrace's) are cut out of its
   // paving, so the basin under each shows.
-  const paving = (l: Land): [number, number, number, number][] => {
-    let rects: [number, number, number, number][] = [[l.west, l.east, l.north, l.south]];
-    for (const p of SWIM_POOLS.map((s) => s.pit).filter((k) => k.west >= l.west && k.east <= l.east && k.north >= l.north && k.south <= l.south)) {
-      rects = rects.flatMap(([w, e, n, s]): [number, number, number, number][] => {
-        if (p.east <= w || p.west >= e || p.south <= n || p.north >= s) return [[w, e, n, s]];
-        const [pw, pe, pn, ps] = [Math.max(w, p.west), Math.min(e, p.east), Math.max(n, p.north), Math.min(s, p.south)];
-        return ([[w, pw, n, s], [pe, e, n, s], [pw, pe, n, pn], [pw, pe, ps, s]] as [number, number, number, number][]).filter(([a, b, c, d]) => b - a > 1e-3 && d - c > 1e-3);
-      });
-    }
-    return rects;
-  };
+  // The Mudshark Tunnel's open cuts (shared world/mudshark-tunnel.ts) are taken out of the ground the same way: its
+  // trough and road (tunnel-view.ts) are down in them.
+  const cuts = hasTunnel(layout.lands) ? TUNNEL_CUTS : [];
+  const paving = (l: Land): [number, number, number, number][] =>
+    cutOut([[l.west, l.east, l.north, l.south]], [...SWIM_POOLS.map((s) => s.pit).filter((k) => k.west >= l.west && k.east <= l.east && k.north >= l.north && k.south <= l.south), ...cuts]);
   // A natural island (an outline) is beach and grass, not paving; the airport island is grass round its runway and apron.
   const isles = layout.lands.filter((l) => l.outline);
   const airport = layout.lands.includes(AIRPORT_ISLAND);
@@ -229,7 +223,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const ringed = isles.flatMap((l) => (l.basin ? [flatPolygon(basinInner(l.basin), 0.015)] : []));
   const shore = sands.length || isles.length ? shoreMaterial(materials.sand) : null;
   if (shore) add([...sandParts(layout.lands), ...isleGround.flatMap((g) => g.sand)], shore, 'sand');
-  const wild = [...isleGround.flatMap((g) => g.grass), ...ringed, ...(airport ? airportGrass().map(([w, e, n, so]) => rect(w, e, n, so, 0.01)) : [])];
+  const wild = [...isleGround.flatMap((g) => g.grass), ...ringed, ...(airport ? cutOut(airportGrass(), cuts).map(([w, e, n, so]) => rect(w, e, n, so, 0.01)) : [])];
   if (wild.length) add(wild, materials.grass, 'island-grass');
   add([
     // A cul-de-sac's straight part stops at its circle's centre, so its corners don't poke out past the circle.
@@ -575,4 +569,17 @@ export function kerbParts(roads: readonly Road[], bridges: readonly Land[]): THR
     }
   }
   return parts;
+}
+
+/** Rectangles [west, east, north, south] with holes taken out of them, as rectangles side by side. */
+export function cutOut(rects: readonly [number, number, number, number][], holes: readonly { west: number; east: number; north: number; south: number }[]): [number, number, number, number][] {
+  let out = [...rects];
+  for (const p of holes) {
+    out = out.flatMap(([w, e, n, s]): [number, number, number, number][] => {
+      if (p.east <= w || p.west >= e || p.south <= n || p.north >= s) return [[w, e, n, s]];
+      const [pw, pe, pn, ps] = [Math.max(w, p.west), Math.min(e, p.east), Math.max(n, p.north), Math.min(s, p.south)];
+      return ([[w, pw, n, s], [pe, e, n, s], [pw, pe, n, pn], [pw, pe, ps, s]] as [number, number, number, number][]).filter(([a, b, c, d]) => b - a > 1e-3 && d - c > 1e-3);
+    });
+  }
+  return out;
 }
