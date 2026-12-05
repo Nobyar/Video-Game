@@ -3,12 +3,12 @@ import { AIRLINE_HANGAR, AIRPORT_HANGARS } from './airport-hangars';
 import { GATE_SHELTER, GATE_STAND } from './airport-terminal';
 
 /**
- * The airport's ground service vehicles, parked (scenery with colliders; none of them drive): on the terminal's gate
- * stand, boarding stairs and a fuel truck by its west side and a baggage tug pulling three carts by its east side, clear
- * of the boarding shelter and of the runway's edge lights; and a pushback tug in front of a hangar's doors. Each lies
- * along x (its front to +x or -x, `facing`). Plan (metres, x east, z south): `x0..x1` its length, `z` its centre line.
- * The client draws them (client airport-ground-vehicles-view.ts); the solids here are their bodies, so cars, people and
- * bullets meet them.
+ * The airport's ground service vehicles, parked (scenery with colliders; none of them drive). On the terminal's gate
+ * stand: classic boarding stairs on a truck and a fuel truck by its west side, a baggage tug pulling three carts and a
+ * second stair truck by its east side, clear of the boarding shelter and of the runway's edge lights. And a pushback
+ * tug in front of a hangar's doors. Each lies along x (its front to +x or -x, `facing`). Plan (metres, x east,
+ * z south): `x0..x1` its length, `z` its centre line. The client draws them (client airport-ground-vehicles-view.ts);
+ * the solids here are their bodies, so cars, people and bullets meet them.
  */
 export type GroundVehicleKind = 'stairs' | 'fuel' | 'tug' | 'cart' | 'pushback';
 
@@ -40,6 +40,8 @@ const TRAIN_X = G.east - 13;
 export const AIRPORT_GROUND_VEHICLES: readonly GroundVehicle[] = [
   { kind: 'stairs', x0: G.west + 2, x1: G.west + 8.5, z: ROW_A, facing: 1 },
   { kind: 'fuel', x0: G.west + 2, x1: G.west + 10.5, z: ROW_B, facing: 1 },
+  // A second stair truck, waiting at the stand's east end for the next arrival.
+  { kind: 'stairs', x0: G.east - 9, x1: G.east - 2.5, z: ROW_B, facing: -1 },
   { kind: 'tug', x0: TRAIN_X, x1: TRAIN_X + 2.6, z: ROW_A, facing: -1 },
   ...[0, 1, 2].map((k): GroundVehicle => ({ kind: 'cart', x0: TRAIN_X + 3.2 + k * 2.8, x1: TRAIN_X + 5.4 + k * 2.8, z: ROW_A, facing: -1 })),
   // In front of the third hangar's doors (off their centre line), on the strip between them and the apron road.
