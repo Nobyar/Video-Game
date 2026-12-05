@@ -21,8 +21,9 @@ import {
 const CELL = 300;
 /** Frames every cell is drawn after the view is built (see HighwayView.warm). */
 const WARM_FRAMES = 3;
-/** Stations along the deck (m). */
-const STEP = 6;
+/** Stations along the deck (m): the 4 km crest's chord over 16 m is 8 mm off the profile, unseen, and Low's triangle
+ * budget at the spawn has no room for finer. */
+const STEP = 16;
 /** The girder's cross-section: deck slab, cantilevers and the box under them (from the deck's edges in). */
 const SLAB = 0.3;
 const CANTILEVER = 3;
@@ -36,8 +37,8 @@ const KERB_BARRIER = ROAD_HALF - VIADUCT_BARRIER_WIDTH / 2;
 const PAVING = 0.03;
 /** Piers: 60 m spans, a 90 m one over the reef wall (about x 270) so no pier lands on the debris-field dive site. */
 export const PIER_XS: readonly number[] = [100, 160, 220, 310, 370, 430, ISLA_WEST_SHORE - 23];
-/** The lamps down the median, every 40 m. */
-const LAMP_SPACING = 40;
+/** The lamps down the median, every 48 m. */
+const LAMP_SPACING = 48;
 const LAMP_HEIGHT = 11;
 /** Lane paint: the stripes' width, and the lane line's dashes (10 ft on, 30 ft off, as on a US highway). */
 const STRIPE = 0.15;
@@ -129,7 +130,7 @@ export function roadParts(x0: number, x1: number): Part[] {
 /** A jersey barrier's outline (u, y) centred on `u`, `width` at its foot and `height` tall. */
 function jersey(u: number, width: number, height: number): [number, number][] {
   const w = width / 2;
-  return [[u - w, 0], [u - w + 0.03, 0.08], [u - w * 0.55, height * 0.4], [u - 0.08, height], [u + 0.08, height], [u + w * 0.55, height * 0.4], [u + w - 0.03, 0.08], [u + w, 0]];
+  return [[u - w, 0], [u - w * 0.55, height * 0.4], [u - 0.08, height], [u + 0.08, height], [u + w * 0.55, height * 0.4], [u + w, 0]];
 }
 
 /** The girder, sidewalks, barriers, parapets and rails over x0..x1. */
@@ -156,10 +157,9 @@ export function deckParts(x0: number, x1: number): Part[] {
     const f: [number, number][] = [[e - side * w, 0], [e - side * (w - 0.12), 0.33], [e - side * 0.18, VIADUCT_BARRIER], [e, VIADUCT_BARRIER], [e, 0]];
     parts.push(...sweep(pxs, f, [side * (DECK_HALF - 2), 0.3]));
     const r = e - side * 0.1;
-    const rail: [number, number][] = [[r - 0.05, VIADUCT_BARRIER + 0.12], [r + 0.05, VIADUCT_BARRIER + 0.12], [r + 0.05, VIADUCT_BARRIER + 0.24], [r - 0.05, VIADUCT_BARRIER + 0.24], [r - 0.05, VIADUCT_BARRIER + 0.12]];
+    // Its outer face, top and inner face (nobody sees under it).
+    const rail: [number, number][] = [[r + side * 0.05, VIADUCT_BARRIER + 0.12], [r + side * 0.05, VIADUCT_BARRIER + 0.24], [r - side * 0.05, VIADUCT_BARRIER + 0.24], [r - side * 0.05, VIADUCT_BARRIER + 0.12]];
     parts.push(...sweep(pxs, rail, [r, VIADUCT_BARRIER + 0.18]));
-    // Rail posts every 3 m.
-    for (let x = Math.ceil(x0 / 3) * 3; x < px1; x += 3) parts.push(box(x, HIGHWAY_PROFILE(x) + VIADUCT_BARRIER + 0.06, CROSSING_Z + r, 0.08, 0.14, 0.08));
     // The sidewalk's own barrier, a low jersey between it and the traffic.
     parts.push(...sweep(pxs, jersey(side * KERB_BARRIER, VIADUCT_BARRIER_WIDTH, DIVIDER_HEIGHT), [side * KERB_BARRIER, 0.3], 0.005));
   }
