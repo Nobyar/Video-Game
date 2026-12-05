@@ -4,6 +4,7 @@ import { islaBoardwalkStatics } from './isla-boardwalk';
 import { islaBusinessStatics } from './isla-businesses';
 import { islaCasinoStatics } from './isla-casinos';
 import { islaHomeStatics } from './isla-homes';
+import { islaResortStatics } from './isla-resorts';
 import { islaSportsStatics } from './isla-sports';
 
 /**
@@ -11,5 +12,5 @@ import { islaSportsStatics } from './isla-sports';
  * with the island's ground: each district's module lists its own.
  */
 export function islaStatics(): StaticBox[] {
-  return [...islaHomeStatics(), ...islaBusinessStatics(), ...islaSportsStatics(), ...islaBeachStatics(), ...islaBoardwalkStatics(), ...islaCasinoStatics()];
+  return [...islaHomeStatics(), ...islaBusinessStatics(), ...islaSportsStatics(), ...islaBeachStatics(), ...islaBoardwalkStatics(), ...islaCasinoStatics(), ...islaResortStatics()];
 }
