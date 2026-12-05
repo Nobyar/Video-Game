@@ -154,3 +154,67 @@ export const GOLF_CART_SPOTS: readonly (Pose & { model: number })[] = [-1, 1].ma
   yaw: Math.PI / 2,
   model: VehicleModel.GolfCart,
 }));
+
+// ---------------------------------------------------------------------------------------------------------------
+// The beach houses
+
+/** A beach house: its middle, its size (x by z), and which way its glass front and deck face (out to the sea). */
+export interface BeachHouse {
+  id: string;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  face: 'n' | 's' | 'e' | 'w';
+}
+
+/** Wall height and the roof slab's top and overhang (m); the deck's depth out from the front. */
+export const BEACH_HOUSE_WALL = 3.6;
+export const BEACH_HOUSE_ROOF = 4.0;
+export const BEACH_HOUSE_EAVE = 0.7;
+export const BEACH_HOUSE_DECK = 2.6;
+
+/** The side of the house nearest the sea, from the island's middle out. */
+const facing = (x: number, z: number): BeachHouse['face'] => {
+  const dx = x - COURTYARD.x;
+  const dz = z - COURTYARD.z;
+  return Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : dz > 0 ? 's' : 'n';
+};
+
+/**
+ * Six single-storey beach houses round the island on the grass's edge, each a white box with a flat roof oversailing
+ * a glass front and a timber deck toward the sea: two south-west, two south-east by the dock, and one either side of
+ * the main building to the north. Solid from outside (no walk-in yet).
+ */
+export const BEACH_HOUSES: readonly BeachHouse[] = (
+  [
+    ['house-sw', 355, -440],
+    ['house-s', 372, -429],
+    ['house-se', 428, -426],
+    ['house-e', 448, -436],
+    ['house-nw', 359, -497],
+    ['house-ne', 443, -500],
+  ] as const
+).map(([id, x, z]) => ({ id, x, z, w: 10, d: 8, face: facing(x, z) }));
+
+/** A house's solids: its body, and the roof slab over it with the eaves. */
+export function beachHouseStatics(h: BeachHouse): StaticBox[] {
+  return [
+    { x: h.x, y: BEACH_HOUSE_WALL / 2, z: h.z, hx: h.w / 2, hy: BEACH_HOUSE_WALL / 2, hz: h.d / 2 },
+    { x: h.x, y: (BEACH_HOUSE_WALL + BEACH_HOUSE_ROOF) / 2, z: h.z, hx: h.w / 2 + BEACH_HOUSE_EAVE, hy: (BEACH_HOUSE_ROOF - BEACH_HOUSE_WALL) / 2, hz: h.d / 2 + BEACH_HOUSE_EAVE },
+  ];
+}
+
+/** The deck in front of a house's glass front: a rectangle (x0, x1, z0, z1). */
+export function beachHouseDeck(h: BeachHouse): [number, number, number, number] {
+  const [hw, hd, k] = [h.w / 2, h.d / 2, BEACH_HOUSE_DECK];
+  if (h.face === 'n') return [h.x - hw, h.x + hw, h.z - hd - k, h.z - hd];
+  if (h.face === 's') return [h.x - hw, h.x + hw, h.z + hd, h.z + hd + k];
+  if (h.face === 'w') return [h.x - hw - k, h.x - hw, h.z - hd, h.z + hd];
+  return [h.x + hw, h.x + hw + k, h.z - hd, h.z + hd];
+}
+
+/** Every solid on the island, for physics: the cart garage and the beach houses. */
+export function privateIslandStatics(): StaticBox[] {
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics)];
+}

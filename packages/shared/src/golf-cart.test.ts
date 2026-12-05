@@ -68,8 +68,8 @@ describe('the golf cart', () => {
     const { sim, cart, id, run } = garage();
     expect(cart.model).toBe(VehicleModel.GolfCart);
     expect(run({ moveX: 0, moveZ: 0, yaw: 0, buttons: Buttons.Use }, 1).vehicle).toBe(id);
-    // Nose west out of the open side, onto the grass.
-    run({ moveX: 0, moveZ: -1, yaw: 0, buttons: 0 }, 30 * 8);
+    // Nose west out of the open side, onto the grass (short of the beach house further west).
+    run({ moveX: 0, moveZ: -1, yaw: 0, buttons: 0 }, 30 * 5);
     expect(cart.x).toBeLessThan(CART_GARAGE.west - 10);
     expect(cart.speed).toBeGreaterThan(GOLF_CART_SPEC.maxSpeed * 0.9);
     expect(cart.speed).toBeLessThan(GOLF_CART_SPEC.maxSpeed + 0.2);

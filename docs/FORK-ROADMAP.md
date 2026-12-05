@@ -56,7 +56,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 2. Residents' docks with moored boats and jet skis. **Built**: a timber walk off the south shore to a T-head, with a cruiser, a speedboat, a RIB and two jet skis (`RESIDENTS_DOCK`, `RESIDENTS_BERTHS`).
 3. Cart paths. **Built**: a ring round the courtyard garden and paths out to the dock, the dance floor, the casino and the beach houses (`CART_PATHS`, the site plan in `private-island.ts`; drawn by `client/src/private-island-view.ts`, one mesh hidden past the draw distance).
 4. Golf cart (a new drivable vehicle) and its garage. **Built**: `VehicleModel.GolfCart` (`shared/golf-cart.ts`), a 520 kg electric cart governed to 24 km/h with a bench for two, built in code (`client/src/golf-cart-model.ts`) and drawn by the armour view; two park in a shed by the dock path (`CART_GARAGE`, `GOLF_CART_SPOTS`, the last vehicle ids).
-5. Beach houses.
+5. Beach houses. **Built**: six single-storey houses on the grass's edge, each with a glass front and a deck toward the sea (`BEACH_HOUSES`); solid from outside, no walk-in yet.
 6. Pools.
 7. Central courtyard garden.
 8. Main building with a rooftop patio.
