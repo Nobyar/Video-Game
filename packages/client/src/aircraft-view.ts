@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, PRIVATE_JET_SHAPE, VehicleModel, type VehicleSnapshot } from '@game/shared';
+import { AIRLINER_SHAPE, aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, PRIVATE_JET_SHAPE, VehicleModel, type VehicleSnapshot } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { gearPhase, labelTriangles, slideTriangles, STRIPPED, type BoxCut, type RotorCut } from './airframe-cut';
 import { toFloat } from './heli-view';
@@ -7,6 +7,7 @@ import { JetExhaust, type Exhaust } from './jet-exhaust';
 import { launchPiece, newFlight, stepPiece, sunk, flatAttitude, type PieceFlight, type StepEvent } from './aircraft-breakup';
 import { DoorGunKit, type DoorGunAim, type DoorGunParts } from './door-gun-view';
 import { buildPrivateJet, MAIN_BAY, NOSE_BAY } from './private-jet-model';
+import { buildAirliner, MAIN_BAY as AIRLINER_MAIN_BAY, NOSE_BAY as AIRLINER_NOSE_BAY } from './airliner-model';
 
 /** How to cut and animate one airframe. Positions are the built model's metres: nose on -Z, wheels at y = 0. */
 interface Airframe {
@@ -145,7 +146,26 @@ export const AIRFRAMES: Record<number, Airframe> = {
       { cut: { min: [1.0, 0.9, -1], max: [8.2, 2.4, 4.6] } },
       { cut: { min: [-3.6, 1.0, 3.2], max: [3.6, 5, 8.2] } },
     ],
+  },  [VehicleModel.Airliner]: {
+    asset: 'airliner',
+    build: buildAirliner,
+    mainGearZ: AIRLINER_SHAPE.gear.mainZ,
+    rotors: [],
+    // The nose leg, and the main legs under the wing roots, each folding up into its bay (no doors drawn).
+    gear: [
+      { cuts: [{ min: [-0.7, -0.01, AIRLINER_SHAPE.gear.noseZ - 0.7], max: [0.7, AIRLINER_NOSE_BAY + 0.01, AIRLINER_SHAPE.gear.noseZ + 0.7] }] },
+      { cuts: [{ min: [-AIRLINER_SHAPE.gear.mainX - 0.7, -0.01, AIRLINER_SHAPE.gear.mainZ - 0.7], max: [-AIRLINER_SHAPE.gear.mainX + 0.7, AIRLINER_MAIN_BAY + 0.01, AIRLINER_SHAPE.gear.mainZ + 0.7] }] },
+      { cuts: [{ min: [AIRLINER_SHAPE.gear.mainX - 0.7, -0.01, AIRLINER_SHAPE.gear.mainZ - 0.7], max: [AIRLINER_SHAPE.gear.mainX + 0.7, AIRLINER_MAIN_BAY + 0.01, AIRLINER_SHAPE.gear.mainZ + 0.7] }] },
+    ],
+    doors: [],
+    breakup: [
+      // Both wings (engines and all) off outboard of the fuselage, and the tail (fin and tailplane) off the cabin's back.
+      { cut: { min: [-18, 0.3, -8], max: [-2.0, 4.5, 8] } },
+      { cut: { min: [2.0, 0.3, -8], max: [18, 4.5, 8] } },
+      { cut: { min: [-8, 1.5, 11], max: [8, 13, 17.5] } },
+    ],
   },
+
 };
 
 const MODEL_EULER = new THREE.Euler(0, 0, 0, 'YXZ');

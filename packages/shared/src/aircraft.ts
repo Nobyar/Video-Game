@@ -10,6 +10,7 @@ import { RocketKind } from './rockets';
 import { flareLoad } from './flares';
 import { APACHE_HULL, BLACK_HAWK_HULL, F35B_HULL } from './aircraft-hulls';
 import { privateJetHull } from './private-jet';
+import { airlinerHull, AIRLINER_SHAPE } from './airliner';
 
 /**
  * Military aircraft flown by players (the military rooms' base): an AH-64 Apache attack helicopter, a UH-60 Black
@@ -228,11 +229,44 @@ export const PRIVATE_JET: AircraftSpec = {
   wing: { stall: 40, rotate: 48, thrust: 10, maxG: 3.5, rollRate: 1.3 },
 };
 
+/**
+ * The airliner (airliner.ts): a yellow narrow-body twinjet the size of a 737-700, 33.6 m long with a 34.3 m span, two
+ * pilots and seven aboard. No hover, no weapons, no flares. Heavy and slow to answer: it rotates at 56 m/s after about
+ * 300 m of runway (the airport's is 540 m), cruises at up to 110 m/s (kept to the bay's size like the others), pulls
+ * at most 2.5 g and rolls gently. It taxis out of its hangar and down the apron like the private jet.
+ */
+export const AIRLINER: AircraftSpec = {
+  kind: 'jet',
+  name: 'Airliner',
+  halfWidth: AIRLINER_SHAPE.radius,
+  halfHeight: AIRLINER_SHAPE.radius,
+  halfLength: -AIRLINER_SHAPE.noseZ,
+  centre: AIRLINER_SHAPE.axisY,
+  hull: airlinerHull(),
+  mass: 40000,
+  rotorRadius: 0,
+  rotorY: 0,
+  maxSpeed: 110,
+  climb: 5,
+  descend: 5,
+  maxPitch: 0.08,
+  maxRoll: 0.12,
+  tiltRate: 0.4,
+  yawRate: 0.4,
+  toughness: 1,
+  boardRange: 3,
+  exitSide: 2.4,
+  eye: 5.5,
+  safeLanding: 3.5,
+  wing: { stall: 46, rotate: 56, thrust: 7, maxG: 2.5, rollRate: 0.9 },
+};
+
 const AIRCRAFT: Record<number, AircraftSpec> = {
   [VehicleModel.Apache]: APACHE,
   [VehicleModel.BlackHawk]: BLACK_HAWK,
   [VehicleModel.F35B]: F35B,
   [VehicleModel.PrivateJet]: PRIVATE_JET,
+  [VehicleModel.Airliner]: AIRLINER,
 };
 
 export const isAircraft = (v: Pick<VehicleState, 'model'>): boolean => !!v.model && v.model in AIRCRAFT;

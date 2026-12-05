@@ -314,13 +314,13 @@ function islaSidewalks(r: Road): Rect[] {
   return r.axis === 'ew' ? [[r.from, r.to, a - W, a], [r.from, r.to, b, b + W]] : [[a - W, a, r.from, r.to], [b, b + W, r.from, r.to]];
 }
 
-/** The airport's runway, the two taxiways from the apron road down to it, the terminal's gate stand, and the jet centre's apron and link south of the runway. */
+/** The airport's runway, the two taxiways from the apron road down to it, the jet centre's apron and link south of the runway, and (last) the terminal's gate stand. */
 const TAXIWAYS = [300, 610] as const;
 const TAXI_WIDTH = 18;
 export function airportPavement(): Rect[] {
   const R = AIRPORT_RUNWAY;
   const [n, s] = [R.z - R.width / 2, R.z + R.width / 2];
-  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south], ...jetCenterPavement().map((r): Rect => [...r])];
+  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), ...jetCenterPavement().map((r): Rect => [...r]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
 }
 
 /** The apron: concrete between the island's north edge and the apron road, under the terminal and the hangars' floors. */

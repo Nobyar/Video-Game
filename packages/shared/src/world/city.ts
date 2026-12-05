@@ -2,6 +2,7 @@ import { clearOfLuceroDoor, LUCERO_CARS } from './club-lucero';
 import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
+import { clearOfTaxiLanes } from './airport-hangars';
 import { AIRPORT_FORECOURT_ROADS, AIRPORT_RAMP_VIADUCTS, AIRPORT_RAMPS } from './airport-interchange';
 import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
@@ -245,5 +246,5 @@ export const CITY: BlockLayout = {
   ],
   // The crossing's islands light their own streets, after the city's (whose lamps, and the street furniture rolled
   // beside them, keep their places).
-  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], [])],
+  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...clearOfTaxiLanes(curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], []))],
 };

@@ -1,4 +1,5 @@
 import { PRIVATE_JETS } from './private-aviation';
+import { HANGAR_AIRLINERS } from './airport-hangars';
 import { CROSSING_ROADS } from './isla-larga';
 import type { StaticBox } from '../casino/geometry';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Road } from './block';
@@ -384,8 +385,9 @@ export const CITY_WITH_BASE: BlockLayout = {
   buildings: BUILDINGS,
   // The city's cars keep their ids (1 up); the motor pool's follow.
   vehicles: [...CITY.vehicles, ...MOTOR_POOL_VEHICLES],
-  // The base's aircraft, then the private jets on the airport's jet centre stands (private-aviation.ts).
-  aircraft: [...BASE_AIRCRAFT, ...PRIVATE_JETS],
+  // The base's aircraft, then the private jets on the airport's jet centre stands (private-aviation.ts), then the
+  // airliners in the airline hangars (airport-hangars.ts).
+  aircraft: [...BASE_AIRCRAFT, ...PRIVATE_JETS, ...HANGAR_AIRLINERS],
   // The city's lamps, and the street lamps along the base road's new length and the spine road (curbLamps keeps
   // them off the bridges and building fronts).
   // (Lit from the roads west of the crossing's: the islands' far streets don't cut lamps out of the base's.)

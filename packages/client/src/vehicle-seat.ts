@@ -117,11 +117,13 @@ const AIRCRAFT_SEATS: Record<number, Seat> = {
   [VehicleModel.F35B]: { kind: SeatKind.Wheel, hip: v3(0, 2.14, -4.32), grip: v3(0, 2.25, -4.65), spread: 0, tilt: 0, hands: { left: v3(-0.27, 2.3, -4.5), right: v3(0.23, 2.22, -4.68) } },
   // The private jet's pilot in the cockpit's left seat (shared private-jet.ts), hands on the yoke in front.
   [VehicleModel.PrivateJet]: { kind: SeatKind.Wheel, hip: v3(-0.42, 1.35, -5.1), grip: v3(-0.42, 1.62, -5.6), spread: 0.16, tilt: 0.3 },
+  // The airliner's captain in the flight deck's left seat (shared airliner.ts), hands on the yoke in front.
+  [VehicleModel.Airliner]: { kind: SeatKind.Wheel, hip: v3(-0.55, 2.65, -13.9), grip: v3(-0.55, 2.95, -14.45), spread: 0.16, tilt: 0.3 },
   [VehicleModel.Apache]: { kind: SeatKind.Wheel, hip: v3(0, 1.85, -3.1), grip: v3(0, 1.95, -3.5), spread: 0, tilt: 0, hands: { left: v3(-0.3, 1.88, -3.28), right: v3(0.04, 1.98, -3.52) } },
 };
 
 /** The roof over each aircraft seat (the canopy's inside), for scaling a tall body to fit. */
-export const AIRCRAFT_ROOF: Record<number, number> = { [VehicleModel.F35B]: 3.06, [VehicleModel.Apache]: 3.1, [VehicleModel.PrivateJet]: 2.62 };
+export const AIRCRAFT_ROOF: Record<number, number> = { [VehicleModel.F35B]: 3.06, [VehicleModel.Apache]: 3.1, [VehicleModel.PrivateJet]: 2.62, [VehicleModel.Airliner]: 4.4 };
 
 /** The pilot's seat in an aircraft model, or null when the model has its own pilots (or none to show). */
 export function pilotSeat(model: number | undefined): Seat | null {
@@ -139,6 +141,8 @@ export function aircraftSeatShown(model: number | undefined, seat = 0): boolean 
   if (model === VehicleModel.BlackHawk) return seat > 0 && seat !== BLACK_HAWK_COPILOT;
   // The private jet has no built-in crew: the pilot, the co-pilot and the cabin's four are all drawn.
   if (model === VehicleModel.PrivateJet) return true;
+  // The airliner's two pilots show through the windscreen; the cabin's riders sit out of sight behind its walls.
+  if (model === VehicleModel.Airliner) return seat <= 1;
   return !seat && !!pilotSeat(model);
 }
 

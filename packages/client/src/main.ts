@@ -5694,7 +5694,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const aboard = riding ? sim.vehicles.get(riding) : undefined;
       gunnerIn = riding && predictor?.state?.seat ? aircraftPoses.find((a) => a.id === riding) : undefined;
       gunnerGun = gunnerIn ? doorGun(gunnerIn, predictor!.state!.seat) : null;
-      const kind: AircraftKind | null = own && isAircraft(own) ? (own.model === VehicleModel.PrivateJet ? 'bizjet' : isJet(own) ? 'f35' : aircraftGun(own) ? 'apache' : 'blackhawk') : aboard && aboard.model === VehicleModel.BlackHawk ? (gunnerGun ? 'gunner' : 'cabin') : aboard && aboard.model === VehicleModel.PrivateJet ? 'jetcabin' : null;
+      const kind: AircraftKind | null = own && isAircraft(own) ? (own.model === VehicleModel.Airliner ? 'airliner' : own.model === VehicleModel.PrivateJet ? 'bizjet' : isJet(own) ? 'f35' : aircraftGun(own) ? 'apache' : 'blackhawk') : aboard && aboard.model === VehicleModel.BlackHawk ? (gunnerGun ? 'gunner' : 'cabin') : aboard && aboard.model === VehicleModel.PrivateJet ? 'jetcabin' : aboard && aboard.model === VehicleModel.Airliner ? 'airlinercabin' : null;
       aircraftPanel.update(kind && (selfSnap?.health ?? 0) > 0 ? { kind, hover: !!own && isJet(own) && hoverSet(own), gun: input.firing, rockets: input.wantsScope, lock: lockHud.state, flares: own?.flares ?? 0 } : null);
     }
     lockHud.update(seeker, seekTargets, estimatedTick, camera, { level: warnLevel, missile: missileAt, me: threatened, counter });

@@ -1,4 +1,4 @@
-import { PRIVATE_JET, ROTATE_SPEED, TRANSITION_SPEED } from '@game/shared';
+import { AIRLINER, PRIVATE_JET, ROTATE_SPEED, TRANSITION_SPEED } from '@game/shared';
 import { deskKey, HINTS } from './input-hints';
 
 /**
@@ -7,7 +7,7 @@ import { deskKey, HINTS } from './input-hints';
  */
 
 /** The aircraft, or for a Black Hawk's passengers their seat (a door gun, or the cabin); the private jet's pilot or a seat in it. */
-export type AircraftKind = 'apache' | 'blackhawk' | 'f35' | 'gunner' | 'cabin' | 'bizjet' | 'jetcabin';
+export type AircraftKind = 'apache' | 'blackhawk' | 'f35' | 'gunner' | 'cabin' | 'bizjet' | 'jetcabin' | 'airliner' | 'airlinercabin';
 
 export interface AircraftWeapon {
   /** The button that fires it. */
@@ -82,6 +82,31 @@ export function controlsFor(kind: AircraftKind, hover = false): ControlsCard {
       ],
       weapons: [],
       note: `Taxi out from the stand onto the runway, full throttle, then move the mouse up (or hold ${deskKey('Space')}) at ${Math.round(PRIVATE_JET.wing!.rotate * 3.6)} km/h.`,
+    };
+  }
+  if (kind === 'airliner') {
+    return {
+      title: 'AIRLINER',
+      rows: [
+        ['W / S', 'Throttle up / down (S at idle brakes on the ground)'],
+        ['A / D', 'Roll left / right (on the ground, steer the nose wheel)'],
+        ['Mouse ↑↓', 'Stick: pull the nose up / push it down. Bank with A/D, then pull to turn'],
+        ['Mouse ←→', 'Look around; it does not steer'],
+        ['Space / Shift', 'Pull / push the stick from the keyboard (C pushes too)'],
+        ['R', 'Landing gear up / down'],
+        ['1 – 9', 'Change seat: the first officer and seven in the cabin can ride along'],
+        ['E', 'Leave'],
+      ],
+      weapons: [],
+      note: `Taxi out of the hangar and onto the runway, full throttle, then move the mouse up (or hold ${deskKey('Space')}) at ${Math.round(AIRLINER.wing!.rotate * 3.6)} km/h. It is heavy: use the whole runway.`,
+    };
+  }
+  if (kind === 'airlinercabin') {
+    return {
+      title: 'AIRLINER · PASSENGER',
+      rows: [['1 – 9', 'Change seat (1 flies it, when free)'], ['Q', 'Move to the next free seat'], ['E', 'Leave (on the ground)']],
+      weapons: [],
+      note: 'Riding along. The captain flies.',
     };
   }
   if (kind === 'jetcabin') {
