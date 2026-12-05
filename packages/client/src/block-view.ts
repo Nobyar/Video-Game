@@ -290,6 +290,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   }
   if (airport) for (const [w, e, n, so] of airportMarkings()) stripe(w, e, n, so, 'ew', white);
   if (airport) for (const [w, e, n, so] of gateCrossingStripes()) stripe(w, e, n, so, 'ew', white);
+  if (airport) for (const [w, e, n, so] of airportTaxiMarkings()) stripe(w, e, n, so, 'ew', yellow);
   // Paint and asphalt sit a centimetre or two over the ground; polygon offset keeps them from flickering far away.
   const paintMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   add(paint, paintMaterial, 'road-paint');
@@ -358,6 +359,24 @@ export function airportMarkings(): Rect[] {
   }
   return out;
 }
+
+/**
+ * Taxiway paint (ICAO, yellow): a centre line down each taxiway from the apron road to the runway, and a hold-short
+ * bar across it (two solid lines) short of the runway's edge, where an aircraft waits for clearance.
+ */
+export function airportTaxiMarkings(): Rect[] {
+  const R = AIRPORT_RUNWAY;
+  const n = R.z - R.width / 2;
+  const out: Rect[] = [];
+  for (const x of TAXIWAYS) {
+    out.push([x - 0.15, x + 0.15, AIRPORT_APRON_Z + 6, n - 0.5]);
+    for (const z of [n - 9, n - 8.2]) out.push([x - TAXI_WIDTH / 2 + 0.6, x + TAXI_WIDTH / 2 - 0.6, z, z + 0.3]);
+  }
+  return out;
+}
+
+/** The taxiways' centre lines (x) and width (m), for the lights along their edges (airport-lights-view.ts). */
+export const AIRPORT_TAXIWAYS = { xs: TAXIWAYS, width: TAXI_WIDTH } as const;
 
 /** Lawn surface height, and the concrete edging strip round each lawn. */
 const LAWN_TOP = 0.03;

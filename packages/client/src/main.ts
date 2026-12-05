@@ -79,6 +79,7 @@ import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { AirportTowerView } from './airport-tower-view';
 import { TunnelView } from './tunnel-view';
+import { AirportLightsView } from './airport-lights-view';
 import { AirportTerminalView } from './airport-terminal-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
@@ -882,6 +883,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (towerView) {
     world.scene.add(towerView.group);
     disposers.push(() => towerView.dispose());
+  }
+  // ...its airfield lights and windsock (airport-lights-view.ts).
+  const airfieldView = hasAirport(layout.lands) ? new AirportLightsView(profile.drawDistance) : null;
+  if (airfieldView) {
+    world.scene.add(airfieldView.group);
+    disposers.push(() => airfieldView.dispose());
   }
   const tunnelView = hasTunnel(layout.lands) ? new TunnelView(profile.tier !== 'low', profile.drawDistance) : null;
   if (tunnelView) {
@@ -6113,6 +6120,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
     tunnelView?.update(camera.position);
+    airfieldView?.update(camera.position);
     terminalView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
