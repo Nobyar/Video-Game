@@ -9,6 +9,11 @@ const ticks = (s: number) => Math.round(s / TICK_DT);
 const lands = CITY.lands;
 /** The sharks stay at the blood this long (s) after a body is eaten, and a little more to see them go. */
 const EATEN_LINGER_TEST = 8;
+/**
+ * The two tests that play a whole city room's sea for a minute and more (about 4 s on a quiet machine) get a longer
+ * timeout than the suite's 20 s: on a busy CI runner they were timing out, not failing.
+ */
+const LONG_RUN = 60_000;
 
 /** A room with one player swimming (and holding still) at (x, z). */
 function swimmerAt(room: Room, x: number, z: number): number {
@@ -27,25 +32,29 @@ describe('sea life', () => {
     let leapt = false;
     const last = room.marine.animals.map((a) => ({ x: a.x, z: a.z }));
     const travelled = room.marine.animals.map(() => 0);
+    const slips: string[] = [];
     for (let i = 0; i < ticks(90); i++) {
       room.step();
       room.marine.animals.forEach((a, k) => {
         travelled[k]! += Math.hypot(a.x - last[k]!.x, a.z - last[k]!.z);
         last[k] = { x: a.x, z: a.z };
       });
+      // Checked as plain comparisons (a few hundred thousand expect() calls cost seconds) and reported on the first slip.
       for (const a of room.marine.animals) {
-        expect(openWater(lands, a.x, a.z, 1.4, 0.5)).toBe(true);
-        expect(a.y).toBeGreaterThan(seabedY(lands, a.x, a.z));
+        if (!openWater(lands, a.x, a.z, 1.4, 0.5)) slips.push(`tick ${i}: animal ${a.id} out of open water at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+        if (!(a.y > seabedY(lands, a.x, a.z))) slips.push(`tick ${i}: animal ${a.id} under the seabed`);
         if (a.phase === MarinePhase.Leap) {
           if (a.y > WATER_LEVEL + 0.8) leapt = true;
-        } else expect(a.y).toBeLessThan(WATER_LEVEL);
+        } else if (!(a.y < WATER_LEVEL)) slips.push(`tick ${i}: animal ${a.id} above the surface out of a leap`);
       }
+      if (slips.length) break;
     }
+    expect(slips).toEqual([]);
     expect(leapt).toBe(true);
     // Everyone kept swimming (manatees slowly, and they stop to graze): none stuck against a shore. (Hammerheads rest
     // with nobody near their site: tested below.)
     room.marine.animals.forEach((a, i) => a.species === Species.Hammerhead || expect(travelled[i]).toBeGreaterThan(isManatee(a.species) ? 8 : 80));
-  });
+  }, LONG_RUN);
 
   it('keeps a small school of hammerheads on each dive site: looping it in mid-water, never hunting, shy of a diver', () => {
     const room = new Room(CITY, { marine: true });
@@ -91,7 +100,7 @@ describe('sea life', () => {
     }
     expect(farthest).toBeGreaterThan(HAMMERHEAD_SHY);
     expect(p.health).toBe(MAX_HEALTH);
-  });
+  }, LONG_RUN);
 
   it('sends a shark for a swimmer out in open water: it circles, bites, comes again, and holds the body', () => {
     const room = new Room(CITY, { marine: true });
