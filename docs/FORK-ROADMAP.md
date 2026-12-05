@@ -52,7 +52,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 ### C. Private island (boat only)
 
-1. Land, beaches and shoreline, with no bridge; map marker.
+1. Land, beaches and shoreline, with no bridge; map marker. **Built**: Cayo Sereno, an isle off the east reef wall, x 330..476, z -534..-406, about 250 m east of East Quay (`shared/world/private-island.ts`). A cave mouth on its west side (C14) means a new branch of the caves running east under the plateau to the wall facing it.
 2. Residents' docks with moored boats and jet skis.
 3. Cart paths.
 4. Golf cart (a new drivable vehicle) and its garage.
