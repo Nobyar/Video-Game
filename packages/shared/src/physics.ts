@@ -7,6 +7,7 @@ import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
 import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
 import { airportTowerStatics } from './world/airport-tower';
+import { FORT_MOAT, fortStatics } from './world/fort-boomer';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
 import { TERRACE_PIT, TERRACE_POOL_FLOORS, TERRACE_STATICS, terracePoolFloor, TURNTABLE, turntableAt, TURNTABLES } from './casino/terrace';
@@ -30,7 +31,7 @@ import { PLACED_WRECK_BOXES } from './shipwreck';
 import { ARCH_COLLISION_CELL, archMesh, nearArches } from './sea-arches';
 import { CAVE_COLLISION_CELL, caveMesh, nearCaves } from './sea-caves';
 import { BASE_STATICS, FUEL_TANKS, RADOME_SHAPE, hasBase } from './world/military';
-import { edgeOf, shoreEdges, type BlockLayout, type Bounds, type Land } from './world/block';
+import { basinGround, edgeOf, shoreEdges, type Basin, type BlockLayout, type Bounds, type Land } from './world/block';
 import { buildViaductIndex, isleField, viaductColliders } from './viaduct-physics';
 import { ViaductIndex, type ViaductSurface } from './viaduct';
 import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
@@ -207,6 +208,8 @@ export class PhysicsWorld {
   private ground = new Set<number>();
   /** Holes cut into the ground slabs (the Beach Club's pool): inside one, the lowest floor is its bottom, not 0. */
   private readonly pits: Pit[] = [];
+  /** Moats cut into an isle's ground (Fort Boomer's): their banks and floors are ground too. */
+  private readonly basins: Basin[] = [];
   /** The Beach Club pool's floor and steps, by handle: swimmers pass over them. */
   private poolFloors = new Set<number>();
   /** Whether the layout has Palma de Sal's quay (the casino terrace's pool and turntables). */
@@ -274,6 +277,7 @@ export class PhysicsWorld {
     // And the casino terrace's pool in the resort quay.
     const quay = layout.lands.some((l) => l.name === PALMA_QUAY.name);
     if (quay) this.pits.push(TERRACE_PIT);
+    for (const l of layout.lands) if (l.basin) this.basins.push(l.basin);
     for (const l of layout.lands) {
       if (l.kind === 'bridge') continue;
       // An isle's ground and beaches are one heightfield over its coast (isleGround).
@@ -447,6 +451,10 @@ export class PhysicsWorld {
     if (hasAirport(layout.lands)) for (const b of airlineHangarStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and its control tower (world/airport-tower.ts).
     if (hasAirport(layout.lands)) for (const b of airportTowerStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // Fort Boomer's walls (world/fort-boomer.ts), where the layout has Boomer Key.
+    if (layout.lands.some((l) => l.basin === FORT_MOAT)) {
+      for (const b of fortStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: Math.sin(b.ry! / 2), z: 0, w: Math.cos(b.ry! / 2) }));
+    }
     this.probe = this.world.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS).setTranslation(PROBE_PARK.x, PROBE_PARK.y, PROBE_PARK.z));
     this.controller = this.world.createCharacterController(CONTROLLER_OFFSET);
     this.controller.setSlideEnabled(true);
@@ -593,6 +601,10 @@ export class PhysicsWorld {
    */
   floorAt(x: number, z: number): number {
     for (const p of this.pits) if (x > p.west && x < p.east && z > p.north && z < p.south) return p.floor;
+    for (const b of this.basins) {
+      const y = basinGround(b, x, z);
+      if (y !== undefined) return y;
+    }
     return 0;
   }
 
