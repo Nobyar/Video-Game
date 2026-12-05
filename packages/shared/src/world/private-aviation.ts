@@ -1,0 +1,173 @@
+import type { StaticBox } from '../casino/geometry';
+import { VehicleModel } from '../boat';
+import { AIRPORT_RUNWAY } from './isla-larga';
+
+/**
+ * The airport's private aviation side: a jet centre on the runway's south side, across the runway from the airline
+ * hangars, the tower and the terminal (which all stand on the north apron). Small private jets park on its apron, nose
+ * north to the runway, and taxi out along the link onto it. Plan (metres, x east, z south):
+ *
+ * - The apron: 230 x 48 of paving from x 215 to 445, 7.5 m back from the runway's south edge (grass between), stopping
+ *   short of the south shore's strip, which the Mudshark Tunnel's road cut and kerb road keep (from z 425).
+ * - The link: an 18 m taxiway from the apron's north edge up onto the runway.
+ * - The stands: five painted parking spots along the apron's north half, each a jet's footprint and a little more.
+ * - The lounge (the jet centre's terminal) at the apron's west end and a private hangar at its east end, both on its
+ *   south half, are reserved here for the buildings that stand on them.
+ */
+export const JET_CENTER = {
+  name: 'Bayside Jet Center',
+  west: 215,
+  east: 445,
+  north: AIRPORT_RUNWAY.z + AIRPORT_RUNWAY.width / 2 + 7.5,
+  /** Short of the south shore, which the Mudshark Tunnel's road cut and kerb road (z 425 on) keep for themselves. */
+  south: 420,
+} as const;
+
+/** The taxiway link from the apron up onto the runway: its centre line (x) and width. */
+export const JET_LINK = { x: 330, width: 18 } as const;
+
+export interface JetStand {
+  /** The stand's centre: where a parked jet's origin (its main wheels' middle) sits. */
+  x: number;
+  z: number;
+  /** Heading of a jet parked there (0 is nose north, to the runway). */
+  yaw: number;
+}
+
+/** Half the size of a stand's painted box (a private jet's span and length, with room to walk round). */
+export const JET_STAND_HALF = { x: 9.5, z: 9.5 } as const;
+
+/** The stands, west to east, nose to the runway, leaving the link's mouth clear. */
+export const JET_STANDS: readonly JetStand[] = [
+  { x: 272, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: 296, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: 364, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: 388, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: 412, z: JET_CENTER.north + 13, yaw: 0 },
+];
+
+/** The lounge's plot at the apron's west end (the building itself comes with it). */
+export const JET_LOUNGE_PLOT = { west: JET_CENTER.west + 6, east: JET_CENTER.west + 46, north: JET_CENTER.north + 27, south: JET_CENTER.south - 2 } as const;
+
+/** The private hangar's plot at the apron's east end. */
+export const JET_HANGAR_PLOT = { west: JET_CENTER.east - 62, east: JET_CENTER.east - 6, north: JET_CENTER.north + 25, south: JET_CENTER.south - 1 } as const;
+
+type Rect = readonly [west: number, east: number, north: number, south: number];
+
+/** The jet centre's paving: the apron and its link onto the runway (west, east, north, south). */
+export function jetCenterPavement(): Rect[] {
+  const runwaySouth = AIRPORT_RUNWAY.z + AIRPORT_RUNWAY.width / 2;
+  return [
+    [JET_CENTER.west, JET_CENTER.east, JET_CENTER.north, JET_CENTER.south],
+    [JET_LINK.x - JET_LINK.width / 2, JET_LINK.x + JET_LINK.width / 2, runwaySouth, JET_CENTER.north],
+  ];
+}
+
+/** Stand paint: each stand's box outline (four bars) and a lead-in line from the stand to the apron's north edge. */
+export function jetStandMarkings(): Rect[] {
+  const out: Rect[] = [];
+  const t = 0.3;
+  const { x: hx, z: hz } = JET_STAND_HALF;
+  for (const s of JET_STANDS) {
+    const [w, e, n, so] = [s.x - hx, s.x + hx, s.z - hz, s.z + hz];
+    out.push([w, e, n, n + t], [w, e, so - t, so], [w, w + t, n, so], [e - t, e, n, so]);
+    out.push([s.x - t / 2, s.x + t / 2, JET_CENTER.north + 0.5, n]);
+  }
+  // The link's centre line, from the apron's edge up to the runway's.
+  out.push([JET_LINK.x - t / 2, JET_LINK.x + t / 2, AIRPORT_RUNWAY.z + AIRPORT_RUNWAY.width / 2, JET_CENTER.north]);
+  out.push([JET_LINK.x - t / 2, JET_LINK.x + t / 2, JET_CENTER.north, JET_CENTER.north + 8]);
+  return out;
+}
+
+/**
+ * The lounge: the jet centre's own small terminal on its plot, one storey under a flat roof. Its airside face (north,
+ * to the stands) is glass with a door in the middle; its landside door (south) looks out to the shore road. Inside, a
+ * reception desk faces the airside door. Everything solid is a collider (jetCenterStatics); the client draws the same
+ * parts (client jet-center-view.ts).
+ */
+export const JET_LOUNGE = {
+  ...JET_LOUNGE_PLOT,
+  wall: 0.4,
+  /** The walls' top (the roof slab sits on it) and the slab's thickness. */
+  height: 5,
+  roof: 0.4,
+  /** Each door: its width (centred on the building) and head. */
+  door: 4,
+  doorHead: 2.6,
+  /** The reception desk: its half-width along x, its depth, height and the gap from the south wall. */
+  desk: { half: 5, depth: 1, height: 1.1, back: 5 },
+} as const;
+
+/** The private hangar on its plot: a shed for a jet, its door the whole middle of the north wall, always open. */
+export const JET_HANGAR = {
+  ...JET_HANGAR_PLOT,
+  wall: 0.5,
+  eave: 9,
+  ridge: 11,
+  door: 40,
+  doorHead: 7.5,
+  roof: 0.5,
+} as const;
+
+const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): { x: number; y: number; z: number; hx: number; hy: number; hz: number } => ({
+  x: (x0 + x1) / 2,
+  y: (y0 + y1) / 2,
+  z: (z0 + z1) / 2,
+  hx: (x1 - x0) / 2,
+  hy: (y1 - y0) / 2,
+  hz: (z1 - z0) / 2,
+});
+
+/**
+ * The lounge's solids, in a fixed order: the north (glass) wall's two piers and lintel, the south wall's two and its
+ * lintel, the west and east walls, the roof slab, the reception desk.
+ */
+export function jetLoungeBoxes(): StaticBox[] {
+  const L = JET_LOUNGE;
+  const { west: w, east: e, north: n, south: s, wall: t, height: h, door, doorHead } = L;
+  const mid = (w + e) / 2;
+  const [dw, de] = [mid - door / 2, mid + door / 2];
+  return [
+    box(w, dw, 0, h, n, n + t),
+    box(de, e, 0, h, n, n + t),
+    box(dw, de, doorHead, h, n, n + t),
+    box(w, dw, 0, h, s - t, s),
+    box(de, e, 0, h, s - t, s),
+    box(dw, de, doorHead, h, s - t, s),
+    box(w, w + t, 0, h, n + t, s - t),
+    box(e - t, e, 0, h, n + t, s - t),
+    box(w, e, h, h + L.roof, n, s),
+    box(mid - L.desk.half, mid + L.desk.half, 0, L.desk.height, s - L.desk.back - L.desk.depth, s - L.desk.back),
+  ];
+}
+
+/** The hangar's solids, in a fixed order: back (south) wall, west wall, east wall, the two door piers, the lintel, the roof slab. */
+export function jetHangarBoxes(): StaticBox[] {
+  const H = JET_HANGAR;
+  const { west: w, east: e, north: n, south: s, wall: t, eave, door, doorHead, roof } = H;
+  const mid = (w + e) / 2;
+  const [dw, de] = [mid - door / 2, mid + door / 2];
+  return [
+    box(w, e, 0, eave, s - t, s),
+    box(w, w + t, 0, eave, n, s - t),
+    box(e - t, e, 0, eave, n, s - t),
+    box(w + t, dw, 0, eave, n, n + t),
+    box(de, e - t, 0, eave, n, n + t),
+    box(dw, de, doorHead, eave, n, n + t),
+    box(w, e, eave, eave + roof, n, s),
+  ];
+}
+
+/** Every solid of the jet centre's buildings. */
+export function jetCenterStatics(): StaticBox[] {
+  return [...jetLoungeBoxes(), ...jetHangarBoxes()];
+}
+
+/**
+ * The private jets parked on the stands (aircraft.ts PRIVATE_JET), nose to the runway: four of the five stands, the
+ * one east of the link left free for a jet coming back. They respawn on their stands like every aircraft.
+ */
+export const PRIVATE_JETS: readonly { x: number; z: number; yaw: number; model: number }[] = [0, 1, 3, 4].map((i) => {
+  const s = JET_STANDS[i]!;
+  return { x: s.x, z: s.z, yaw: s.yaw, model: VehicleModel.PrivateJet };
+});

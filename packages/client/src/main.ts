@@ -2,7 +2,7 @@ import { compilePipelinesInBackground, withSyncPipelines } from './async-pipelin
 import { LoadScreen } from './load-screen';
 import * as THREE from 'three/webgpu';
 import { releaseClone } from './release';
-import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_BUILDING_ID, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankPersonIndex, bankRoomAt, type BankStateMessage, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth, ViaductIndex } from '@game/shared';
+import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_BUILDING_ID, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankPersonIndex, bankRoomAt, type BankStateMessage, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, WINGS, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth, ViaductIndex } from '@game/shared';
 import { isSwimming, swimDepth, UNDERWATER, type CritterKind, type JellyKind, type RayKind, cellOf, toppleBlock, toppleLandTicks, toppleObstacles, toppleStop, TOPPLE_SOFT, towerWalkIn, climbingLadder, climbProgress, DivePhase, dockLadders, type DockLadder, LADDER_STEP_IN } from '@game/shared';
 import { DEFAULT_LOOK, hasAirport, hasTunnel, lookToHex, normalizeLook, TUNNEL_CUTS, TUNNEL_HEADROOM, tunnelCutAt, tunnelRoadAt, type Look } from '@game/shared';
 import { BUYER_LEVEL, BUYER_PED_ID, BUYER_REACH, SmugglePhase, ZONE_RADIUS, type SmuggleStateMessage } from '@game/shared';
@@ -80,6 +80,7 @@ import { AirportHangarsView } from './airport-hangars-view';
 import { AirportTowerView } from './airport-tower-view';
 import { TunnelView } from './tunnel-view';
 import { AirportTerminalView } from './airport-terminal-view';
+import { JetCenterView } from './jet-center-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
 import { PromptLine } from './prompt-line';
@@ -893,6 +894,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (terminalView) {
     world.scene.add(terminalView.group);
     disposers.push(() => terminalView.dispose());
+  }
+  // ...and the jet centre's lounge and private hangar south of the runway (shared world/private-aviation.ts).
+  const jetCenterView = hasAirport(layout.lands) ? new JetCenterView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (jetCenterView) {
+    world.scene.add(jetCenterView.group);
+    disposers.push(() => jetCenterView.dispose());
   }
   const diveView = new DiveView(profile.tier !== 'low', profile.drawDistance);
   world.scene.add(diveView.group);
@@ -4072,6 +4079,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const flyingIn = predictor?.vehicle && isAircraft(predictor.vehicle) && !predictor.state?.seat ? predictor.vehicle : null;
     input.touch.flying = !!flyingIn;
     input.touch.jet = !!flyingIn && isJet(flyingIn);
+    input.touch.noHover = !!flyingIn && isJet(flyingIn) && !aircraftSpec(flyingIn).vtol;
     // Touch: SHOOT and ROCKETS show for any armed aircraft (the Black Hawk's pilot has only the missiles).
     input.touch.gun = !!flyingIn && (!!aircraftGun(flyingIn) || !!aircraftLauncher(flyingIn));
     // The jet on its wings (or rolling down the runway, nozzle aft): the mouse's vertical movement is its stick.
@@ -5686,7 +5694,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const aboard = riding ? sim.vehicles.get(riding) : undefined;
       gunnerIn = riding && predictor?.state?.seat ? aircraftPoses.find((a) => a.id === riding) : undefined;
       gunnerGun = gunnerIn ? doorGun(gunnerIn, predictor!.state!.seat) : null;
-      const kind: AircraftKind | null = own && isAircraft(own) ? (isJet(own) ? 'f35' : aircraftGun(own) ? 'apache' : 'blackhawk') : aboard && aboard.model === VehicleModel.BlackHawk ? (gunnerGun ? 'gunner' : 'cabin') : null;
+      const kind: AircraftKind | null = own && isAircraft(own) ? (own.model === VehicleModel.PrivateJet ? 'bizjet' : isJet(own) ? 'f35' : aircraftGun(own) ? 'apache' : 'blackhawk') : aboard && aboard.model === VehicleModel.BlackHawk ? (gunnerGun ? 'gunner' : 'cabin') : aboard && aboard.model === VehicleModel.PrivateJet ? 'jetcabin' : null;
       aircraftPanel.update(kind && (selfSnap?.health ?? 0) > 0 ? { kind, hover: !!own && isJet(own) && hoverSet(own), gun: input.firing, rockets: input.wantsScope, lock: lockHud.state, flares: own?.flares ?? 0 } : null);
     }
     lockHud.update(seeker, seekTargets, estimatedTick, camera, { level: warnLevel, missile: missileAt, me: threatened, counter });
@@ -6114,6 +6122,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     towerView?.update(camera.position);
     tunnelView?.update(camera.position);
     terminalView?.update(camera.position);
+    jetCenterView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
@@ -6392,6 +6401,6 @@ function flightView(v: VehicleState, altitude: number): FlightView {
     power: power(v),
     gun: !!aircraftGun(v),
     ...(v.flares !== undefined ? { flares: v.flares } : {}),
-    ...(jet ? { nozzle: nozzle(v), hover: hoverSet(v), gearUp: gearUp(v), stall: airborne(v) && !hoverSet(v) && nozzle(v) < 0.5 && speed < STALL_SPEED } : {}),
+    ...(jet ? { nozzle: nozzle(v), hover: hoverSet(v), gearUp: gearUp(v), stall: airborne(v) && !hoverSet(v) && nozzle(v) < 0.5 && speed < (aircraftSpec(v).wing ?? WINGS).stall } : {}),
   };
 }

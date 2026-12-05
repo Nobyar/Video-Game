@@ -1,15 +1,20 @@
 import * as THREE from 'three/webgpu';
-import { aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, VehicleModel, type VehicleSnapshot } from '@game/shared';
+import { aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, PRIVATE_JET_SHAPE, VehicleModel, type VehicleSnapshot } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { gearPhase, labelTriangles, slideTriangles, STRIPPED, type BoxCut, type RotorCut } from './airframe-cut';
 import { toFloat } from './heli-view';
 import { JetExhaust, type Exhaust } from './jet-exhaust';
 import { launchPiece, newFlight, stepPiece, sunk, flatAttitude, type PieceFlight, type StepEvent } from './aircraft-breakup';
 import { DoorGunKit, type DoorGunAim, type DoorGunParts } from './door-gun-view';
+import { buildPrivateJet, MAIN_BAY, NOSE_BAY } from './private-jet-model';
 
 /** How to cut and animate one airframe. Positions are the built model's metres: nose on -Z, wheels at y = 0. */
 interface Airframe {
   asset: string;
+  /** A model built in code instead of the asset (the private jet): its own geometries and materials, freed once cut. */
+  build?: () => THREE.Object3D;
+  /** Where the main wheels touch (built-model metres along z): a jet rotates nose up about them, not about its middle. */
+  mainGearZ?: number;
   rotors: { cut: RotorCut; rev: number }[];
   /** Each landing-gear leg: the boxes of triangles that fold away with it (wheel and strut, then its braces). It folds about the top of its first box. */
   gear: { cuts: BoxCut[] }[];
@@ -98,6 +103,7 @@ export const AIRFRAMES: Record<number, Airframe> = {
   },
   [VehicleModel.F35B]: {
     asset: 'military/f-35b',
+    mainGearZ: 1.33,
     rotors: [],
     gear: [
       // The nose leg, and its drag braces up into the bay.
@@ -121,13 +127,30 @@ export const AIRFRAMES: Record<number, Airframe> = {
       { cut: { min: [-4, -0.1, 5.0], max: [4, 4.6, 8] } },
     ],
   },
+  [VehicleModel.PrivateJet]: {
+    asset: 'private-jet',
+    build: buildPrivateJet,
+    mainGearZ: PRIVATE_JET_SHAPE.gear.mainZ,
+    rotors: [],
+    // The nose leg under the cockpit, and the main legs under the wings, each folding up into its bay (no doors drawn).
+    gear: [
+      { cuts: [{ min: [-0.32, -0.01, PRIVATE_JET_SHAPE.gear.noseZ - 0.4], max: [0.32, NOSE_BAY + 0.01, PRIVATE_JET_SHAPE.gear.noseZ + 0.4] }] },
+      { cuts: [{ min: [-PRIVATE_JET_SHAPE.gear.mainX - 0.35, -0.01, PRIVATE_JET_SHAPE.gear.mainZ - 0.4], max: [-PRIVATE_JET_SHAPE.gear.mainX + 0.35, MAIN_BAY + 0.01, PRIVATE_JET_SHAPE.gear.mainZ + 0.4] }] },
+      { cuts: [{ min: [PRIVATE_JET_SHAPE.gear.mainX - 0.35, -0.01, PRIVATE_JET_SHAPE.gear.mainZ - 0.4], max: [PRIVATE_JET_SHAPE.gear.mainX + 0.35, MAIN_BAY + 0.01, PRIVATE_JET_SHAPE.gear.mainZ + 0.4] }] },
+    ],
+    doors: [],
+    breakup: [
+      // Both wings off at the root, and the tail (fin, tailplane and engines) off the cabin's back.
+      { cut: { min: [-8.2, 0.9, -1], max: [-1.0, 2.4, 4.6] } },
+      { cut: { min: [1.0, 0.9, -1], max: [8.2, 2.4, 4.6] } },
+      { cut: { min: [-3.6, 1.0, 3.2], max: [3.6, 5, 8.2] } },
+    ],
+  },
 };
 
 const MODEL_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
 const MODEL_TURN = new THREE.Quaternion();
 const MODEL_AT = new THREE.Vector3();
-/** The F-35's main wheels' contact patch, behind the body's middle (built-model metres, z back): it rotates about it. */
-const MAIN_GEAR_Z = 1.33;
 /** Nose-up attitudes past this (rad) don't lift it further (well past a take-off's, so only on the runway and the flare). */
 const MAIN_GEAR_PIVOT_PITCH = 0.25;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -244,6 +267,8 @@ export class AircraftView {
   private drawn = new Map<number, Drawn>();
   private built = new Map<number, Built>();
   private loading = new Set<number>();
+  /** Materials of the models built in code (the private jet's), ours to free. */
+  private owned = new Set<THREE.Material>();
   private placeholderGeo = new THREE.BoxGeometry(3, 2.6, 14).translate(0, 1.9, 0);
   private discGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
   private discMat = new THREE.MeshBasicMaterial({ color: 0x15171a, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
@@ -365,10 +390,11 @@ export class AircraftView {
       d.root.quaternion.setFromEuler(this.e.set(-p.pitch, p.yaw, -p.roll, 'YXZ'));
       // The jet rotates for take-off (and lands nose up) on its main wheels, not about its middle: lifted by as much as
       // the nose-up attitude would sink the wheels, so the main gear stays on the runway and the tail clears it.
-      if (model === VehicleModel.F35B && p.pitch < 0) {
+      const gearZ = AIRFRAMES[model]?.mainGearZ;
+      if (gearZ !== undefined && p.pitch < 0) {
         const a = Math.max(-MAIN_GEAR_PIVOT_PITCH, p.pitch);
-        this.pivot.set(0, -spec.centre, MAIN_GEAR_Z).applyEuler(this.e2.set(-a, 0, 0, 'YXZ'));
-        this.lift.set(0, -spec.centre, MAIN_GEAR_Z).sub(this.pivot).applyAxisAngle(Y_AXIS, p.yaw);
+        this.pivot.set(0, -spec.centre, gearZ).applyEuler(this.e2.set(-a, 0, 0, 'YXZ'));
+        this.lift.set(0, -spec.centre, gearZ).sub(this.pivot).applyAxisAngle(Y_AXIS, p.yaw);
         d.root.position.add(this.lift);
       }
       const rpm = p.wrecked ? 0 : power(p);
@@ -539,7 +565,7 @@ export class AircraftView {
       root, model, rotors: [], gear: [], doors: [], guns: [], exhaust: null, body: [], spin: [], stow: 0, built: false, charred: false,
       whole: [], pieces: [], broken: false, seenWhole: false, vel: new THREE.Vector3(), last: null, falling: false, warm: [], warmFrames: 0,
     };
-    if (!this.assets?.has(AIRFRAMES[model]!.asset)) {
+    if (!this.has(model)) {
       const box = new THREE.Mesh(this.placeholderGeo, this.placeholderMaterial);
       box.position.y = -aircraftSpec({ model }).centre;
       root.add(box);
@@ -728,10 +754,12 @@ export class AircraftView {
 
   private async load(model: number): Promise<void> {
     const frame = AIRFRAMES[model];
-    if (!frame || !this.assets?.has(frame.asset)) return;
+    if (!frame || !this.has(model)) return;
     this.loading.add(model);
     try {
-      const gltf = await this.assets.gltf(frame.asset, this.lod);
+      // A code-built model is ours: its geometries go once cut, its materials stay with the parts (freed in dispose).
+      const scene = frame.build ? frame.build() : (await this.assets!.gltf(frame.asset, this.lod)).scene;
+      const gltf = { scene };
       gltf.scene.updateMatrixWorld(true);
       const breakup = frame.breakup ?? [];
       const cutPieces = breakup.flatMap((brk, k) => (brk.cut ? [k] : []));
@@ -787,6 +815,14 @@ export class AircraftView {
         flat.dispose();
       }
       this.built.set(model, { parts, whole: wholeBody, pivots });
+      if (frame.build) {
+        gltf.scene.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.geometry.dispose();
+          this.owned.add(mesh.material as THREE.Material);
+        });
+      }
     } catch (e) {
       console.warn('aircraft failed to load', e);
     } finally {
@@ -816,6 +852,14 @@ export class AircraftView {
     this.charred.clear();
     for (const g of this.glass.values()) g.dispose();
     this.glass.clear();
+    for (const m of this.owned) m.dispose();
+    this.owned.clear();
+  }
+
+  /** Whether model `model` can be drawn as itself: built in code, or its asset is in the library. */
+  private has(model: number): boolean {
+    const frame = AIRFRAMES[model];
+    return !!frame && (!!frame.build || !!this.assets?.has(frame.asset));
   }
 }
 
