@@ -29,7 +29,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 2. Homes. **Built**: 34 detached stucco houses of one or two storeys, hip or flat roofs, on lots cut along the neighbourhood streets clear of the beach and of downtown, the sports fields, the east shore and the highway's landing (`shared/world/isla-homes.ts`, `isla-districts.ts`, `client/src/isla-homes-view.ts`).
 3. Businesses. **Built**: 22 shops and offices downtown inside the first grid, built to the sidewalk with glass shopfronts, striped awnings, name boards and up to three floors over them (`shared/world/isla-businesses.ts`, `client/src/isla-businesses-view.ts`).
 4. Sports complex and fields. **Built**: Isla Sports Park south of the grid, with a 90 by 46 m football pitch, its goals and a covered stand, four floodlight masts, two basketball courts, a fenced tennis court and a clubhouse, plus a map marker (`shared/world/isla-sports.ts`, `client/src/isla-sports-view.ts`). The courts are for show; Harbor Key's court keeps the playable game.
-5. Beach furniture: chairs, umbrellas, lifeguard stands.
+5. Beach furniture: chairs, umbrellas, lifeguard stands. **Built**: 24 umbrella sets on the east and south beaches, knockable like Harbor Key's, and three lifeguard stands (`shared/world/isla-beach.ts`, `client/src/isla-beach-view.ts`).
 6. Beachgoers and lifeguards.
 7. Boardwalk deck and promenade.
 8. Boardwalk casinos (one walk-in on the existing casino floor, the rest facades).
