@@ -189,6 +189,15 @@ const CELL = 16;
 export class ViaductIndex {
   private readonly cells = new Map<number, number[]>();
   /**
+   * `cells` laid out as a dense grid over the cells it holds (row-major from col0, row0), when that's a sane size:
+   * every ground lookup in the world asks here, and indexing an array beats hashing a key.
+   */
+  private grid: (number[] | undefined)[] | null = null;
+  private col0 = 0;
+  private row0 = 0;
+  private cols = 0;
+  private rows = 0;
+  /**
    * Each viaduct's segments worked out once (per segment: direction dx dz, plan length, and the start and end cut
    * planes' normals), so the per-tick query is arithmetic only and allocates nothing until it finds a road.
    */
@@ -213,6 +222,30 @@ export class ViaductIndex {
           }
       }
     });
+    let [c0, c1, r0, r1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const key of this.cells.keys()) {
+      const c = Math.floor(key / 65536) - 32768;
+      const r = (key % 65536) - 32768;
+      [c0, c1, r0, r1] = [Math.min(c0, c), Math.max(c1, c), Math.min(r0, r), Math.max(r1, r)];
+    }
+    if (this.cells.size && (c1 - c0 + 1) * (r1 - r0 + 1) <= MAX_GRID_CELLS) {
+      [this.col0, this.row0, this.cols, this.rows] = [c0, r0, c1 - c0 + 1, r1 - r0 + 1];
+      const grid = new Array<number[] | undefined>(this.cols * this.rows).fill(undefined);
+      for (const [key, list] of this.cells) grid[(key % 65536) - 32768 - r0 + ((Math.floor(key / 65536) - 32768 - c0) * this.rows)] = list;
+      this.grid = grid;
+    }
+  }
+
+  /** The segments (vi * 65536 + segment) whose cell holds (x, z), if any. */
+  private cellAt(x: number, z: number): number[] | undefined {
+    const c = Math.floor(x / CELL);
+    const r = Math.floor(z / CELL);
+    const grid = this.grid;
+    if (!grid) return this.cells.get(cellKey(c, r));
+    const gc = c - this.col0;
+    const gr = r - this.row0;
+    if (gc < 0 || gc >= this.cols || gr < 0 || gr >= this.rows) return undefined;
+    return grid[gc * this.rows + gr];
   }
 
   get empty(): boolean {
@@ -221,7 +254,7 @@ export class ViaductIndex {
 
   /** Every road at (x, z), whatever its height. */
   surfacesAt(x: number, z: number): ViaductSurface[] {
-    const list = this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
+    const list = this.cellAt(x, z);
     if (!list) return [];
     const out: ViaductSurface[] = [];
     for (const code of list) {
@@ -238,7 +271,7 @@ export class ViaductIndex {
    * Infinity (the default) asks for the topmost road there. Undefined where no viaduct is.
    */
   surfaceAt(x: number, z: number, ref = Infinity): ViaductSurface | undefined {
-    const list = this.cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
+    const list = this.cellAt(x, z);
     if (!list) return undefined;
     let best: ViaductSurface | undefined;
     for (const code of list) {
@@ -252,6 +285,8 @@ export class ViaductIndex {
   }
 }
 
+/** The most cells the dense grid may span (a few MB of slots); a wider spread keeps to the map. */
+const MAX_GRID_CELLS = 1 << 20;
 const cellKey = (c: number, r: number): number => (c + 32768) * 65536 + (r + 32768);
 
 /** Floats per segment in {@link segmentGeometry}: dx, dz, len, start plane (sx, sz), end plane (fx, fz). */
