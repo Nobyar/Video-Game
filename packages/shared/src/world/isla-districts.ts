@@ -1,7 +1,7 @@
 import type { Road } from './block';
 import type { Facing } from './venues';
 import { polygonDistance } from './block';
-import { CROSSING_Z, ISLA_AV_EAST, ISLA_AV_SHORE, ISLA_AV_WEST, ISLA_OUTLINE, ISLA_ROADS, ISLA_ST_NORTH, ISLA_ST_SOUTH, ISLA_WEST_SHORE } from './isla-larga';
+import { CROSSING_Z, ISLA_AV_EAST, ISLA_AV_SHORE, ISLA_AV_WEST, ISLA_OUTLINE, ISLA_ROADS, ISLA_ST_NORTH, ISLA_ST_SOUTH, ISLA_WEST_SHORE, ISLA_X } from './isla-larga';
 
 /**
  * How Isla Larga's ground is shared out (docs/FORK-ROADMAP.md, line A): downtown inside the first grid (businesses),
@@ -21,7 +21,7 @@ export const ISLA_DOWNTOWN: Area = { west: ISLA_AV_WEST + 5, east: ISLA_AV_EAST 
 /** South of the grid's south street: the sports complex and its fields. */
 export const ISLA_SPORTS: Area = { west: ISLA_AV_SHORE - 40, east: ISLA_AV_EAST + 60, north: ISLA_ST_SOUTH + 5, south: 200 };
 /** East of the east avenue: the beach, the boardwalk and the casinos and resorts along it. */
-export const ISLA_EAST_SHORE: Area = { west: ISLA_AV_EAST + 5, east: 4900, north: ISLA_ST_NORTH - 5, south: 200 };
+export const ISLA_EAST_SHORE: Area = { west: ISLA_AV_EAST + 5, east: ISLA_X + 307, north: ISLA_ST_NORTH - 5, south: 200 };
 /** The boulevard's west end, west of the shore avenue: under the highway's landing. */
 export const ISLA_LANDING: Area = { west: ISLA_WEST_SHORE - 20, east: ISLA_AV_SHORE - 5, north: CROSSING_Z - 35, south: CROSSING_Z + 35 };
 
@@ -100,7 +100,7 @@ export function frontageLots(rule: LotRule): Lot[] {
 }
 
 /** The whole island's box, for lots that may go anywhere the districts above leave free. */
-export const ISLA_ANYWHERE: Area = { west: 4500, east: 4900, north: -200, south: 200 };
+export const ISLA_ANYWHERE: Area = { west: ISLA_X - 93, east: ISLA_X + 307, north: -200, south: 200 };
 
 /** A deterministic hash of (seed, n) in [0, 1), for seeded variety in what the districts build. */
 export function islaHash(seed: number, n: number): number {
