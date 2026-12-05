@@ -27,7 +27,7 @@ export function sandTone(x: number, z: number): number {
   return 0.97 + 0.05 * n;
 }
 
-interface Station {
+export interface Station {
   x: number;
   z: number;
   /** Outward normal. */
@@ -182,6 +182,66 @@ export function sandParts(lands: readonly Land[]): THREE.BufferGeometry[] {
     }
   }
   return parts;
+}
+
+/** A run of shore for the surf (water/surf.ts): its stations, and how far each is from a free end (m, Infinity on a closed coast). */
+export interface SurfRun {
+  stations: Station[];
+  /** Per station: metres to the nearest end where the beach stops against a seawall, for fading the surf out there. */
+  toEnd: number[];
+}
+
+/**
+ * The same shore lines the sand is swept along (straight beach edges with their convex corners, and every natural
+ * island's coast), as runs of stations for the surf to roll in on. Where a beach meets a seawall the run just stops:
+ * `toEnd` lets the surf fade out before it.
+ */
+export function surfRuns(lands: readonly Land[]): SurfRun[] {
+  const runs: SurfRun[] = [];
+  const edges = shoreEdges(lands);
+  for (const l of lands.filter((k) => k.kind === 'sand')) {
+    const mine = edges.filter((e) => edgeOf(e, l));
+    const corners = new Set<string>();
+    const meets = (e: ShoreEdge, end: 'from' | 'to'): ShoreEdge | undefined => {
+      const [x, z] = endPoint(e, end);
+      return mine.find((o) => o !== e && (['from', 'to'] as const).some((k) => { const [ox, oz] = endPoint(o, k); return Math.abs(ox - x) < 1e-6 && Math.abs(oz - z) < 1e-6; }));
+    };
+    for (const e of mine) {
+      const stations = edgeStations(e, 0);
+      const free = (['from', 'to'] as const).filter((end) => !meets(e, end));
+      const toEnd = stations.map((st) => {
+        const t = e.axis === 'x' ? st.x : st.z;
+        return Math.min(...free.map((end) => Math.abs(t - e[end])), Infinity);
+      });
+      runs.push({ stations, toEnd });
+      for (const end of ['from', 'to'] as const) {
+        const other = meets(e, end);
+        if (!other) continue;
+        const [x, z] = endPoint(e, end);
+        const key = `${x},${z}`;
+        if (corners.has(key)) continue;
+        corners.add(key);
+        const [ex, ez] = normalOf(e);
+        const [ox, oz] = normalOf(other);
+        const fan = quarter(x, z, Math.atan2(ez, ex), Math.atan2(oz, ox), 0);
+        runs.push({ stations: fan, toEnd: fan.map(() => Infinity) });
+      }
+    }
+  }
+  for (const l of lands.filter((k) => k.outline)) {
+    const ring = l.outline!;
+    const normals = coastNormals(ring);
+    const stations: Station[] = [];
+    let s = 0;
+    for (let i = 0; i <= ring.length; i++) {
+      const [x, z] = ring[i % ring.length]!;
+      const [nx, nz] = normals[i % ring.length]!;
+      if (i > 0) s += Math.hypot(x - ring[i - 1]![0], z - ring[i - 1]![1]);
+      stations.push({ x, z, nx, nz, s });
+    }
+    runs.push({ stations, toEnd: stations.map(() => Infinity) });
+  }
+  return runs;
 }
 
 /** How wide the dry sand is at the top of a natural island's beach, inland of where the slope starts (m). */

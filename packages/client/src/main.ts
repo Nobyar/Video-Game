@@ -58,6 +58,7 @@ import { BayWater } from './water/water';
 import { bayLands } from './water/lands';
 import { bridgeOn as bridgeSpec, Causeway, causewayFootprints } from './water/causeway';
 import { heightAt } from './water/waves';
+import { Surf } from './water/surf';
 import { VenueProps } from './venue-props';
 import { buildCity, ChunkSkin, INTERIOR_RANGE, Kit } from './kit/kit-view';
 import { SkinStore } from './kit/skin-store';
@@ -797,6 +798,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     bay = new BayWater({ level: WATER_LEVEL, lands, shelves, quality: profile.water, dry });
     world.scene.add(bay.group);
     disposers.push(() => bay?.dispose());
+    // Waves rolling in on every beach and island coast (water/surf.ts), from the same lands the sand is drawn from.
+    const surf = new Surf({ lands: layout.lands, level: WATER_LEVEL, swell: profile.water.grid > 0, shadows: profile.water.grid > 0 });
+    if (surf.mesh) world.scene.add(surf.mesh);
+    disposers.push(() => {
+      surf.mesh?.removeFromParent();
+      surf.dispose();
+    });
     causeway = new Causeway({ concrete: kit.material('concrete'), metal: kit.material('metal'), stucco: kit.material('stucco') }, BayWater.seabedFloor(WATER_LEVEL), spans, { asphalt: kit.material('asphalt'), sidewalk: kit.material('sidewalk') });
     world.scene.add(causeway.group);
     disposers.push(() => causeway?.dispose());
