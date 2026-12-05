@@ -47,7 +47,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 3. Terminal building with gates out to the apron. **Built** (`shared/world/airport-terminal.ts`, `client/src/airport-terminal-view.ts`).
 4. Car park with parked cars and buses.
 5. Planting round the terminal and roads.
-6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal. The viaduct system (`shared/viaduct.ts`) already carries a road at any height, so the tunnel's road can be a viaduct that dips under the seabed; what it adds is a portal cut in the ground at each end, a dry volume the sea and swimming leave alone, and the tube itself. Split it: route and road, portals and dry volume, tube and signs.
+6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal. The viaduct system (`shared/viaduct.ts`) already carries a road at any height, so the tunnel's road can be a viaduct that dips under the seabed; what it adds is a portal cut in the ground at each end, a dry volume the sea and swimming leave alone, and the tube itself. Split it: route and road, portals and dry volume, tube and signs. **Built in the world:** `shared/world/mudshark-tunnel.ts` has the route (street 61 / avenue 32 east onto a portal island, down a 7 % cut, along the seabed under the airport's west edge, and up a cut on its south shore to a kerb road), the colliders and the dry volume; `client/src/tunnel-view.ts` draws it. Signs over the portals and traffic are still to do.
 7. Traffic through the tunnel.
 
 ### C. Private island (boat only)
@@ -69,11 +69,18 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 ### D. Naval port island (boat or air only)
 
-Cayo Hierro, out in the Isla Larga crossing north of the highway (x 1400..1700, z -500..-340), with no bridge.
+Cayo Hierro, out in the bay north of Isla Larga and east of Cayo Sereno (x 640..940, z -500..-340), with no bridge.
 
 1. The island and its port: quays, a dredged battleship berth, gantry cranes, warehouses, headquarters, a container yard and a helipad; map marker. **Built** (`shared/world/naval-port.ts`, `client/src/naval-port-view.ts`).
 2. A battleship moored at the south quay that players can walk aboard and explore: decks, turrets, the bridge and rooms below.
 3. Patrol gunboats at the east quay: a new boat with a bow-mounted .50 cal that a second player works while another drives.
+
+### E. Fort Boomer (Boomer Key)
+
+1. Boomer Key, east of the mainland and north of the Isla Larga highway, joined by one road bridge (the Boomer Key Bridge) that carries the mainland's north street out to a turning circle. **Built** (`shared/world/fort-island.ts`).
+2. Fort Boomer: a five-sided brick fort with its moat, a bridge over the moat to its gate, and its parade ground.
+
+Boomer Key is the first natural island on the plateau, where sea life lives: `server/src/marine.ts` rolls sea life's homes against the lands without it, so every animal the same seed placed before stays put.
 
 ## Lessons from the first attempt (on `fork-before-rebase`)
 

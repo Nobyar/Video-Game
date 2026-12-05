@@ -49,6 +49,8 @@ export interface Viaduct {
   gaps: readonly BarrierGap[];
   /** Whether the ends have barriers across them (a dead end); joined ends don't. */
   closed?: boolean;
+  /** A tunnel's bore (world/mudshark-tunnel.ts): under the ground and the sea, with no piers and nothing to sail under. */
+  tunnel?: true;
 }
 
 /** A road under the wheels: which viaduct, where along it, its height and the slope along it. */
