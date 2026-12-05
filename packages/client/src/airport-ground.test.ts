@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AIRPORT_ISLAND, AIRPORT_RUNWAY } from '@game/shared';
-import { airportApron, airportGrass, airportMarkings, airportPavement } from './block-view';
+import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, GATE_STAND, TERMINAL_GATE_X } from '@game/shared';
+import { airportApron, airportGrass, airportMarkings, airportPavement, gateCrossingStripes } from './block-view';
 
 type Rect = [number, number, number, number];
 const area = ([w, e, n, s]: Rect) => (e - w) * (s - n);
@@ -27,6 +27,19 @@ describe('the airport island ground', () => {
       expect(e).toBeLessThanOrEqual(AIRPORT_ISLAND.east);
       expect(n).toBeGreaterThanOrEqual(AIRPORT_ISLAND.north);
       expect(s).toBeLessThanOrEqual(AIRPORT_ISLAND.south);
+    }
+  });
+
+  it('paves the gate stand from the apron road to the runway and paints a crossing over the road to it', () => {
+    const stand = airportPavement().at(-1)!;
+    expect(stand).toEqual([GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]);
+    expect(stand[3]).toBe(AIRPORT_RUNWAY.z - AIRPORT_RUNWAY.width / 2);
+    const bars = gateCrossingStripes();
+    expect(bars.length).toBeGreaterThan(6);
+    for (const [w, e, n, s] of bars) {
+      expect((w + e) / 2).toBeCloseTo(TERMINAL_GATE_X, 6);
+      expect(n).toBeGreaterThan(AIRPORT_APRON_Z - 5);
+      expect(s).toBeLessThan(AIRPORT_APRON_Z + 5);
     }
   });
 });
