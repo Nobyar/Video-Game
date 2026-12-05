@@ -72,7 +72,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 Cayo Hierro, out in the bay north of Isla Larga and east of Cayo Sereno (x 640..940, z -500..-340), with no bridge.
 
 1. The island and its port: quays, a dredged battleship berth, gantry cranes, warehouses, headquarters, a container yard and a helipad; map marker. **Built** (`shared/world/naval-port.ts`, `client/src/naval-port-view.ts`).
-2. A battleship moored at the south quay that players can walk aboard and explore: decks, turrets, the bridge and rooms below.
+2. A battleship moored at the south quay that players can walk aboard and explore: decks, turrets, the bridge and rooms below. **Built** (`shared/world/battleship.ts`, `client/src/battleship-view.ts`).
 3. Patrol gunboats at the east quay: a new boat with a bow-mounted .50 cal that a second player works while another drives.
 
 ### E. Fort Boomer (Boomer Key)

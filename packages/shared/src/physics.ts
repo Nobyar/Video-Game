@@ -10,6 +10,7 @@ import { airportTowerStatics } from './world/airport-tower';
 import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { hasNavalPort, navalPortStatics } from './world/naval-port';
+import { battleshipStatics, GANGWAY_RAIL_GAP, type RailGap } from './world/battleship';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
 import { TERRACE_PIT, TERRACE_POOL_FLOORS, TERRACE_STATICS, terracePoolFloor, TURNTABLE, turntableAt, TURNTABLES } from './casino/terrace';
@@ -82,6 +83,26 @@ function thin(c: RAPIER.Collider): boolean {
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 } as const;
 
 /** A capsule centre for feet at (x, y, z), rounded to float32 as Rapier would store it. */
+/**
+ * A seawall's invisible rail along edge `e` from `a` to `b`, as runs [from, to, top]: full height (`top`) except where a
+ * gap crosses the edge, where it stops at the gap's own top.
+ */
+export function railRuns(e: ShoreEdge, a: number, b: number, top: number, gaps: readonly RailGap[]): [number, number, number][] {
+  const runs: [number, number, number][] = [];
+  let from = a;
+  const crossing = gaps
+    .filter((g) => (e.axis === 'x' ? g.z0 < e.at && g.z1 > e.at && g.x1 > a && g.x0 < b : g.x0 < e.at && g.x1 > e.at && g.z1 > a && g.z0 < b))
+    .map((g): [number, number, number] => (e.axis === 'x' ? [Math.max(a, g.x0), Math.min(b, g.x1), g.top] : [Math.max(a, g.z0), Math.min(b, g.z1), g.top]))
+    .sort((p, q) => p[0] - q[0]);
+  for (const [g0, g1, gTop] of crossing) {
+    if (g0 > from) runs.push([from, g0, top]);
+    runs.push([g0, g1, gTop]);
+    from = g1;
+  }
+  if (b > from) runs.push([from, b, top]);
+  return runs;
+}
+
 function centre(x: number, y: number, z: number): { x: number; y: number; z: number } {
   return { x: Math.fround(x), y: Math.fround(y + CAPSULE_LIFT), z: Math.fround(z) };
 }
@@ -328,6 +349,7 @@ export class PhysicsWorld {
     const foot = WATER_LEVEL - FLOOR_DEPTH - 0.5;
     const t = SEAWALL_THICKNESS / 2;
     const sands = layout.lands.filter((l) => l.kind === 'sand');
+    const railGaps = hasNavalPort(layout.lands) ? [GANGWAY_RAIL_GAP] : [];
     const bridgeLands = layout.lands.filter((l) => l.kind === 'bridge');
     // Where the Mudshark Tunnel's tube passes through a seawall, the wall stands only over its roof.
     const gaps = this.tunnel ? tunnelSeawallGaps() : [];
@@ -346,11 +368,13 @@ export class PhysicsWorld {
         // stall. A rail standing on the parapet, flush with it, left a seam there and two coplanar faces, and which one a
         // sweep met first depended on the broad phase's shape, so the server and a replaying client slid differently.)
         // Bullets pass through it and meet the parapet.
-        const railHalf = (SEAWALL_TOP + RAIL_HEIGHT - e.foot) / 2;
-        const railMid = (SEAWALL_TOP + RAIL_HEIGHT + e.foot) / 2;
+        // Where a gangway crosses the wall high over it (railGaps), the rail stops under the gangway's deck.
         const rt = t + RAIL_PROUD;
-        const rail = e.axis === 'x' ? RAPIER.ColliderDesc.cuboid(half, railHalf, rt).setTranslation(mid, railMid, at) : RAPIER.ColliderDesc.cuboid(rt, railHalf, half).setTranslation(at, railMid, mid);
-        this.rails.add(this.world.createCollider(rail).handle);
+        for (const [a, b, top] of railRuns(e, mid - half, mid + half, SEAWALL_TOP + RAIL_HEIGHT, railGaps)) {
+          const [railHalf, railMid, along] = [(top - e.foot) / 2, (top + e.foot) / 2, (a + b) / 2];
+          const rail = e.axis === 'x' ? RAPIER.ColliderDesc.cuboid((b - a) / 2, railHalf, rt).setTranslation(along, railMid, at) : RAPIER.ColliderDesc.cuboid(rt, railHalf, (b - a) / 2).setTranslation(at, railMid, along);
+          this.rails.add(this.world.createCollider(rail).handle);
+        }
       }
     }
     this.lands = layout.lands;
@@ -464,6 +488,8 @@ export class PhysicsWorld {
     if (hasAirport(layout.lands)) for (const b of airportTerminalStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // The naval port's buildings, cranes and containers (world/naval-port.ts), where the layout has the port.
     if (hasNavalPort(layout.lands)) for (const b of navalPortStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // ...and the battleship at its south quay (world/battleship.ts).
+    if (hasNavalPort(layout.lands)) for (const b of battleshipStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     this.probe = this.world.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS).setTranslation(PROBE_PARK.x, PROBE_PARK.y, PROBE_PARK.z));
     this.controller = this.world.createCharacterController(CONTROLLER_OFFSET);
     this.controller.setSlideEnabled(true);

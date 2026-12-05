@@ -3,7 +3,7 @@ import type { InputCommand } from './input';
 import { Buttons, MoveMode, type PlayerState } from './movement';
 import { PLAYER_RADIUS, type PhysicsWorld } from './physics';
 import { caveCarryTarget, cavePocketAt, inCave } from './sea-caves';
-import { beachGround, nearestShore, outsideShelf, seabedY, SEAWALL_THICKNESS, sideNormal, WATER_LEVEL, type ShoreSide } from './water';
+import { beachGround, nearestShore, outsideShelf, seabedY, SEAWALL_THICKNESS, SEAWALL_TOP, sideNormal, WATER_LEVEL, type ShoreSide } from './water';
 import { rockTopY } from './drop-off-rocks';
 import { wreckCeilingY, wreckFloorY } from './shipwreck';
 import type { Land } from './world/block';
@@ -260,7 +260,7 @@ function flatten(input: InputCommand, flat: number): [number, number] {
  */
 export function tryVault(p: PlayerState, input: InputCommand, world: SwimWorld): boolean {
   const s = stick(input);
-  const shore = s.amount > 0.5 ? nearestShore(world.lands, p.x, p.z, VAULT_REACH) : null;
+  const shore = s.amount > 0.5 && p.y < VAULT_MAX_Y ? nearestShore(world.lands, p.x, p.z, VAULT_REACH) : null;
   const pressing = !!shore && shore.land.kind !== 'bridge' && shore.distance <= 0 && s.dx * shore.nx + s.dz * shore.nz > 0.7;
   if (!pressing) {
     unset(p, 'push');
@@ -274,6 +274,12 @@ export function tryVault(p: PlayerState, input: InputCommand, world: SwimWorld):
   startVault(p, shore);
   return true;
 }
+
+/**
+ * The highest anyone vaults a seawall from: standing on the quay beside it. Someone higher up over the shore line (on
+ * a gangway or a ship's deck reaching over the quay) walks on; the wall is far below them.
+ */
+export const VAULT_MAX_Y = SEAWALL_TOP + 1;
 
 /** Starts a vault over `shore`'s seawall into the water (a push into it, or a jump at it). */
 export function startVault(p: PlayerState, shore: ShoreSide): void {

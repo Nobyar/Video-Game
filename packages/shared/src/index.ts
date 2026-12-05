@@ -39,6 +39,7 @@ export * from './seats';
 export * from './world/block';
 export * from './world/isla-larga';
 export * from './world/naval-port';
+export * from './world/battleship';
 export * from './world/fort-island';
 export * from './world/isla-highway';
 export * from './world/airport-interchange';
