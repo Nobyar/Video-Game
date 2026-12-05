@@ -19,6 +19,7 @@ import {
   deepSeabedY,
   FLOOR_DEPTH,
   inBay,
+  BEACH_REACH,
   LAND_REACH,
   offshoreDrop,
   outsideShelf,
@@ -37,9 +38,11 @@ const inside = (b: { west: number; east: number; north: number; south: number },
 describe('the open sea past the islands', () => {
   it('keeps every land well inside the plateau, so past it no shore shapes the seabed', () => {
     // (The crossing's islands, the airport and Isla Larga, stand out in the deep on their own shelves: below.)
+    // (An isle on the plateau, Boomer Key, shapes the seabed only as far as its beach reaches.)
     for (const l of lands.filter((k) => !CROSSING_LANDS.includes(k))) {
-      expect(inside(SHELF_BOUNDS, l.west, l.north, LAND_REACH + 10), `${l.west},${l.north}`).toBe(true);
-      expect(inside(SHELF_BOUNDS, l.east, l.south, LAND_REACH + 10), `${l.east},${l.south}`).toBe(true);
+      const reach = l.kind === 'isle' ? BEACH_REACH : LAND_REACH;
+      expect(inside(SHELF_BOUNDS, l.west, l.north, reach + 10), `${l.west},${l.north}`).toBe(true);
+      expect(inside(SHELF_BOUNDS, l.east, l.south, reach + 10), `${l.east},${l.south}`).toBe(true);
     }
   });
 
