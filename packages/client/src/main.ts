@@ -53,7 +53,7 @@ import { JetWingView } from './jet-wing-view';
 import { chutePrompt, underCanopy, flared } from './chute-prompt';
 import { buildDocks } from './dock-view';
 import { HighwayView, NEAR_RANGE } from './highway-view';
-import { buildBlockGreybox, buildStreets, SEAWALL_THICKNESS, WATER_LEVEL } from './block-view';
+import { buildBlockGreybox, buildStreets, OFFSHORE_GROUND_RANGE, SEAWALL_THICKNESS, WATER_LEVEL } from './block-view';
 import { BayWater } from './water/water';
 import { bayLands } from './water/lands';
 import { bridgeOn as bridgeSpec, Causeway, causewayFootprints } from './water/causeway';
@@ -778,6 +778,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // The docks' timber (the East Quay marina, Casa Luma's private dock): deck boards, pilings, cleats, fenders, ladders.
     const docks = buildDocks(layout, { deck: kit.material('deck'), timber: kit.material('piling') });
     world.scene.add(streets.group, docks.group);
+    // Offshore islands' beaches and grass are drawn only within range (out of sight from the mainland on Low and Medium).
+    smallCull.addRange(streets.offshore, OFFSHORE_GROUND_RANGE);
     // Cleats and ladders are instanced over every dock: a few pixels each from across the water.
     smallCull.addRange(docks.group, DETAIL.fittings, (m) => (m as THREE.InstancedMesh).isInstancedMesh);
     // Their textures and fittings (cleats, ladders) download once the camera comes within drawing range of any deck.
