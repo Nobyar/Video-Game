@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { aimRay, carcassBites, CITY, DEEP_WRECK_SITE, MAIN_DECK, sectionToWorld, shelteredInWreck, TANK_TOP, WRECK_SECTIONS, wreckTouches, isManatee, SPECIES, createRng, initPhysics, MarinePhase, MAX_HEALTH, MoveMode, openWater, seabedY, Species, SWIM_REST_Y, TICK_DT, WATER_LEVEL } from '@game/shared';
+import { aimRay, carcassBites, CITY, DEEP_WRECK_SITE, MAIN_DECK, sectionToWorld, shelteredInWreck, TANK_TOP, WRECK_SECTIONS, wreckTouches, isManatee, SPECIES, createRng, initPhysics, MarinePhase, MAX_HEALTH, MoveMode, NAVAL_PORT_LANDS, openWater, seabedY, Species, SWIM_REST_Y, TICK_DT, WATER_LEVEL } from '@game/shared';
 import { Room } from './room';
 import { DEAD_RISE, HAMMERHEAD_SCHOOL, HAMMERHEAD_SHY, HAMMERHEAD_SITES, BURST_SHOWN, FRENZY_BURST, FRENZY_SHARKS, GROUP_ADULTS, GROUP_CALVES, Marine, MANATEE_GROUPS, SHARK_BITE, SHARK_GRACE } from './marine';
 
@@ -617,3 +617,19 @@ describe('sea life', () => {
 function sectionToLocalV(s: (typeof WRECK_SECTIONS)[number], x: number, z: number): number {
   return (x - s.x) * Math.sin(s.yaw) + (z - s.z) * Math.cos(s.yaw);
 }
+
+describe('sea life and later lands', () => {
+  // Regression: adding Cayo Hierro to the lands shifted the seeded draws, so the dolphin pods started elsewhere and one
+  // stuck against the Lantern Bridge choosing goals every tick (sea life doubled its per-tick cost).
+  it('puts every animal where it was before the naval port was built', () => {
+    const run = (lands: typeof CITY.lands) => {
+      const room = new Room({ ...CITY, lands });
+      const marine = new Marine(room.sim, createRng(9));
+      for (let t = 1; t <= 300; t++) marine.step(t);
+      const at = marine.animals.map((a) => [a.id, Math.round(a.x * 100), Math.round(a.z * 100)]);
+      room.sim.dispose();
+      return at;
+    };
+    expect(run(CITY.lands)).toEqual(run(CITY.lands.filter((l) => !NAVAL_PORT_LANDS.includes(l))));
+  });
+});
