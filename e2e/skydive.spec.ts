@@ -42,7 +42,10 @@ test('a player opens the canopy, falls through the first ring and lands on the p
     const g = (window as unknown as { __game: GameDebug }).__game;
     const timer = setInterval(() => {
       const s = g.self;
-      if (s && s.mode === 6 && s.side === 1) return clearInterval(timer);
+      if (s && s.mode === 6 && s.side === 1) {
+        (window as unknown as { __canopyOpen?: boolean }).__canopyOpen = true;
+        return clearInterval(timer);
+      }
       g.press('Space', true);
       setTimeout(() => g.press('Space', false), 16);
     }, 50);
@@ -51,7 +54,8 @@ test('a player opens the canopy, falls through the first ring and lands on the p
   // The ring is 6 m below the start, so the run is on within a few seconds.
   await expect.poll(() => game(page, (g) => g.skydive.you?.phase ?? ''), { timeout: 120_000 }).toBe('running');
   await expect.poll(() => game(page, (g) => g.skydive.text)).toContain('ring');
-  expect(await game(page, (g) => g.self?.side)).toBe(1);
+  // The canopy opened (latched by the page's timer: by now a slow page's player may already be down on the pad).
+  expect(await page.evaluate(() => (window as unknown as { __canopyOpen?: boolean }).__canopyOpen)).toBe(true);
   await expect.poll(() => game(page, (g) => g.skydive.you?.phase ?? ''), { timeout: 120_000 }).not.toBe('running');
   const you = await game(page, (g) => g.skydive.you);
   // Landed with the canopy near the first ring's line: inside the pad, a finished and ranked run.
