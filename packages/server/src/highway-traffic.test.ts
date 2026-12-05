@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CITY, EB_Z, HIGHWAY_PROFILE, initPhysics, WB_Z } from '@game/shared';
+import { CITY, CROSSING_Z, EB_Z, HIGHWAY_PROFILE, initPhysics, WB_Z } from '@game/shared';
 import { Room } from './room';
 import { HIGHWAY_CARS, TRAFFIC_COUNT, trafficFor } from './traffic';
 
@@ -43,7 +43,8 @@ describe('traffic on the Isla Larga highway', () => {
       stand();
       for (const id of room.traffic.drivers.keys()) {
         const v = room.sim.vehicles.get(id)!;
-        if (v.x < 100 || v.x > 470) continue;
+        // On the bridge (not the airport island's roads, which carry the highway's cars too).
+        if (v.x < 100 || v.x > 470 || Math.abs(v.z - CROSSING_Z) > 20) continue;
         worstHeight = Math.max(worstHeight, Math.abs(v.y - HIGHWAY_PROFILE(v.x)));
         worstLane = Math.max(worstLane, Math.min(Math.abs(v.z - (EB_Z + 1.825)), Math.abs(v.z - (WB_Z - 1.825))));
         fastest = Math.max(fastest, v.speed);
