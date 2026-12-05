@@ -3,7 +3,7 @@ import { initPhysics, PhysicsWorld } from '../physics';
 import { AIRPORT_RUNWAY, CITY_WITH_BASE } from '../index';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND } from './isla-larga';
 import { AIRLINE_HANGAR, AIRLINE_HANGAR_ROW } from './airport-hangars';
-import { AIRPORT_TOWER, airportTowerStatics } from './airport-tower';
+import { AIRPORT_TOWER, airportTowerStatics, SHAFT_DOOR, TOWER_STAIR_CORE, TOWER_STAIR_LANE, TOWER_STAIR_RISE, TOWER_STAIR_SIDES, TOWER_STAIR_TREADS, towerStair } from './airport-tower';
 
 beforeAll(() => initPhysics());
 
@@ -34,7 +34,7 @@ describe('the airport control tower', () => {
   });
 
   it('is solid: a walker is stopped by the base, and the cab roof and base roof hold one', () => {
-    expect(airportTowerStatics().length).toBe(3);
+    expect(airportTowerStatics().length).toBe(6 + 4 + 6 + 4 + 2 + 8 + 1 + 1 + towerStair().length);
     const physics = new PhysicsWorld(layout);
     physics.addCharacter(1, T.x, 1, T.z + T.baseZ + 3);
     let at = { x: 0, y: 0, z: 0 };
@@ -46,5 +46,62 @@ describe('the airport control tower', () => {
     physics.removeCharacter(2);
     physics.addCharacter(3, T.x + T.baseX - 1, 12, T.z);
     expect(12 - physics.groundBelow(3, 20)!).toBeCloseTo(T.baseTop, 0);
+  });
+
+  it('has a stair from the floor to the cab: easy risers, one flight above another with headroom', () => {
+    const steps = towerStair();
+    expect(steps.length).toBe(TOWER_STAIR_SIDES * (TOWER_STAIR_TREADS + 1));
+    expect(TOWER_STAIR_RISE).toBeLessThan(0.25);
+    expect(steps.at(-1)!.top).toBeCloseTo(T.shaftTop, 6);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!.top - steps[i - 1]!.top).toBeCloseTo(TOWER_STAIR_RISE, 6);
+    // Every tread lies in the lane between the core and the shaft's walls.
+    const inner = T.shaft - T.shaftWall;
+    for (const s of steps) {
+      const [dx, dz] = [Math.abs(s.x - T.x), Math.abs(s.z - T.z)];
+      expect(Math.max(dx + s.hx, dz + s.hz)).toBeLessThanOrEqual(inner + 1e-9);
+      expect(Math.max(dx - s.hx, dz - s.hz)).toBeGreaterThanOrEqual(TOWER_STAIR_CORE - 1e-9);
+    }
+    // Over any tread, the next flight up is more than a storey above it.
+    for (const a of steps) for (const b of steps) {
+      if (b.top <= a.top) continue;
+      const over = Math.abs(a.x - b.x) < a.hx + b.hx - 1e-6 && Math.abs(a.z - b.z) < a.hz + b.hz - 1e-6;
+      if (over) expect(b.top - b.hy * 2 - a.top).toBeGreaterThan(2.1);
+    }
+    expect(TOWER_STAIR_LANE).toBeGreaterThan(1.2);
+  });
+
+  it('can be climbed: in at the base door, into the shaft, up every flight and out through the hatch into the cab', () => {
+    const physics = new PhysicsWorld(layout);
+    const c = TOWER_STAIR_CORE + TOWER_STAIR_LANE / 2;
+    physics.addCharacter(1, T.x + T.baseDoorX, 0, T.z + T.baseZ + 2);
+    let at = { x: T.x + T.baseDoorX, y: 0, z: T.z + T.baseZ + 2 };
+    const go = (tx: number, tz: number) => {
+      for (let i = 0; i < 400; i++) {
+        const [dx, dz] = [tx - at.x, tz - at.z];
+        const d = Math.hypot(dx, dz);
+        if (d < 0.05) return;
+        const k = Math.min(0.1, d) / d;
+        at = physics.moveCharacter(1, dx * k, dz * k);
+      }
+    };
+    // Through the base's door, along inside its south wall, and through the shaft's door onto the first corner.
+    go(T.x + T.baseDoorX, T.z + T.shaft + 1.2);
+    expect(at.z).toBeLessThan(T.z + T.baseZ - 1);
+    go(T.x + (SHAFT_DOOR.x0 + SHAFT_DOOR.x1) / 2, T.z + T.shaft + 1.2);
+    go(T.x - c, T.z + c);
+    expect(at.z).toBeLessThan(T.z + T.shaft);
+    expect(at.y).toBeLessThan(2);
+    // Round the corners, flight by flight.
+    const corners: [number, number][] = [[c, c], [c, -c], [-c, -c], [-c, c]];
+    for (let side = 0; side < TOWER_STAIR_SIDES; side++) {
+      const [cx, cz] = corners[side % 4]!;
+      go(T.x + cx, T.z + cz);
+      expect(at.y, `flight ${side + 1}`).toBeGreaterThan((side + 1) * (TOWER_STAIR_TREADS + 1) * TOWER_STAIR_RISE - 0.3);
+    }
+    // Off the top landing onto the cab's floor.
+    go(T.x - c, T.z);
+    go(T.x - 3, T.z + 2);
+    expect(at.y).toBeGreaterThan(T.shaftTop - 0.2);
+    expect(at.y).toBeLessThan(T.shaftTop + 1.5);
   });
 });
