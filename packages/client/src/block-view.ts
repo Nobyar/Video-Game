@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -183,17 +183,11 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   // The decks on piles (DOCK_LANDS) are dock-view.ts's, not paving.
   // Pools sunk into a land (Palazzo Mare's and Casa Luma's on Lantern Point, the casino terrace's) are cut out of its
   // paving, so the basin under each shows.
-  const paving = (l: Land): [number, number, number, number][] => {
-    let rects: [number, number, number, number][] = [[l.west, l.east, l.north, l.south]];
-    for (const p of SWIM_POOLS.map((s) => s.pit).filter((k) => k.west >= l.west && k.east <= l.east && k.north >= l.north && k.south <= l.south)) {
-      rects = rects.flatMap(([w, e, n, s]): [number, number, number, number][] => {
-        if (p.east <= w || p.west >= e || p.south <= n || p.north >= s) return [[w, e, n, s]];
-        const [pw, pe, pn, ps] = [Math.max(w, p.west), Math.min(e, p.east), Math.max(n, p.north), Math.min(s, p.south)];
-        return ([[w, pw, n, s], [pe, e, n, s], [pw, pe, n, pn], [pw, pe, ps, s]] as [number, number, number, number][]).filter(([a, b, c, d]) => b - a > 1e-3 && d - c > 1e-3);
-      });
-    }
-    return rects;
-  };
+  // The Mudshark Tunnel's open cuts (shared world/mudshark-tunnel.ts) are taken out of the ground the same way: its
+  // trough and road (tunnel-view.ts) are down in them.
+  const cuts = hasTunnel(layout.lands) ? TUNNEL_CUTS : [];
+  const paving = (l: Land): [number, number, number, number][] =>
+    cutOut([[l.west, l.east, l.north, l.south]], [...SWIM_POOLS.map((s) => s.pit).filter((k) => k.west >= l.west && k.east <= l.east && k.north >= l.north && k.south <= l.south), ...cuts]);
   // A natural island (an outline) is beach and grass, not paving; the airport island is grass round its runway and apron.
   const isles = layout.lands.filter((l) => l.outline);
   const airport = layout.lands.includes(AIRPORT_ISLAND);
@@ -209,7 +203,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const isleGround = isles.map(isleParts);
   const shore = sands.length || isles.length ? shoreMaterial(materials.sand) : null;
   if (shore) add([...sandParts(layout.lands), ...isleGround.flatMap((g) => g.sand)], shore, 'sand');
-  const wild = [...isleGround.flatMap((g) => g.grass), ...(airport ? airportGrass().map(([w, e, n, so]) => rect(w, e, n, so, 0.01)) : [])];
+  const wild = [...isleGround.flatMap((g) => g.grass), ...(airport ? cutOut(airportGrass(), cuts).map(([w, e, n, so]) => rect(w, e, n, so, 0.01)) : [])];
   if (wild.length) add(wild, materials.grass, 'island-grass');
   add([
     // A cul-de-sac's straight part stops at its circle's centre, so its corners don't poke out past the circle.
@@ -295,6 +289,8 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     }
   }
   if (airport) for (const [w, e, n, so] of airportMarkings()) stripe(w, e, n, so, 'ew', white);
+  if (airport) for (const [w, e, n, so] of gateCrossingStripes()) stripe(w, e, n, so, 'ew', white);
+  if (airport) for (const [w, e, n, so] of airportTaxiMarkings()) stripe(w, e, n, so, 'ew', yellow);
   if (airport) for (const [w, e, n, so] of jetStandMarkings()) stripe(w, e, n, so, 'ew', yellow);
   // Paint and asphalt sit a centimetre or two over the ground; polygon offset keeps them from flickering far away.
   const paintMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
@@ -319,13 +315,13 @@ function islaSidewalks(r: Road): Rect[] {
   return r.axis === 'ew' ? [[r.from, r.to, a - W, a], [r.from, r.to, b, b + W]] : [[a - W, a, r.from, r.to], [b, b + W, r.from, r.to]];
 }
 
-/** The airport's runway, the two taxiways from the apron road down to it, and the jet centre's apron and link south of it. */
-const TAXIWAYS = [300, 610] as const;
+/** The airport's runway, the two taxiways from the apron road down to it, the jet centre's apron and link south of it, and the terminal's gate stand (last). */
+const TAXIWAYS = [AIRPORT_ORIGIN.x + 140, AIRPORT_ORIGIN.x + 450] as const;
 const TAXI_WIDTH = 18;
 export function airportPavement(): Rect[] {
   const R = AIRPORT_RUNWAY;
   const [n, s] = [R.z - R.width / 2, R.z + R.width / 2];
-  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), ...jetCenterPavement().map((r): Rect => [...r])];
+  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), ...jetCenterPavement().map((r): Rect => [...r]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
 }
 
 /** The apron: concrete between the island's north edge and the apron road, where the terminal and hangars will stand. */
@@ -338,6 +334,14 @@ export function airportGrass(): Rect[] {
   const L = AIRPORT_ISLAND;
   const [aw, ae, an, as] = airportApron()[0]!;
   return [[L.west, L.east, L.north, an], [L.west, L.east, as, L.south], [L.west, aw, an, as], [ae, L.east, an, as]];
+}
+
+/** The zebra crossing from the terminal's airside doors over the apron road to the gate stand: bars along the road. */
+export function gateCrossingStripes(): Rect[] {
+  const C = GATE_CROSSING;
+  const out: Rect[] = [];
+  for (let z = C.north + 0.5; z + 0.55 <= C.south - 0.4; z += 1.1) out.push([C.x - C.width / 2, C.x + C.width / 2, z, z + 0.55]);
+  return out;
 }
 
 /** Runway paint (ICAO): edge lines, a dashed centre line, and threshold "piano keys" at both ends. */
@@ -356,6 +360,24 @@ export function airportMarkings(): Rect[] {
   }
   return out;
 }
+
+/**
+ * Taxiway paint (ICAO, yellow): a centre line down each taxiway from the apron road to the runway, and a hold-short
+ * bar across it (two solid lines) short of the runway's edge, where an aircraft waits for clearance.
+ */
+export function airportTaxiMarkings(): Rect[] {
+  const R = AIRPORT_RUNWAY;
+  const n = R.z - R.width / 2;
+  const out: Rect[] = [];
+  for (const x of TAXIWAYS) {
+    out.push([x - 0.15, x + 0.15, AIRPORT_APRON_Z + 6, n - 0.5]);
+    for (const z of [n - 9, n - 8.2]) out.push([x - TAXI_WIDTH / 2 + 0.6, x + TAXI_WIDTH / 2 - 0.6, z, z + 0.3]);
+  }
+  return out;
+}
+
+/** The taxiways' centre lines (x) and width (m), for the lights along their edges (airport-lights-view.ts). */
+export const AIRPORT_TAXIWAYS = { xs: TAXIWAYS, width: TAXI_WIDTH } as const;
 
 /** Lawn surface height, and the concrete edging strip round each lawn. */
 const LAWN_TOP = 0.03;
@@ -547,4 +569,17 @@ export function kerbParts(roads: readonly Road[], bridges: readonly Land[]): THR
     }
   }
   return parts;
+}
+
+/** Rectangles [west, east, north, south] with holes taken out of them, as rectangles side by side. */
+export function cutOut(rects: readonly [number, number, number, number][], holes: readonly { west: number; east: number; north: number; south: number }[]): [number, number, number, number][] {
+  let out = [...rects];
+  for (const p of holes) {
+    out = out.flatMap(([w, e, n, s]): [number, number, number, number][] => {
+      if (p.east <= w || p.west >= e || p.south <= n || p.north >= s) return [[w, e, n, s]];
+      const [pw, pe, pn, ps] = [Math.max(w, p.west), Math.min(e, p.east), Math.max(n, p.north), Math.min(s, p.south)];
+      return ([[w, pw, n, s], [pe, e, n, s], [pw, pe, n, pn], [pw, pe, ps, s]] as [number, number, number, number][]).filter(([a, b, c, d]) => b - a > 1e-3 && d - c > 1e-3);
+    });
+  }
+  return out;
 }

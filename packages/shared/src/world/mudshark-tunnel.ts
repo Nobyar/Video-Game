@@ -1,0 +1,285 @@
+import { buildViaduct, planPath, verticalProfile, ViaductIndex, viaductRuns, type Viaduct, type ViaductPoint } from '../viaduct';
+import { runQuat } from '../viaduct-physics';
+import type { Land } from './block';
+import { AIRPORT_ISLAND } from './isla-larga';
+
+const AIRPORT_NORTH_SHORE = AIRPORT_ISLAND.north;
+
+/**
+ * The Mudshark Tunnel (docs/FORK-ROADMAP.md, B6): a twin-bore road tunnel from the mainland's south street under the
+ * bay to the airport island's south shore. Plan (x east, z south, metres):
+ *
+ *  - It leaves the mainland where street 61 meets avenue 32 and runs east onto a portal island, made land joined to the
+ *    mainland's east shore, down a 7 % open cut (a U-shaped trough with walls to a parapet over the ground).
+ *  - Where the road is 6 m down it goes under its roof (the portal) and curves south under the rest of the portal
+ *    island, out under the water.
+ *  - It lies on the seabed along x 182 (its road 15 m under the water, its roof a metre proud of the plateau's floor),
+ *    passes under the airport island's west edge and runway end, curves east, and comes up its second open cut on the
+ *    island's south shore, where it carries on as the kerb road east to the perimeter road.
+ *
+ * Each bore is one lane one way between barriers, as the interchange's ramps (airport-interchange.ts), and a viaduct
+ * (viaduct.ts) whose road dips under the ground and the sea: the same road for wheels, people and traffic. What makes it a
+ * tunnel is here: the walls, roof and trough (tunnelStatics), the ground cut open over the troughs (TUNNEL_CUTS), and
+ * the dry volume inside (tunnelDryAt), where the sea and swimming leave everyone alone.
+ */
+
+/** One bore's road between its walls (m), its centreline either side of the tunnel's, and its girder's depth. */
+export const TUNNEL_BORE_WIDTH = 7.5;
+export const TUNNEL_BORE_OFFSET = 4.6;
+const BORE_DEPTH = 1;
+/** Clear height over the road, the roof slab over that, and so how far under the ground the road is at a portal. */
+export const TUNNEL_HEADROOM = 5;
+export const TUNNEL_ROOF = 1;
+export const TUNNEL_COVER = TUNNEL_HEADROOM + TUNNEL_ROOF;
+/** The walls' thickness (the trough's and the tube's), and the trough's parapet over the ground. */
+export const TUNNEL_WALL = 0.6;
+export const TUNNEL_PARAPET = 1.1;
+/** The ramps' grade, and the road's level under the bay. */
+export const TUNNEL_GRADE = 0.07;
+export const TUNNEL_LOW = -15;
+/** The vertical curves at each change of grade (m): under 0.2 g at 20 m/s where the room is short. */
+const VERTICAL_CURVE = 400;
+/** Top speed in it (m/s, 45 mph), and its name on the signs. */
+export const TUNNEL_SPEED = 20;
+export const TUNNEL_NAME = 'Mudshark Tunnel';
+
+/** Where it starts on the mainland (the east kerb of avenue 32, on street 61's line) and where it stays level till. */
+const START = { x: 37, z: 61 } as const;
+const LEVEL_RUN = 14;
+/** Its line along the seabed (x), the curves' radius, and the south shore's road line (z) and the road's west end (x). */
+/** The two curves' radius (m) along the centreline: 35 mph, and the inside bore's grade a little steeper on them. */
+export const TUNNEL_CURVE = 45;
+const CURVE = TUNNEL_CURVE;
+export const TUNNEL_SHORE_Z = AIRPORT_ISLAND.north + 195;
+/** The curves: where the first starts (x, on street 61's line), and where the second starts (z, on the run). */
+const FIRST_CURVE_X = START.x + LEVEL_RUN + TUNNEL_COVER / TUNNEL_GRADE;
+export const TUNNEL_RUN_X = FIRST_CURVE_X + CURVE;
+const SECOND_CURVE_Z = TUNNEL_SHORE_Z - CURVE;
+
+/** The tunnel's centreline, between its bores, from the mainland. */
+const CENTRE = planPath(START.x, START.z, 0, [
+  { to: [FIRST_CURVE_X, START.z] },
+  { radius: CURVE, turn: Math.PI / 2 },
+  { to: [TUNNEL_RUN_X, SECOND_CURVE_Z] },
+  { radius: CURVE, turn: -Math.PI / 2 },
+  { line: 100 },
+]).map((p) => ({ x: p.x, z: p.z, heading: p.heading }));
+
+const ALONG: number[] = (() => {
+  const s = [0];
+  for (let i = 1; i < CENTRE.length; i++) s.push(s[i - 1]! + Math.hypot(CENTRE[i]!.x - CENTRE[i - 1]!.x, CENTRE[i]!.z - CENTRE[i - 1]!.z));
+  return s;
+})();
+export const TUNNEL_LENGTH = ALONG.at(-1)!;
+/** Where the second curve ends (it's at the shore road's line from here): the airport cut's portal. */
+const SHORE_S = ALONG[CENTRE.findIndex((p) => Math.abs(p.z - TUNNEL_SHORE_Z) < 1e-3 && Math.abs(p.heading) < 1e-6)]!;
+
+/**
+ * The road's height along the centreline: level off the mainland, down at 7 % to 15 m under the water, level along the
+ * seabed, and up at 7 % from the airport portal (6 m down where the second curve ends) to the shore road.
+ */
+const ROAD_H = 0.02;
+const PROFILE = verticalProfile(
+  [
+    [0, ROAD_H],
+    [LEVEL_RUN, ROAD_H],
+    [LEVEL_RUN + (ROAD_H - TUNNEL_LOW) / TUNNEL_GRADE, TUNNEL_LOW],
+    [SHORE_S - (-TUNNEL_COVER - TUNNEL_LOW) / TUNNEL_GRADE, TUNNEL_LOW],
+    [SHORE_S + (ROAD_H + TUNNEL_COVER) / TUNNEL_GRADE, ROAD_H],
+    [TUNNEL_LENGTH, ROAD_H],
+  ],
+  VERTICAL_CURVE,
+);
+export const tunnelRoadHeight = (s: number): number => PROFILE(s);
+/** Where the road comes up out of the airport cut onto the shore road (x): the kerb road starts here. */
+export const TUNNEL_SHORE_END = CENTRE.at(-1)!.x;
+
+/** A bore: `side` 1 is right of the centreline going from the mainland, -1 left; points run in its direction of travel. */
+function bore(id: string, side: 1 | -1): Viaduct {
+  const points = CENTRE.map((p, i) => ({ x: p.x - Math.sin(p.heading) * side * TUNNEL_BORE_OFFSET, z: p.z + Math.cos(p.heading) * side * TUNNEL_BORE_OFFSET, s: ALONG[i]! }));
+  if (side < 0) points.reverse();
+  const v = buildViaduct({ id, path: points, height: () => 0, width: TUNNEL_BORE_WIDTH, depth: BORE_DEPTH, closed: false });
+  // Heights from the centreline's own distance, so both bores stand level across the tunnel.
+  return { ...v, points: v.points.map((q, i): ViaductPoint => ({ x: q.x, z: q.z, h: PROFILE(points[i]!.s) })), tunnel: true };
+}
+
+/** The bore to the airport (right-hand traffic: the south and west side going out), and the bore back. */
+export const TUNNEL_TO_AIRPORT = bore('tunnel-to-airport', 1);
+export const TUNNEL_TO_MAINLAND = bore('tunnel-to-mainland', -1);
+export const TUNNEL_BORES: readonly Viaduct[] = [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND];
+
+/** Half the tunnel's width outside its walls. */
+export const TUNNEL_HALF = TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL;
+
+/**
+ * The portal island: made land off the mainland's east shore that holds the first cut and the start of the first
+ * curve, in two pieces (the curve's south side is its own, so the cruisers moored by the mainland's south seawall
+ * still have water ahead of their bows). Its north shore is the cut's north wall (z 52): a beach's reach (2 x 37 m) of
+ * water from Boomer Key's coast to the north.
+ */
+export const TUNNEL_PORTAL_LANDS: readonly Land[] = [
+  { name: 'Mudshark portal', kind: 'land', west: 43, east: 192, north: 52, south: 76, ownShelf: true },
+  { name: 'Mudshark portal south', kind: 'land', west: 150, east: 192, north: 76, south: 96, ownShelf: true },
+];
+
+/** Whether a layout has the tunnel. */
+export const hasTunnel = (lands: readonly { name: string }[]): boolean => lands.some((l) => l.name === TUNNEL_PORTAL_LANDS[0]!.name);
+
+/**
+ * The open cuts, as rectangles of ground taken away down to the road (both run straight along x): the portal island's,
+ * from the mainland's shore to the first portal, and the airport's, from its portal to where the road is back up.
+ */
+export const TUNNEL_CUTS: readonly { west: number; east: number; north: number; south: number }[] = [
+  { west: TUNNEL_PORTAL_LANDS[0]!.west, east: FIRST_CURVE_X, north: START.z - TUNNEL_HALF, south: START.z + TUNNEL_HALF },
+  { west: TUNNEL_RUN_X + CURVE, east: TUNNEL_SHORE_END, north: TUNNEL_SHORE_Z - TUNNEL_HALF, south: TUNNEL_SHORE_Z + TUNNEL_HALF },
+];
+
+/**
+ * What the tunnel is at a point of its road (x, z, the road's height h): down in an open cut, still at street level
+ * on the mainland before the first cut (just road), or under its roof.
+ */
+export function tunnelSection(x: number, z: number, h: number): 'cut' | 'surface' | 'covered' {
+  if (tunnelCutAt(x, z) >= 0) return 'cut';
+  return h > -0.3 ? 'surface' : 'covered';
+}
+
+/** A cut's index at (x, z), or -1. */
+export const tunnelCutAt = (x: number, z: number): number => TUNNEL_CUTS.findIndex((c) => x > c.west && x < c.east && z > c.north && z < c.south);
+
+const INDEX = new ViaductIndex(TUNNEL_BORES);
+/** The bores' whole width, walls and all, for {@link tunnelUnder}: the roof spans the walls too. */
+const WIDE = new ViaductIndex(TUNNEL_BORES.map((v) => ({ ...v, width: v.width + 2 * TUNNEL_WALL + 2 * (TUNNEL_BORE_OFFSET - TUNNEL_BORE_WIDTH / 2) })));
+
+/**
+ * The tunnel's road at (x, z) under something at height `ref`, if `ref` is inside it: under its roof (or, in an open
+ * cut, under the ground's level, as the cut has none). A car on the ground over a covered stretch, or a swimmer over the
+ * tube, is not inside it.
+ */
+export function tunnelRoadAt(x: number, z: number, ref: number): number | undefined {
+  const s = INDEX.surfaceAt(x, z, ref);
+  if (!s || (ref >= s.h + TUNNEL_COVER && tunnelCutAt(x, z) < 0)) return undefined;
+  return s.h;
+}
+
+/** The road under (x, z) wherever the tunnel is there, whatever the height (inside its whole width, walls included). */
+export function tunnelUnder(x: number, z: number): number | undefined {
+  const s = WIDE.surfaceAt(x, z);
+  return s?.h;
+}
+
+/**
+ * The dry volume: true when (x, y, z) is inside a bore's air, between its road (less half a metre, for the wheels and
+ * a body on the ground) and its ceiling. The sea, swimming, sinking and the underwater view leave it alone.
+ */
+export function tunnelDryAt(x: number, y: number, z: number): boolean {
+  const s = WIDE.surfaceAt(x, z, y + 0.5);
+  return !!s && y > s.h - 0.5 && y < s.h + TUNNEL_HEADROOM;
+}
+
+/** A static box turned to lie along a run (as viaduct-physics.ts's): centre, half sizes and turn. */
+export interface TunnelBox {
+  kind: 'wall' | 'roof';
+  x: number;
+  y: number;
+  z: number;
+  hx: number;
+  hy: number;
+  hz: number;
+  q: { x: number; y: number; z: number; w: number };
+}
+
+/**
+ * The tunnel's solids, beyond each bore's road and barriers (viaductColliders): along each straight run of a bore, its
+ * outer wall (from under the road up to the roof where it's covered, or to a parapet over the ground in a cut), its
+ * inner wall and its roof where it's covered. Runs are split where a cut ends, so a wall is the right one either side.
+ */
+export function tunnelStatics(): TunnelBox[] {
+  const out: TunnelBox[] = [];
+  for (const v of TUNNEL_BORES) {
+    for (const { i0, i1 } of splitRuns(v)) {
+      const [a, b] = [v.points[i0]!, v.points[i1]!];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 1e-6) continue;
+      const [dx, dz] = [(b.x - a.x) / len, (b.z - a.z) / len];
+      const grade = (b.h - a.h) / len;
+      const q = runQuat(dx, dz, grade);
+      const slope = Math.hypot(1, grade);
+      const half = (len * slope) / 2 + 0.15;
+      const [mx, mz, mh] = [(a.x + b.x) / 2, (a.z + b.z) / 2, (a.h + b.h) / 2];
+      const [ux, uy, uz] = [(-dx * grade) / slope, 1 / slope, (-dz * grade) / slope];
+      // A box `off` right of the bore's line (right of travel is (-dz, dx)), from y0 to y1 over its road, hz across.
+      const box = (kind: TunnelBox['kind'], off: number, y0: number, y1: number, hz: number): TunnelBox => {
+        const [cx, cz] = [mx - dz * off, mz + dx * off];
+        const lift = (y0 + y1) / 2;
+        return { kind, x: cx + ux * lift, y: mh + uy * lift, z: cz + uz * lift, hx: half, hy: (y1 - y0) / 2, hz, q };
+      };
+      // Each bore's right is the tunnel's outside (right-hand traffic both ways); the centreline is on its left.
+      const edge = TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL / 2;
+      // The median from the bore's inside edge to the centreline (the other bore's half meets it there).
+      const [m0, m1] = [-TUNNEL_BORE_OFFSET, -TUNNEL_BORE_WIDTH / 2];
+      const section = tunnelSection(mx, mz, mh);
+      if (section === 'surface') continue;
+      if (section === 'cut') {
+        // In a cut: the outer retaining wall up to a parapet over the ground, and a solid median to barrier height.
+        // The outer wall stands plumb (level along the run) from under the lower end's road to the parapet's top, since
+        // the ground it holds back is level while the road falls away from it.
+        const [cx, cz] = [mx - dz * edge, mz + dx * edge];
+        const [y0, y1] = [Math.min(a.h, b.h) - BORE_DEPTH, Math.max(TUNNEL_PARAPET, Math.max(a.h, b.h) + TUNNEL_PARAPET)];
+        out.push({ kind: 'wall', x: cx, y: (y0 + y1) / 2, z: cz, hx: len / 2 + 0.15, hy: (y1 - y0) / 2, hz: TUNNEL_WALL / 2, q: runQuat(dx, dz, 0) });
+        out.push(box('wall', (m0 + m1) / 2, -BORE_DEPTH, TUNNEL_PARAPET, (m1 - m0) / 2));
+        continue;
+      }
+      out.push(box('wall', edge, -BORE_DEPTH, TUNNEL_HEADROOM, TUNNEL_WALL / 2));
+      out.push(box('wall', (m0 + m1) / 2, -BORE_DEPTH, TUNNEL_HEADROOM, (m1 - m0) / 2));
+      // The roof from the outer wall's face to the centreline (the other bore's roof meets it there).
+      const [r0, r1] = [-TUNNEL_BORE_OFFSET, TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL];
+      out.push(box('roof', (r0 + r1) / 2, TUNNEL_HEADROOM, TUNNEL_COVER, (r1 - r0) / 2));
+    }
+  }
+  return out;
+}
+
+/** A bore's straight runs (viaductRuns), also split where it goes in or out of a cut. */
+function splitRuns(v: Viaduct): { i0: number; i1: number }[] {
+  const inCut = (i: number) => tunnelCutAt(v.points[i]!.x, v.points[i]!.z) >= 0;
+  return viaductRuns(v).flatMap(({ i0, i1 }) => {
+    const out: { i0: number; i1: number }[] = [];
+    let start = i0;
+    for (let i = i0 + 1; i < i1; i++) {
+      if (inCut(i) !== inCut(i - 1)) {
+        out.push({ i0: start, i1: i });
+        start = i;
+      }
+    }
+    out.push({ i0: start, i1 });
+    return out;
+  });
+}
+
+/** A seawall the tube passes through: the shore's line (z), the span along it (x) and the roof's top there. */
+export interface TunnelSeawallGap {
+  at: number;
+  from: number;
+  to: number;
+  top: number;
+}
+
+/**
+ * Where the tube passes through a seawall: the portal island's south shore (on the first curve) and the airport
+ * island's north shore (on the run). The seawall stands only over the roof there (physics.ts, block-view.ts).
+ */
+export function tunnelSeawallGaps(): TunnelSeawallGap[] {
+  return [TUNNEL_PORTAL_LANDS[1]!.south, AIRPORT_NORTH_SHORE].map((z) => {
+    let [from, to, low] = [Infinity, -Infinity, -Infinity];
+    for (let x = TUNNEL_RUN_X - 60; x <= TUNNEL_RUN_X + 60; x += 0.25) {
+      for (const dz of [-0.5, 0, 0.5]) {
+        const h = tunnelUnder(x, z + dz);
+        if (h === undefined) continue;
+        from = Math.min(from, x);
+        to = Math.max(to, x);
+        low = Math.max(low, h);
+      }
+    }
+    return { at: z, from: from - 0.5, to: to + 0.5, top: low + TUNNEL_COVER };
+  });
+}
