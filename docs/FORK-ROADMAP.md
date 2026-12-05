@@ -25,7 +25,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 ### A. Isla Larga city
 
-1. Neighbourhood streets off the highway's boulevard, past the first grid.
+1. Neighbourhood streets off the highway's boulevard, past the first grid. **Built**: a west avenue near the shore (x 4640), the grid's streets carried west to it, and a north street (z -120) closing the avenues' far ends (`ISLA_ROADS` in `shared/world/isla-larga.ts`). The south is left for the sports fields and the east shore for the boardwalk.
 2. Homes.
 3. Businesses.
 4. Sports complex and fields.

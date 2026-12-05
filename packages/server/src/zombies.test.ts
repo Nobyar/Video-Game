@@ -346,9 +346,14 @@ describe('Zombie Survival in a Room', () => {
     expect(zombieBody(seen().look)).toBe(ZOMBIE_POLICE_BODY + (uniform - POLICE_LOOK));
     expect(seen().down).toBe(false);
     // A replacement is sent (others may have been bitten meanwhile: the risen officer goes for them too).
+    // Watched tick by tick: the replacement can be bitten in turn before the wait is up.
     const first = new Set(room.zombies.allies.keys());
-    run(ZOMBIE_ALLY_RESPAWN_TICKS);
-    expect([...room.zombies.allies.keys()].some((id) => !first.has(id))).toBe(true);
+    let sent = false;
+    for (let i = 0; i < ZOMBIE_ALLY_RESPAWN_TICKS && !sent; i++) {
+      room.step();
+      sent = [...room.zombies.allies.keys()].some((id) => !first.has(id));
+    }
+    expect(sent).toBe(true);
     const other = [...room.zombies.allies.values()].find((a) => a.health > 0)!;
     room.combat.hurt(other.id, 10, room.tick);
     expect(other.health).toBe(ZOMBIE_ALLY_HEALTH - 10);
