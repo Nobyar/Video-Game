@@ -78,6 +78,7 @@ import { FuelView } from './fuel-view';
 import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { AirportTowerView } from './airport-tower-view';
+import { AirportTerminalView } from './airport-terminal-view';
 import { NavalPortView } from './naval-port-view';
 import { BattleshipView } from './battleship-view';
 import { pedFloor } from './ped-height';
@@ -880,6 +881,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (towerView) {
     world.scene.add(towerView.group);
     disposers.push(() => towerView.dispose());
+  }
+  // ...and its terminal and gate shelter (shared world/airport-terminal.ts).
+  const terminalView = hasAirport(layout.lands) ? new AirportTerminalView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (terminalView) {
+    world.scene.add(terminalView.group);
+    disposers.push(() => terminalView.dispose());
   }
   // The naval port on Cayo Hierro (shared world/naval-port.ts), where the layout has it.
   const navalPortView = hasNavalPort(layout.lands) ? new NavalPortView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -6108,6 +6115,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     diveView.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
+    terminalView?.update(camera.position);
     navalPortView?.update(camera.position);
     battleshipView?.update(camera.position);
     if (palazzo && palazzoEstate) {
