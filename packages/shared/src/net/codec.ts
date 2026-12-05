@@ -298,6 +298,8 @@ export interface VehicleSnapshot {
 }
 
 /** A pedestrian (server NPC). `y` is always 0 on the wire. */
+/** The protesters outside Ephue Bank (shared/world/ephue-protest.ts) have `look` from here (PROTEST_LOOK + their index), below the camp's 96. */
+export const PROTEST_LOOK = 80;
 /** Club Lucero's people (staff, queue, dancers, patrons) have `look` from here up to POLICE_LOOK (an index into LUCERO_BODIES). */
 export const LUCERO_LOOK = 112;
 /** Officers ride in the pedestrian list with `look` from here up (an index into the police cast above it). */
