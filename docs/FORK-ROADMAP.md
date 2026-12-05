@@ -61,7 +61,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 4. Golf cart (a new drivable vehicle) and its garage. **Built**: `VehicleModel.GolfCart` (`shared/golf-cart.ts`), a 520 kg electric cart governed to 24 km/h with a bench for two, built in code (`client/src/golf-cart-model.ts`) and drawn by the armour view; two park in a shed by the dock path (`CART_GARAGE`, `GOLF_CART_SPOTS`, the last vehicle ids).
 5. Beach houses. **Built**: six single-storey houses on the grass's edge, each with a glass front and a deck toward the sea (`BEACH_HOUSES`); solid from outside, no walk-in yet.
 6. Pools. **Built**: four 4 x 6 m swimming pools beside the houses with room for one (`HOUSE_POOLS`), cut into the isle's heightfield (`Land.pits`, on its grid so the walls are sheer), with treads, a stone rim, and water you wade and swim in (`SWIM_POOLS`).
-7. Central courtyard garden.
+7. Central courtyard garden. **Built**: inside the cart ring, a paved round plaza with a two-tier stone fountain, a clipped hedge with a gap and walkway for every spoke, flower beds, four benches and eight royal palms (`GARDEN`, `gardenStatics`, `GARDEN_PALMS` in the city's palms).
 8. Main building with a rooftop patio.
 9. Stage and dance floor with a DJ and house music.
 10. Dancing crowd, and the bar with its patrons.
