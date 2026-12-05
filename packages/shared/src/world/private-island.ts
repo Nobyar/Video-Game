@@ -208,7 +208,7 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
 
 /** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims, the garden, the main building and the stage. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics(), ...islandBarStatics()];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics(), ...islandBarStatics(), ...islandCasinoStatics()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -540,6 +540,45 @@ export function islandFloor(x: number, z: number): number | null {
   const f = ISLAND_DANCE_FLOOR;
   if (x >= f.west && x <= f.east && z >= f.north && z <= f.south) return f.top;
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The casino
+
+/**
+ * The island's casino, east of the garden at the east spoke's end: one tall hall you walk (or drive a cart) into
+ * through wide doors in its west face under a marquee, with dark glass high up each side. Its walls and roof are
+ * colliders; the floor is the grass's level, so nothing to step over at the door. The games inside are C12.
+ */
+export const ISLAND_CASINO = { west: 432, east: 451, north: -480, south: -457, height: 7, wall: 0.3, roof: 0.3 } as const;
+/** The doorway in the west wall: its middle (on the east spoke's line), half its width, and its height. */
+export const ISLAND_CASINO_DOOR = { z: -466, halfWidth: 2, height: 3.4 } as const;
+
+export function islandCasinoStatics(): StaticBox[] {
+  const c = ISLAND_CASINO;
+  const d = ISLAND_CASINO_DOOR;
+  const t = c.wall;
+  const hy = c.height / 2;
+  const mx = (c.west + c.east) / 2;
+  const mz = (c.north + c.south) / 2;
+  const doorN = d.z - d.halfWidth;
+  const doorS = d.z + d.halfWidth;
+  return [
+    { x: mx, y: hy, z: c.north + t / 2, hx: (c.east - c.west) / 2, hy, hz: t / 2 },
+    { x: mx, y: hy, z: c.south - t / 2, hx: (c.east - c.west) / 2, hy, hz: t / 2 },
+    { x: c.east - t / 2, y: hy, z: mz, hx: t / 2, hy, hz: (c.south - c.north) / 2 },
+    // The west wall either side of the doors, and over them.
+    { x: c.west + t / 2, y: hy, z: (c.north + doorN) / 2, hx: t / 2, hy, hz: (doorN - c.north) / 2 },
+    { x: c.west + t / 2, y: hy, z: (doorS + c.south) / 2, hx: t / 2, hy, hz: (c.south - doorS) / 2 },
+    { x: c.west + t / 2, y: (d.height + c.height) / 2, z: d.z, hx: t / 2, hy: (c.height - d.height) / 2, hz: d.halfWidth },
+    { x: mx, y: c.height + c.roof / 2, z: mz, hx: (c.east - c.west) / 2, hy: c.roof / 2, hz: (c.south - c.north) / 2 },
+  ];
+}
+
+/** Whether (x, z) is inside the casino's hall (inside its walls). */
+export function inIslandCasino(x: number, z: number): boolean {
+  const c = ISLAND_CASINO;
+  return x > c.west + c.wall && x < c.east - c.wall && z > c.north + c.wall && z < c.south - c.wall;
 }
 
 /** The island as a land: an isle, its bounds the outline's box, with the houses' pools cut into its ground. */

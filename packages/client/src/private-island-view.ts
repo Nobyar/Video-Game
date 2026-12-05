@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ISLAND_BAR, ISLAND_BAR_SHADE, islandBarStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ_BOOTH, ISLAND_SPEAKERS, ISLAND_SPEAKER, ISLAND_STAGE_STEPS, ISLAND_TEMPO, ISLAND_TRUSS, danceStageStatics, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
+import { ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, ISLAND_BAR, ISLAND_BAR_SHADE, islandBarStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ_BOOTH, ISLAND_SPEAKERS, ISLAND_SPEAKER, ISLAND_STAGE_STEPS, ISLAND_TEMPO, ISLAND_TRUSS, danceStageStatics, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
@@ -65,7 +65,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts(), ...stageParts(), ...barParts()];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts(), ...stageParts(), ...barParts(), ...casinoParts()];
 }
 
 const BOARD = 0xf2efe6;
@@ -450,6 +450,63 @@ export function barParts(): THREE.BufferGeometry[] {
   for (const k of [-1, 1]) {
     const g = new THREE.BoxGeometry(sh.east - sh.west + 0.4, 0.05, len).rotateX(k * pitch).translate(mx, sh.height + 0.25, (sh.north + sh.south) / 2 + (k * run) / 2);
     out.push(paint(g, CANVAS));
+  }
+  return out.map(flat);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The casino
+
+const LIMESTONE = 0xe9dfc8;
+const GOLD = 0xc9a44a;
+const CARPET = 0x6e1a2a;
+const WALLPAPER = 0x3d2430;
+const CEILING = 0x231a1f;
+const MARQUEE_LIGHT = 0xfff1c4;
+
+/** The casino: limestone walls with dark glass high up, a gold cornice, a marquee over the doors; inside, carpet, papered walls and chandeliers. */
+export function casinoParts(): THREE.BufferGeometry[] {
+  const c = ISLAND_CASINO;
+  const d = ISLAND_CASINO_DOOR;
+  const out: THREE.BufferGeometry[] = [];
+  const walls = islandCasinoStatics();
+  const roof = walls.pop()!;
+  for (const w of walls) out.push(turned(w, LIMESTONE));
+  out.push(turned(roof, LIMESTONE));
+  const mx = (c.west + c.east) / 2;
+  const mz = (c.north + c.south) / 2;
+  const [w, dd] = [c.east - c.west, c.south - c.north];
+  // The cornice round the top, and a plinth round the foot.
+  out.push(box(w + 0.4, 0.4, dd + 0.4, mx, c.height + 0.1, mz, GOLD));
+  // Dark glass high up on every face (outside), in bays between limestone piers.
+  const glassY = 4.2;
+  const glassH = 2.2;
+  for (let x = c.west + 1.5; x + 2.5 <= c.east - 1; x += 3.5) {
+    out.push(box(2.5, glassH, 0.06, x + 1.25, glassY + glassH / 2, c.north - 0.03, GLASS));
+    out.push(box(2.5, glassH, 0.06, x + 1.25, glassY + glassH / 2, c.south + 0.03, GLASS));
+  }
+  for (let z = c.north + 1.5; z + 2.5 <= c.south - 1; z += 3.5) {
+    out.push(box(0.06, glassH, 2.5, c.east + 0.03, glassY + glassH / 2, z + 1.25, GLASS));
+    if (Math.abs(z + 1.25 - d.z) > d.halfWidth + 1.5) out.push(box(0.06, glassH, 2.5, c.west - 0.03, glassY + glassH / 2, z + 1.25, GLASS));
+  }
+  // The marquee: a deep canopy over the doors, lit underneath, on two gold columns.
+  out.push(box(3.2, 0.4, d.halfWidth * 2 + 2.4, c.west - 1.6, d.height + 0.3, d.z, GOLD));
+  out.push(box(3.0, 0.04, d.halfWidth * 2 + 2.2, c.west - 1.6, d.height + 0.08, d.z, MARQUEE_LIGHT));
+  for (const k of [-1, 1]) out.push(paint(new THREE.CylinderGeometry(0.18, 0.2, d.height + 0.1, 12).translate(c.west - 2.9, (d.height + 0.1) / 2, d.z + k * (d.halfWidth + 0.9)), GOLD));
+  // Inside: carpet over the floor (and the path's end under the doors), papered walls, a dark ceiling, chandeliers.
+  const t = c.wall;
+  out.push(box(w - 2 * t, 0.02, dd - 2 * t, mx, 0.045, mz, CARPET));
+  const lining = 0.02;
+  out.push(box(w - 2 * t, c.height, lining, mx, c.height / 2, c.north + t + lining / 2, WALLPAPER), box(w - 2 * t, c.height, lining, mx, c.height / 2, c.south - t - lining / 2, WALLPAPER));
+  out.push(box(lining, c.height, dd - 2 * t, c.east - t - lining / 2, c.height / 2, mz, WALLPAPER));
+  for (const [z0, z1] of [[c.north + t, d.z - d.halfWidth], [d.z + d.halfWidth, c.south - t]] as const) out.push(box(lining, c.height, z1 - z0, c.west + t + lining / 2, c.height / 2, (z0 + z1) / 2, WALLPAPER));
+  out.push(box(lining, c.height - d.height, d.halfWidth * 2, c.west + t + lining / 2, (c.height + d.height) / 2, d.z, WALLPAPER));
+  out.push(box(w - 2 * t, lining, dd - 2 * t, mx, c.height - lining / 2, mz, CEILING));
+  for (const x of [c.west + w * 0.3, c.west + w * 0.7]) {
+    for (const z of [c.north + dd * 0.3, c.north + dd * 0.7]) {
+      out.push(box(0.04, 1.2, 0.04, x, c.height - 0.6, z, GOLD));
+      out.push(paint(new THREE.CylinderGeometry(0.9, 0.5, 0.6, 12).translate(x, c.height - 1.5, z), MARQUEE_LIGHT));
+    }
   }
   return out.map(flat);
 }
