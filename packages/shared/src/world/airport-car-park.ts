@@ -1,5 +1,7 @@
 import type { StaticBox } from '../casino/geometry';
 import type { Pose } from './block';
+import { VehicleModel } from '../boat';
+import { BUS } from '../bus';
 import { TERMINAL, TERMINAL_ENTRANCE_Z } from './airport-terminal';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X } from './isla-larga';
 
@@ -10,8 +12,9 @@ import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X } from './isla-larga';
  * bus lane along the south side with two airport shuttle buses parked nose to tail; and at the east end a garden bed
  * inside a clipped hedge. Two planters stand either side of the terminal's entrance.
  *
- * The buses, the hedge and the planters are solid (airportCarParkStatics); the buses are parked for good (scenery,
- * not vehicles). The client draws the same parts (client airport-car-park-view.ts).
+ * The hedge and the planters are solid (airportCarParkStatics). The buses are real vehicles too (shared bus.ts): anyone
+ * can get in and drive one off, passengers aboard, and a wreck comes back to its stand. The client draws the lines and
+ * planting (client airport-car-park-view.ts) and the buses with the other modelled vehicles (client armor-view.ts).
  */
 export const CAR_PARK = {
   west: AIRPORT_SPUR_X + 9,
@@ -33,12 +36,21 @@ const TAKEN_BAYS = [0, 1, 3, 4, 6] as const;
 export const AIRPORT_CAR_ID_BASE = 30;
 export const AIRPORT_PARKED_CARS: readonly (Pose & { id: number })[] = TAKEN_BAYS.map((bay, i) => ({ id: AIRPORT_CAR_ID_BASE + i, ...carBayCentre(bay), yaw: 0 }));
 
-/** A shuttle bus: 11 m long, 2.55 m wide and 3.2 m high, parked along x (nose east). */
-export const SHUTTLE_BUS = { length: 11, width: 2.55, height: 3.2 } as const;
-export const AIRPORT_BUSES: readonly { x: number; z: number }[] = [
-  { x: CAR_PARK.west + 1.5 + SHUTTLE_BUS.length / 2, z: CAR_PARK.south - 0.4 - SHUTTLE_BUS.width / 2 },
-  { x: CAR_PARK.west + 1.5 + SHUTTLE_BUS.length * 1.5 + 1.6, z: CAR_PARK.south - 0.4 - SHUTTLE_BUS.width / 2 },
-];
+/** A shuttle bus's size (shared bus.ts's box): 11 m long, 2.55 m wide and 3.2 m high, parked along x (nose west). */
+export const SHUTTLE_BUS = { length: BUS.halfLength * 2, width: BUS.halfWidth * 2, height: BUS.halfHeight * 2 } as const;
+/** The buses' vehicle ids: straight after the parked cars', still below the showroom's (40) and the boats'. */
+export const AIRPORT_BUS_ID_BASE = AIRPORT_CAR_ID_BASE + TAKEN_BAYS.length;
+/**
+ * Nose west, to the spur road (yaw pi/2: a vehicle's front is -Z turned by its yaw), so the front bus drives straight out
+ * and the one behind follows it; nose east they would face the garden hedge.
+ */
+export const AIRPORT_BUSES: readonly (Pose & { id: number; model: number })[] = [0, 1].map((i) => ({
+  id: AIRPORT_BUS_ID_BASE + i,
+  x: CAR_PARK.west + 1.5 + SHUTTLE_BUS.length * (i + 0.5) + i * 1.6,
+  z: CAR_PARK.south - 0.4 - SHUTTLE_BUS.width / 2,
+  yaw: Math.PI / 2,
+  model: VehicleModel.Bus,
+}));
 
 /** The garden bed at the block's east end, and the hedge round it (a gap in the west side to walk in by). */
 export const GARDEN_BED = { west: CAR_PARK.east - 11, east: CAR_PARK.east, north: CAR_PARK.north + 0.5, south: CAR_PARK.south - 0.5, hedge: 0.7, hedgeTop: 1.1, gate: 2 } as const;
@@ -64,14 +76,8 @@ export function gardenHedge(): StaticBox[] {
   ];
 }
 
-/** The buses' boxes, in AIRPORT_BUSES order. */
-export function shuttleBusStatics(): StaticBox[] {
-  const b = SHUTTLE_BUS;
-  return AIRPORT_BUSES.map((p) => box(p.x - b.length / 2, p.x + b.length / 2, 0, b.height, p.z - b.width / 2, p.z + b.width / 2));
-}
-
-/** Every solid of the car park and planting: the buses, the hedge, the planters. */
+/** Every solid of the car park and planting: the hedge and the planters. */
 export function airportCarParkStatics(): StaticBox[] {
-  return [...shuttleBusStatics(), ...gardenHedge(), ...TERMINAL_PLANTERS.map((p) => box(p.x0, p.x1, 0, p.top, p.z0, p.z1))];
+  return [...gardenHedge(), ...TERMINAL_PLANTERS.map((p) => box(p.x0, p.x1, 0, p.top, p.z0, p.z1))];
 }
 

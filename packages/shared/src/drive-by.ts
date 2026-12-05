@@ -1,6 +1,7 @@
 import { aircraftSpec, isAircraft } from './aircraft';
 import { boatSpec, isBoat } from './boat';
 import { isHumvee, isTank } from './armor';
+import { isBus } from './bus';
 import { isHimars } from './himars';
 import { carCabin, fromCarFrame } from './car-glass';
 import { AIM_HEIGHT, aimRay, type Ray, Weapon, weaponBit } from './combat';
@@ -64,7 +65,7 @@ export function driveByRay(x: number, y: number, z: number, v: Pick<VehicleState
 }
 
 /** Cars whose window is the sill the arm rests on; boats, Humvees and the rest throw from the shoulder. */
-const hasWindow = (v: Pick<VehicleState, 'model'>): boolean => !isBoat(v) && !isAircraft(v) && !isTank(v) && !isHumvee(v) && !isHimars(v);
+const hasWindow = (v: Pick<VehicleState, 'model'>): boolean => !isBoat(v) && !isAircraft(v) && !isTank(v) && !isHumvee(v) && !isHimars(v) && !isBus(v);
 
 /** Which side of the car an aim `yaw` points out of: 1 the left window, -1 the right (the driver's own is the car-style's seat side). */
 export const driveBySide = (vehicleYaw: number, aimYaw: number): 1 | -1 => (wrap(aimYaw - vehicleYaw) > 0 ? 1 : -1);

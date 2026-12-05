@@ -87,7 +87,7 @@ class Voice {
   private readonly tank: boolean;
 
   constructor(private bus: Bus, bank: SoundBank, readonly id: number, supercar: boolean, boat: BoatEngine | null = null, model?: number) {
-    this.heavy = model === VehicleModel.Humvee ? { pitch: 0.72, level: 1.25 } : model === VehicleModel.Himars ? { pitch: 0.55, level: 1.45 } : { pitch: 1, level: 1 };
+    this.heavy = model === VehicleModel.Humvee ? { pitch: 0.72, level: 1.25 } : model === VehicleModel.Himars ? { pitch: 0.55, level: 1.45 } : model === VehicleModel.Bus ? { pitch: 0.62, level: 1.3 } : { pitch: 1, level: 1 };
     this.tank = model === VehicleModel.Tank;
     this.supercar = supercar;
     this.boat = boat;
@@ -278,8 +278,8 @@ export class EngineSounds {
       }
       if (!v) {
         // Cars a player sits in are the supercar; traffic uses the saloon recording; boats their own engine.
-        // The Humvee and the HIMARS are diesels: the saloon's recording pitched down, whoever drives. The tank has its own.
-        const heavy = c.model === VehicleModel.Humvee || c.model === VehicleModel.Tank || c.model === VehicleModel.Himars;
+        // The Humvee, the HIMARS and the bus are diesels: the saloon's recording pitched down, whoever drives. The tank has its own.
+        const heavy = c.model === VehicleModel.Humvee || c.model === VehicleModel.Tank || c.model === VehicleModel.Himars || c.model === VehicleModel.Bus;
         v = new Voice(this.bus, this.bank, c.id, !heavy && (c.driver !== 0 || c.id === driving), boat, c.model);
         this.voices.set(c.id, v);
       }

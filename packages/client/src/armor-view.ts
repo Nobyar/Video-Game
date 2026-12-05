@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { isHimars, isTank, POD_HINGE, POD_TURNTABLE_Z, TURRET_RING_BACK, TURRET_RING_HEIGHT, TRUNNION_AHEAD, TRUNNION_UP } from '@game/shared';
+import { isBus, isHimars, isTank, POD_HINGE, POD_TURNTABLE_Z, TURRET_RING_BACK, TURRET_RING_HEIGHT, TRUNNION_AHEAD, TRUNNION_UP } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { toFloat } from './heli-view';
+import { BUS_TYRE, busModel } from './bus-model';
 
 /**
  * The military base's Humvees, tank and HIMARS, one drawn copy each (there are five in a room, so plain meshes beat
@@ -14,7 +15,8 @@ import { toFloat } from './heli-view';
  * speed, opposite ways in a pivot turn. The HIMARS is the M142 model with its six wheels on hub pivots and its launcher
  * pod on a hinge at its rear bottom edge (tools/assets split-wheels --box): the pod hangs from a turntable that
  * traverses it, and raises its front about the hinge (shared himars.ts). Wrecks are drawn charred: each copy has its
- * own materials for that.
+ * own materials for that. The airport's shuttle buses are drawn here too, from a model built in code (bus-model.ts) on
+ * the same hub pivots.
  */
 
 const HUMVEE_MODEL = 'military/humvee-m998';
@@ -36,8 +38,8 @@ const TRACK_HALF = 1.35;
 const TYRE = 0.465;
 const HIMARS_TYRE = 0.542;
 
-type Kind = 'tank' | 'humvee' | 'himars';
-const kindOf = (p: { model?: number }): Kind => (isTank(p) ? 'tank' : isHimars(p) ? 'himars' : 'humvee');
+type Kind = 'tank' | 'humvee' | 'himars' | 'bus';
+const kindOf = (p: { model?: number }): Kind => (isTank(p) ? 'tank' : isHimars(p) ? 'himars' : isBus(p) ? 'bus' : 'humvee');
 /** Wrecks are drawn at this share of their colour. */
 const CHARRED = 0.3;
 
@@ -152,8 +154,9 @@ export class ArmorView {
   private tank: TankParts | null = null;
   private humvee: THREE.Object3D | null = null;
   private himars: THREE.Object3D | null = null;
+  private bus: { model: THREE.Group; geometries: THREE.BufferGeometry[]; material: THREE.Material } | null = null;
   private loading = new Set<string>();
-  private placeholderGeo = { tank: new THREE.BoxGeometry(3.76, 2.4, 7.56).translate(0, 1.2, 0), humvee: new THREE.BoxGeometry(2.31, 1.9, 4.93).translate(0, 0.95, 0), himars: new THREE.BoxGeometry(2.42, 2.58, 7).translate(0, 1.29, 0) };
+  private placeholderGeo = { tank: new THREE.BoxGeometry(3.76, 2.4, 7.56).translate(0, 1.2, 0), humvee: new THREE.BoxGeometry(2.31, 1.9, 4.93).translate(0, 0.95, 0), himars: new THREE.BoxGeometry(2.42, 2.58, 7).translate(0, 1.29, 0), bus: new THREE.BoxGeometry(2.55, 3.2, 11).translate(0, 1.6, 0) };
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
   private q = new THREE.Quaternion();
   private up = new THREE.Vector3(0, 1, 0);
@@ -198,6 +201,7 @@ export class ArmorView {
         if (kind === 'tank' && this.tank) this.buildTank(d, this.tank);
         else if (kind === 'humvee' && this.humvee) this.buildWheeled(d, this.humvee, TYRE);
         else if (kind === 'himars' && this.himars) this.buildHimars(d, this.himars);
+        else if (kind === 'bus' && this.bus) this.buildWheeled(d, this.bus.model, BUS_TYRE);
         else if (!d.placeholder && near) {
           d.placeholder = new THREE.Mesh(this.placeholderGeo[kind], this.placeholderMaterial);
           d.root.add(d.placeholder);
@@ -255,6 +259,14 @@ export class ArmorView {
   }
 
   private load(kind: Kind): void {
+    if (kind === 'bus') {
+      // Built in code: nothing to download.
+      if (!this.bus) {
+        const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 });
+        this.bus = { ...busModel(material), material };
+      }
+      return;
+    }
     const id = kind === 'tank' ? TANK_MODEL : kind === 'himars' ? HIMARS_MODEL : HUMVEE_MODEL;
     if (!this.assets || this.loading.has(id) || !this.assets.has(id)) return;
     this.loading.add(id);
@@ -390,6 +402,12 @@ export class ArmorView {
     this.placeholderGeo.tank.dispose();
     this.placeholderGeo.humvee.dispose();
     this.placeholderGeo.himars.dispose();
+    this.placeholderGeo.bus.dispose();
+    if (this.bus) {
+      for (const g of this.bus.geometries) g.dispose();
+      this.bus.material.dispose();
+    }
+    this.bus = null;
     this.tank = null;
     this.humvee = null;
     this.himars = null;

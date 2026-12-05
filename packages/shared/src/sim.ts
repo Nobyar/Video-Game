@@ -34,8 +34,9 @@ import { skateParkFloor } from './leisure/skate-park';
 import { SHOWROOM_CARS, TURNTABLE, turnOnTable, turntableAt } from './casino/terrace';
 import { PALMA_QUAY } from './world/resort';
 import { hasAirport } from './world/airport-hangars';
-import { AIRPORT_PARKED_CARS } from './world/airport-car-park';
-import { isArmor, isTank } from './armor';
+import { AIRPORT_BUSES, AIRPORT_PARKED_CARS } from './world/airport-car-park';
+import { isTank } from './armor';
+import { isLandModel } from './bus';
 import { himarsElevation, isHimars, podUp, stepPod } from './himars';
 import { stepTank } from './tank';
 import type { SlamHandler } from './tumble';
@@ -95,10 +96,10 @@ export function tankPush(kind: PropKind, cvx: number, cvz: number, nx: number, n
 /** The least push (m/s) the tank gives a loose prop (a bin, a bench, a chair). */
 const TANK_SHOVE = 3;
 
-/** A land vehicle parked at a pose: a car, or the Humvee or tank its pose names. */
+/** A land vehicle parked at a pose: a car, or the Humvee, tank, HIMARS or bus its pose names. */
 function createLand(id: number, pose: Pose & { model?: number }): VehicleState {
   const v = createVehicle(id, pose.x, pose.z, pose.yaw);
-  if (pose.model && isArmor(pose)) v.model = pose.model;
+  if (pose.model && isLandModel(pose)) v.model = pose.model;
   if (isTank(v) || isHimars(v)) {
     v.turret = 0;
     v.gun = 0;
@@ -591,6 +592,11 @@ export class Simulation {
         this.spawns.set(c.id, pose);
         this.setVehicle(createLand(c.id, pose));
       }
+      for (const b of AIRPORT_BUSES) {
+        const pose = { x: b.x, z: b.z, yaw: b.yaw, model: b.model };
+        this.spawns.set(b.id, pose);
+        this.setVehicle(createLand(b.id, pose));
+      }
     }
     // The casino terrace's turntable supercars, where the layout has the resort quay.
     if (this.layout.lands.some((l) => l.name === PALMA_QUAY.name)) {
@@ -617,7 +623,7 @@ export class Simulation {
     const at = this.spawns.get(id);
     if (!at) return undefined;
     if (at.model && isAircraft(at)) return createAircraft(id, at.x, at.z, at.yaw, at.model, this.physics.carGround(at.x, at.z).y, at.runway);
-    return at.model && !isArmor(at) ? createBoat(id, at.x, at.z, at.yaw, at.model) : createLand(id, at);
+    return at.model && !isLandModel(at) ? createBoat(id, at.x, at.z, at.yaw, at.model) : createLand(id, at);
   }
 
   /** Adds or overwrites a vehicle (spawn, or a snapshot on the client). */
