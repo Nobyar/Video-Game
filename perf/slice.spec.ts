@@ -355,7 +355,7 @@ test("low views: triangles from the water, the air and Lantern Point's streets",
   // the air, Low draws cars only within `carRange` of the camera, so the world is the cost.
   await settle(page, bytes);
   await game(page, 'g.hideTraffic = true');
-  const views: Record<string, { triangles: number; drawCalls: number }> = {};
+  const views: Record<string, { triangles: number; drawCalls: number; heaviest: [string, number][] }> = {};
   // The whole bay is in view from the water and the air: every bed of plants, cleat and palm in it would count.
   await game(page, 'g.setTime(12)');
   for (const [name, view] of Object.entries(VIEWS)) {
@@ -374,12 +374,15 @@ test("low views: triangles from the water, the air and Lantern Point's streets",
       frame = again;
       if (settled) break;
     }
-    views[name] = { triangles: frame.triangles, drawCalls: frame.drawCalls };
+    // Where the triangles went (the heaviest scene groups), so a view over budget says what pushed it there.
+    const groups = await drawGroups(page);
+    const heaviest = Object.entries(groups).map(([k, c]): [string, number] => [k, c.triangles]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    views[name] = { triangles: frame.triangles, drawCalls: frame.drawCalls, heaviest };
   }
   await game(page, 'g.view = null');
   results.lowViews = views;
   expect(errors).toEqual([]);
-  for (const [name, view] of Object.entries(views)) expect(view.triangles, `triangles from ${name}`).toBeLessThan(budget.triangles);
+  for (const [name, view] of Object.entries(views)) expect(view.triangles, `triangles from ${name} (heaviest: ${view.heaviest.map(([k, n]) => `${k} ${n}`).join(', ')})`).toBeLessThan(budget.triangles);
 });
 
 test('low: unloading every streaming cell returns GPU resources to baseline, every cycle', async ({ page }) => {

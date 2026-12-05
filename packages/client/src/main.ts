@@ -1480,6 +1480,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The base's aircraft and vehicles download their models only once the camera comes near them (BASE_MODEL_RANGE).
   const nearCamera = (x: number, z: number): boolean => Math.hypot(x - camera.position.x, z - camera.position.z) < BASE_MODEL_RANGE;
   aircraftView.near = nearCamera;
+  // Parked aircraft past the draw distance are hidden like the buildings round them (one in the air always draws).
+  aircraftView.inRange = (x: number, z: number): boolean => Math.hypot(x - camera.position.x, z - camera.position.z) < profile.drawDistance + 40;
   /** The broken-off pieces of wrecks, gathered each frame for their fire. */
   const wreckPieces: WreckPiece[] = [];
   /** An aircraft going up: an aircraft-sized fireball all along the airframe (the jet's bigger), on top of the server's blast. */
