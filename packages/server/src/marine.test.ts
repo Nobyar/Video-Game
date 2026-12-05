@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { aimRay, carcassBites, CITY, DEEP_WRECK_SITE, MAIN_DECK, sectionToWorld, shelteredInWreck, TANK_TOP, WRECK_SECTIONS, wreckTouches, isManatee, SPECIES, createRng, initPhysics, MarinePhase, MAX_HEALTH, MoveMode, openWater, seabedY, Species, SWIM_REST_Y, TICK_DT, WATER_LEVEL } from '@game/shared';
 import { Room } from './room';
-import { DEAD_RISE, HAMMERHEAD_SCHOOL, HAMMERHEAD_SHY, HAMMERHEAD_SITES, BURST_SHOWN, FRENZY_BURST, FRENZY_SHARKS, GROUP_ADULTS, GROUP_CALVES, Marine, MANATEE_GROUPS, SHARK_BITE, SHARK_GRACE } from './marine';
+import { DEAD_RISE, HAMMERHEAD_SCHOOL, HAMMERHEAD_SHY, HAMMERHEAD_SITES, BURST_SHOWN, FRENZY_BURST, solid, FRENZY_SHARKS, GROUP_ADULTS, GROUP_CALVES, Marine, MANATEE_GROUPS, SHARK_BITE, SHARK_GRACE } from './marine';
 
 beforeAll(() => initPhysics());
 
@@ -45,6 +45,15 @@ describe('sea life', () => {
     // Everyone kept swimming (manatees slowly, and they stop to graze): none stuck against a shore. (Hammerheads rest
     // with nobody near their site: tested below.)
     room.marine.animals.forEach((a, i) => a.species === Species.Hammerhead || expect(travelled[i]).toBeGreaterThan(isManatee(a.species) ? 8 : 80));
+  });
+
+  it('never starts a hammerhead inside its site\'s rock or steel, whatever the world around it rolls', () => {
+    // (A head rolled inside the Arches' spur sat there for good once a new island moved the dice.)
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const room = new Room(CITY);
+      const marine = new Marine(room.sim, createRng(seed), { sharks: 0, pods: 0, manateeGroups: 0, hammerheads: 3 });
+      for (const h of marine.animals) expect(solid(lands, h.x, h.y, h.z, 2.5), `seed ${seed} pod ${h.pod}`).toBe(false);
+    }
   });
 
   it('keeps a small school of hammerheads on each dive site: looping it in mid-water, never hunting, shy of a diver', () => {

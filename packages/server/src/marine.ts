@@ -360,7 +360,11 @@ export class Marine {
     const school = counts.hammerheads ?? HAMMERHEAD_SCHOOL;
     HAMMERHEAD_SITES.forEach((site, k) => {
       for (let i = 0; i < school; i++) {
-        const at = this.near(site, site.radius, SPECIES[Species.Hammerhead].minDepth + 1);
+        // Not started inside the site's own rock or steel (the Arches' spur, a wreck), where it could never swim out.
+        let at = this.near(site, site.radius, SPECIES[Species.Hammerhead].minDepth + 1);
+        for (let tries = 0; tries < 20 && solid(this.lands, at.x, WATER_LEVEL - this.cruiseDepth(Species.Hammerhead, at.x, at.z), at.z, 2.5); tries++) {
+          at = this.near(site, site.radius, SPECIES[Species.Hammerhead].minDepth + 1);
+        }
         const h = this.create(id++, Species.Hammerhead, at.x, at.z);
         h.home = { x: site.x, z: site.z };
         h.pod = k;
@@ -1447,6 +1451,6 @@ export class Marine {
 }
 
 /** The shipwreck's steel, the Arches' rock, or the debris field's containers and plane within `r` of (x, y, z). */
-function solid(lands: readonly Land[], x: number, y: number, z: number, r: number): boolean {
+export function solid(lands: readonly Land[], x: number, y: number, z: number, r: number): boolean {
   return wreckTouches(x, y, z, r) || archTouches(x, y, z, r) || debrisTouches(lands, x, y, z, r);
 }

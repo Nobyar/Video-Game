@@ -2,7 +2,7 @@ import { clearOfLuceroDoor, LUCERO_CARS } from './club-lucero';
 import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
-import { PRIVATE_ISLAND_LANDS } from './private-island';
+import { PRIVATE_ISLAND_LANDS, RESIDENTS_BERTHS, RESIDENTS_DOCK_LANDS } from './private-island';
 import { AIRPORT_FORECOURT_ROADS, AIRPORT_RAMP_VIADUCTS, AIRPORT_RAMPS } from './airport-interchange';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Mooring, type Pose, type Road } from './block';
@@ -68,7 +68,7 @@ export const CASA_DOCK: Land[] = [
   { name: 'Casa Luma dock head', kind: 'land', piled: true, west: -88, east: -84, north: -411, south: -393 },
 ];
 /** Every timber deck on piles (dock-view.ts draws them; no paving, lawn or seawall on them). */
-export const DOCK_LANDS: Land[] = [...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK];
+export const DOCK_LANDS: Land[] = [...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, ...RESIDENTS_DOCK_LANDS];
 
 /** Water left between a moored hull and the stone it lies against (m). */
 const BERTH_GAP = 0.72;
@@ -238,8 +238,10 @@ export const CITY: BlockLayout = {
     CASA_BERTH,
     // Palazzo Mare's boats at its private dock (MARE_BERTHS): ids BOAT_ID_BASE + 11 on.
     ...MARE_BERTHS,
-    // The submarine at the jetty head (SUB_BERTHS), last so no other boat's id moves.
+    // The submarine at the jetty head (SUB_BERTHS), so no other boat's id moves.
     ...SUB_BERTHS,
+    // Cayo Sereno's residents' boats at their dock (RESIDENTS_BERTHS), after the sub.
+    ...RESIDENTS_BERTHS,
   ],
   // The crossing's islands light their own streets, after the city's (whose lamps, and the street furniture rolled
   // beside them, keep their places).
