@@ -9,6 +9,11 @@ const ticks = (s: number) => Math.round(s / TICK_DT);
 const lands = CITY.lands;
 /** The sharks stay at the blood this long (s) after a body is eaten, and a little more to see them go. */
 const EATEN_LINGER_TEST = 8;
+/**
+ * The two tests that play a whole city room's sea for a minute and more (about 4 s on a quiet machine) get a longer
+ * timeout than the suite's 20 s: on a busy CI runner they were timing out, not failing.
+ */
+const LONG_RUN = 60_000;
 
 /** A room with one player swimming (and holding still) at (x, z). */
 function swimmerAt(room: Room, x: number, z: number): number {
@@ -27,25 +32,29 @@ describe('sea life', () => {
     let leapt = false;
     const last = room.marine.animals.map((a) => ({ x: a.x, z: a.z }));
     const travelled = room.marine.animals.map(() => 0);
+    const slips: string[] = [];
     for (let i = 0; i < ticks(90); i++) {
       room.step();
       room.marine.animals.forEach((a, k) => {
         travelled[k]! += Math.hypot(a.x - last[k]!.x, a.z - last[k]!.z);
         last[k] = { x: a.x, z: a.z };
       });
+      // Checked as plain comparisons (a few hundred thousand expect() calls cost seconds) and reported on the first slip.
       for (const a of room.marine.animals) {
-        expect(openWater(lands, a.x, a.z, 1.4, 0.5)).toBe(true);
-        expect(a.y).toBeGreaterThan(seabedY(lands, a.x, a.z));
+        if (!openWater(lands, a.x, a.z, 1.4, 0.5)) slips.push(`tick ${i}: animal ${a.id} out of open water at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+        if (!(a.y > seabedY(lands, a.x, a.z))) slips.push(`tick ${i}: animal ${a.id} under the seabed`);
         if (a.phase === MarinePhase.Leap) {
           if (a.y > WATER_LEVEL + 0.8) leapt = true;
-        } else expect(a.y).toBeLessThan(WATER_LEVEL);
+        } else if (!(a.y < WATER_LEVEL)) slips.push(`tick ${i}: animal ${a.id} above the surface out of a leap`);
       }
+      if (slips.length) break;
     }
+    expect(slips).toEqual([]);
     expect(leapt).toBe(true);
     // Everyone kept swimming (manatees slowly, and they stop to graze): none stuck against a shore. (Hammerheads rest
     // with nobody near their site: tested below.)
     room.marine.animals.forEach((a, i) => a.species === Species.Hammerhead || expect(travelled[i]).toBeGreaterThan(isManatee(a.species) ? 8 : 80));
-  });
+  }, LONG_RUN);
 
   it('keeps a small school of hammerheads on each dive site: looping it in mid-water, never hunting, shy of a diver', () => {
     const room = new Room(CITY, { marine: true });
@@ -91,11 +100,11 @@ describe('sea life', () => {
     }
     expect(farthest).toBeGreaterThan(HAMMERHEAD_SHY);
     expect(p.health).toBe(MAX_HEALTH);
-  });
+  }, LONG_RUN);
 
   it('sends a shark for a swimmer out in open water: it circles, bites, comes again, and holds the body', () => {
     const room = new Room(CITY, { marine: true });
-    const id = swimmerAt(room, 150, 0);
+    const id = swimmerAt(room, 240, 0);
     const p = room.sim.players.get(id)!;
     // Nothing during the grace period.
     for (let i = 0; i < ticks(SHARK_GRACE) - 30; i++) room.step();
@@ -167,7 +176,9 @@ describe('sea life', () => {
 
   it('dolphins come to ride the bow of a boat going past', () => {
     const room = new Room(CITY);
-    const marine = new Marine(room.sim, createRng(5), { sharks: 0, pods: 1, manateeGroups: 0, hammerheads: 0 });
+    // (Seed 1 puts the pod out in the bay north of Lantern Point. Seed 5's lay off the mainland's east promenade, where
+    // Boomer Key's bridge and beach now close the run north.)
+    const marine = new Marine(room.sim, createRng(1), { sharks: 0, pods: 1, manateeGroups: 0, hammerheads: 0 });
     const pod = marine.animals.filter((a) => a.species === Species.Dolphin);
     const cx = pod.reduce((s, d) => s + d.x, 0) / pod.length;
     const cz = pod.reduce((s, d) => s + d.z, 0) / pod.length;
@@ -176,7 +187,8 @@ describe('sea life', () => {
     expect(boat).toBeDefined();
     let heading = 0;
     for (const h of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      if (openWater(lands, cx + 40 - Math.sin(h) * 200, cz - Math.cos(h) * 200, 5, 10)) {
+      // Open water the whole way, not just at the far end (the run may not cross a beach's shallows).
+      if ([50, 100, 150, 200].every((d) => openWater(lands, cx + 40 - Math.sin(h) * d, cz - Math.cos(h) * d, 5, 10))) {
         heading = h;
         break;
       }
@@ -469,7 +481,7 @@ describe('sea life', () => {
 
   it('a dog thrown into open water draws sharks, thrashes in place while they circle, and is torn apart', () => {
     const room = new Room(CITY, { marine: true });
-    const id = room.dogs.tie(150, 0, 0, room.tick);
+    const id = room.dogs.tie(240, 0, 0, room.tick);
     const d = room.dogs.dogs.get(id)!;
     (room.dogs as unknown as { intoWater(d: unknown, tick: number): void }).intoWater(d, room.tick);
     expect(d.mode).toBe('swim');
@@ -478,7 +490,7 @@ describe('sea life', () => {
     // It stays near where it landed (panicking) until a shark takes it.
     for (let i = 0; i < ticks(60) && d.health > 0; i++) room.step();
     expect(d.health).toBe(0);
-    expect(Math.hypot(d.x - 150, d.z)).toBeLessThan(12);
+    expect(Math.hypot(d.x - 240, d.z)).toBeLessThan(12);
     // Its death keeps the blood in the water for the sharks.
     expect(room.marine.blood[0]!.until).toBeGreaterThan(room.tick + ticks(20));
   });
@@ -495,10 +507,10 @@ describe('sea life', () => {
   });
 
   describe('parrying a charge', () => {
-    /** A swimmer at (150, 0) and a shark `gap` metres east of them, charging west at full speed. */
+    /** A swimmer at (240, 0) and a shark `gap` metres east of them, charging west at full speed. */
     function charge(gap: number) {
       const room = new Room(CITY, { marine: true });
-      const id = swimmerAt(room, 150, 0);
+      const id = swimmerAt(room, 240, 0);
       const p = room.sim.players.get(id)!;
       const shark = room.marine.animals.find((a) => a.species === Species.Shark)!;
       for (const a of room.marine.animals) if (a !== shark && a.species === Species.Shark) a.phase = MarinePhase.Dead;
