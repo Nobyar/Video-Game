@@ -77,3 +77,47 @@ export const RESIDENTS_BERTHS: readonly Mooring[] = [
 
 /** Every land the private island adds (after the crossing's, so nothing earlier moves its index). */
 export const PRIVATE_ISLAND_LANDS: readonly Land[] = [PRIVATE_ISLAND, ...RESIDENTS_DOCK_LANDS];
+
+// ---------------------------------------------------------------------------------------------------------------
+// The site plan and its cart paths
+
+/**
+ * Where the resort's parts stand on the island, laid out round the courtyard garden in the middle: the main building
+ * north of it, the casino east, the open-air stage and dance floor west, and the dock path south. The beach houses sit
+ * on the grass's edge facing the sea. Every later piece reads its place from here.
+ */
+export const COURTYARD = { x: 402, z: -466, r: 12 } as const;
+/** The cart ring round the courtyard (its centre line's radius) and every cart path's width (m). */
+export const CART_RING_RADIUS = 20;
+export const CART_PATH_WIDTH = 2.6;
+
+/** A cart path: a polyline of points in x/z, closed when `loop`. */
+export interface CartPath {
+  points: readonly (readonly [number, number])[];
+  loop?: boolean;
+}
+
+const ringPoint = (deg: number): [number, number] => {
+  const a = (deg * Math.PI) / 180;
+  return [COURTYARD.x + Math.sin(a) * CART_RING_RADIUS, COURTYARD.z + Math.cos(a) * CART_RING_RADIUS];
+};
+
+/**
+ * The cart paths: a ring round the courtyard, a spoke down to the residents' dock, spokes west to the dance floor and
+ * east to the casino, and branches off them past the beach houses, the south-east one carrying on up the east shore.
+ * (Angles round the ring are from south, +z, turning toward +x.)
+ */
+export const CART_PATHS: readonly CartPath[] = [
+  { points: Array.from({ length: 32 }, (_, i) => ringPoint((i * 360) / 32)), loop: true },
+  // South to the dock: down from the ring to the walk's landward end.
+  { points: [ringPoint(0), [COURTYARD.x, -432], [398, -418], [(RESIDENTS_DOCK.walkWest + RESIDENTS_DOCK.walkEast) / 2, RESIDENTS_DOCK.landward + 1]] },
+  // West to the dance floor, east to the casino's door.
+  { points: [ringPoint(270), [374, COURTYARD.z]] },
+  { points: [ringPoint(90), [432, COURTYARD.z]] },
+  // South-west and south-east past the beach houses, off the dock path.
+  { points: [[COURTYARD.x, -432], [380, -436], [362, -447]] },
+  { points: [[COURTYARD.x, -432], [426, -435], [446, -446], [458, -462], [462, -478]] },
+  // North-west and north-east round the main building to the houses beyond it.
+  { points: [ringPoint(225), [372, -494]] },
+  { points: [ringPoint(135), [436, -496]] },
+];

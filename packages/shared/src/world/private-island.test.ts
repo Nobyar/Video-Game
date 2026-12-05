@@ -7,7 +7,7 @@ import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
 import { seabedOutcrops } from '../seabed-outcrops';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_LANDS, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, PRIVATE_ISLAND_LANDS } from './private-island';
 import { shoreEdges } from './block';
 import { DOCK_LANDS } from './city';
 import { dockLadders } from './dock-ladders';
@@ -145,5 +145,37 @@ describe('Cayo Sereno, the private island', () => {
       }
       for (const o of RESIDENTS_BERTHS) if (o !== b) expect(Math.hypot(o.x - b.x, o.z - b.z)).toBeGreaterThan(boatSpec({ model: b.model! }).halfWidth + boatSpec({ model: o.model! }).halfWidth + 0.5);
     }
+  });
+
+  it('lays its cart paths on the grass, clear of the dry sand, and joins them up', () => {
+    // The ring round the courtyard, and every other path starts on another path (no cart path off on its own).
+    const ring = CART_PATHS[0]!;
+    expect(ring.loop).toBe(true);
+    for (const [x, z] of ring.points) expect(Math.hypot(x - COURTYARD.x, z - COURTYARD.z)).toBeCloseTo(CART_RING_RADIUS, 6);
+    const onPath = (x: number, z: number, self: number) =>
+      CART_PATHS.some((p, k) => {
+        if (k === self) return false;
+        const pts = p.loop ? [...p.points, p.points[0]!] : p.points;
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const [ax, az] = pts[i]!;
+          const [bx, bz] = pts[i + 1]!;
+          const l2 = (bx - ax) ** 2 + (bz - az) ** 2;
+          const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l2));
+          if (Math.hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)) < CART_PATH_WIDTH / 2) return true;
+        }
+        return false;
+      });
+    CART_PATHS.forEach((p, k) => {
+      if (k > 0) expect(onPath(p.points[0]![0], p.points[0]![1], k), `path ${k}`).toBe(true);
+      // Every point is on the grass: at least the dry sand's 9 m in from the coast (the dock spoke's end at the walk aside).
+      p.points.forEach(([x, z], i) => {
+        const dockEnd = k === 1 && i === p.points.length - 1;
+        expect(-polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z), `path ${k} point ${i}`).toBeGreaterThan(dockEnd ? 0 : 10);
+      });
+    });
+    // The dock path ends on the walk.
+    const end = CART_PATHS[1]!.points.at(-1)!;
+    expect(end[0]).toBeGreaterThan(RESIDENTS_DOCK.walkWest);
+    expect(end[0]).toBeLessThan(RESIDENTS_DOCK.walkEast);
   });
 });
