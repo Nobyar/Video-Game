@@ -245,7 +245,7 @@ export class ArmoredTruck {
       }
     }
     const id = ARMORED_TRUCK_ID_BASE + (this.run++ % ARMORED_TRUCK_IDS);
-    this.sim.vehicles.delete(id);
+    if (this.sim.vehicles.delete(id)) this.sim.vehiclesVersion++;
     // The driver's one of the firm's guards (an officer in its uniform).
     this.traffic.spawnOwned(id, lane, s, goal, 1 + GUARD_LOOK);
     this.sim.locked.add(id);
