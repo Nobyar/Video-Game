@@ -32,9 +32,9 @@ export const SHELF_BOUNDS: Bounds = { west: -320, east: 270, north: -580, south:
  */
 // Pulled in from { west: -850, east: 700, north: -1110, south: 690 } so the far land stands half as far off; the north
 // wall still leaves the deep wreck (DEEP_WRECK_SITE) 50 m of open water beyond its rim. Since the Isla Larga crossing
-// the sea runs east past Isla Larga (x 748, 455 m off the mainland since the bridge was cut to a tenth), and south past
-// the airport island (docs/PLAN.md).
-export const BAY_BOUNDS: Bounds = { west: -536, east: 1070, north: -810, south: 520 };
+// the sea runs east past Isla Larga (its east shore x 1434, 1,140 m off the mainland since the bridge was cut to a
+// quarter), and south past the airport island (docs/PLAN.md).
+export const BAY_BOUNDS: Bounds = { west: -536, east: 1755, north: -810, south: 520 };
 
 /**
  * The bay the far land (regions.ts) is drawn round: the sea's walls before it ran east to Isla Larga. The core of the

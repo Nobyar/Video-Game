@@ -18,13 +18,13 @@ const world = (): BlockLayout => ({
 });
 
 describe('Isla Larga', () => {
-  it('has an irregular coast where the drawing put it, carried west so the bridge is 455 m', () => {
+  it('has an irregular coast where the drawing put it, carried west so the bridge is 1,140 m', () => {
     expect(signedArea(ISLA_OUTLINE)).toBeGreaterThan(0);
     expect(ISLA_OUTLINE.length).toBeGreaterThan(120);
-    expect(ISLA_LARGA.west).toBeGreaterThan(475);
-    expect(ISLA_LARGA.west).toBeLessThan(505);
-    expect(ISLA_LARGA.east).toBeGreaterThan(725);
-    expect(ISLA_LARGA.east).toBeLessThan(775);
+    expect(ISLA_LARGA.west).toBeGreaterThan(1160);
+    expect(ISLA_LARGA.west).toBeLessThan(1190);
+    expect(ISLA_LARGA.east).toBeGreaterThan(1410);
+    expect(ISLA_LARGA.east).toBeLessThan(1460);
     // The highway's landfall is on the shore.
     expect(Math.abs(polygonDistance(ISLA_OUTLINE, ISLA_WEST_SHORE, CROSSING_Z))).toBeLessThan(8);
     // Not a box: its bounds' corners are all at sea.

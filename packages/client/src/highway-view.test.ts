@@ -46,7 +46,7 @@ describe('highway view', () => {
     const view = new HighwayView({ asphalt: mat(), concrete: mat() }, flatSeabed, 300);
     // The first few frames draw every cell, so each is on the GPU from the start.
     view.update(43, -9);
-    expect(view.visibleCells()).toBe(2);
+    expect(view.visibleCells()).toBe(5);
     for (let i = 0; i < 3; i++) view.update(43, -9);
     expect(view.visibleCells()).toBe(1);
     view.update(300, -9);

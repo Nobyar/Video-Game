@@ -36,7 +36,11 @@ const KERB_BARRIER = ROAD_HALF - VIADUCT_BARRIER_WIDTH / 2;
 /** The sidewalks' paving stands this far over the road (m): a hair, so it reads as its own surface without a step. */
 const PAVING = 0.03;
 /** Piers: 60 m spans, a 90 m one over the reef wall (about x 270) so no pier lands on the debris-field dive site. */
-export const PIER_XS: readonly number[] = [100, 160, 220, 310, 370, 430, ISLA_WEST_SHORE - 23];
+export const PIER_XS: readonly number[] = (() => {
+  const xs = [100, 160, 220];
+  for (let x = 310; x < ISLA_WEST_SHORE - 20; x += 60) xs.push(x);
+  return xs;
+})();
 /** The lamps down the median, every 48 m. */
 const LAMP_SPACING = 48;
 const LAMP_HEIGHT = 11;
@@ -265,11 +269,10 @@ interface SignSpot {
 /** The signs: 65 mph limits after each end, and green guide signs on gantries over each carriageway. */
 export const SIGNS: readonly SignSpot[] = [
   { x: 150, z: EB_Z + CARRIAGEWAY / 2 - 1.2, facing: 1, kind: 'limit', overhead: false },
-  { x: 470, z: WB_Z - CARRIAGEWAY / 2 + 1.2, facing: -1, kind: 'limit', overhead: false },
-  // Isla Larga, then the airport over the island, straight on eastbound; the mainland straight on westbound.
+  { x: ISLA_WEST_SHORE - 30, z: WB_Z - CARRIAGEWAY / 2 + 1.2, facing: -1, kind: 'limit', overhead: false },
+  // Isla Larga straight on eastbound; the mainland straight on westbound.
   { x: 110, z: EB_Z, facing: 1, kind: 'isla', overhead: true },
-  { x: 380, z: EB_Z, facing: 1, kind: 'airport', overhead: true },
-  { x: 540, z: WB_Z, facing: -1, kind: 'mainland', overhead: true },
+  { x: ISLA_WEST_SHORE + 40, z: WB_Z, facing: -1, kind: 'mainland', overhead: true },
 ];
 
 /** Where each picture sits on the sheet (u0, v0, u1, v1) and its size in the world (m). */

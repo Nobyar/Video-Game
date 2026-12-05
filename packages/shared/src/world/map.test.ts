@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { onLand } from './block';
 import { CITY } from './city';
-import { AIRPORT_SPUR_X } from './isla-larga';
 import { MAINLAND } from './mainland';
 import { mapPois, mapRoadGraph, PoiKind } from './map';
 import { CITY_WITH_BASE, MILITARY_ISLAND } from './military';
@@ -103,24 +102,16 @@ describe('routes', () => {
     }
   });
 
-  it('routes over the bridge to Isla Larga, and on across the island and over the drawbridge to the airport', () => {
+  it('routes over the bridge to Isla Larga', () => {
     const full = mapRoadGraph(CITY);
-    const pois = mapPois(CITY);
-    const isla = pois.find((p) => p.id === 'isla-larga')!;
-    const airport = pois.find((p) => p.id === 'airport')!;
-    expect(isla && airport).toBeTruthy();
+    const isla = mapPois(CITY).find((p) => p.id === 'isla-larga')!;
     const toIsla = routeAlongRoads(full, spawn, isla)!;
     expect(toIsla, 'a road route to Isla Larga').not.toBeNull();
     // Along the highway: the route runs out over the water on z -9.
-    expect(toIsla.points.some((p) => p.x > 300 && p.z === -9)).toBe(true);
-    const toAirport = routeAlongRoads(full, spawn, airport)!;
-    expect(toAirport, 'a road route to the airport').not.toBeNull();
-    // Over the highway, then south down Isla Larga's east avenue and over the drawbridge on x 680.
-    expect(toAirport.points.some((p) => p.x > 300 && p.z === -9)).toBe(true);
-    expect(toAirport.points.some((p) => p.x === AIRPORT_SPUR_X && p.z > 100)).toBe(true);
-    expect(toAirport.length).toBeLessThan(1500);
+    expect(toIsla.points.some((p) => p.x > 600 && p.z === -9)).toBe(true);
+    expect(toIsla.length).toBeLessThan(2500);
     // The street-only graph can't get there at all.
-    expect(routeAlongRoads(g, spawn, airport)).toBeNull();
+    expect(routeAlongRoads(g, spawn, isla)).toBeNull();
   });
 
   it('goes the short way along one road, and straight over the water or a short hop', () => {

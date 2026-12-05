@@ -5,8 +5,8 @@ import { CROSSING_Z, ISLA_WEST_SHORE } from './isla-larga';
 
 /**
  * The Isla Larga highway (docs/PLAN.md, "Isla Larga fixed highway"): a dual carriageway on a low girder bridge from the
- * mainland's bayfront (x 43) to Isla Larga's west shore (x 498), 455 m straight along z -9, with a gentle hump in the
- * middle that small boats pass under. One deck carries both carriageways and a sidewalk each side: a low concrete
+ * mainland's bayfront (x 43) to Isla Larga's west shore (x 1183), 1,140 m straight along z -9, with a gentle hump in
+ * the middle that boats pass under (the mid-bridge island's work raises it over that island). One deck carries both carriageways and a sidewalk each side: a low concrete
  * median between the carriageways and a low barrier between each carriageway and its sidewalk, all solid and all low
  * enough to jump, so there is no gap anywhere to fall through to the water. The deck's outer edges have the full
  * parapet and rail.
@@ -42,13 +42,13 @@ export const HIGHWAY_SPEED = 29;
 export const APPROACH_DEPTH = 2.6;
 /** Where the road comes back down to street level on Isla Larga, past its west shore. */
 const LANDING = ISLA_WEST_SHORE + 34;
-/** The hump's top (PVI), half way across: the vertical curve rounds it off to about +4.9. */
-const HUMP = 6.5;
+/** The hump's top (PVI), half way across: the vertical curve rounds it off to about +7.6. */
+const HUMP = 8;
 const HUMP_X = (HIGHWAY_WEST + 40 + LANDING) / 2;
 
 /**
  * The road profile through its points of intersection (x, height): level at street height off the mainland, up about
- * 2.9 % to a rounded hump half way across (a 4 km crest: 0.2 g at 200 mph) and down again to the island's boulevard.
+ * 1.4 % to a rounded hump half way across (a 4 km crest: 0.2 g at 200 mph) and down again to the island's boulevard.
  */
 const PVIS: readonly (readonly [number, number])[] = [
   [HIGHWAY_WEST, 0.02],

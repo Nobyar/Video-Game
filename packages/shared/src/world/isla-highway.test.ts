@@ -24,8 +24,8 @@ const TOP = 89.4;
 const SOUTH = Math.PI;
 
 describe('the Isla Larga highway profile', () => {
-  it('crosses a tenth of the old 4,550 m: 455 m of water from the mainland seawall to Isla Larga', () => {
-    expect(ISLA_WEST_SHORE - HIGHWAY_WEST).toBeCloseTo(455, 0);
+  it('crosses a quarter of the old 4,550 m: 1,140 m from the mainland seawall to Isla Larga', () => {
+    expect(ISLA_WEST_SHORE - HIGHWAY_WEST).toBeCloseTo(1140, 0);
   });
 
   it('humps gently, with nothing a car at 200 mph would leave the road over', () => {
@@ -181,7 +181,7 @@ function floorIt(x0: number, z: number, yaw: number, ticks: number) {
 
 describe('the bridge run', () => {
   it('eastbound from the mainland: on its carriageway and on the road the whole way over', () => {
-    const run = floorIt(HIGHWAY_WEST + 2, EB_Z + 2, -Math.PI / 2, 30 * 20);
+    const run = floorIt(HIGHWAY_WEST + 2, EB_Z + 2, -Math.PI / 2, 30 * 40);
     expect(run.some((r) => r.x > ISLA_WEST_SHORE)).toBe(true);
     for (const r of run.filter((p) => p.x > HIGHWAY_WEST + 10 && p.x < ISLA_WEST_SHORE)) {
       expect(Math.abs(r.z - EB_Z)).toBeLessThan(5);
@@ -190,7 +190,7 @@ describe('the bridge run', () => {
   });
 
   it('westbound from Isla Larga: the same, the other way', () => {
-    const run = floorIt(HIGHWAY_EAST - 10, WB_Z - 2, Math.PI / 2, 30 * 20);
+    const run = floorIt(HIGHWAY_EAST - 10, WB_Z - 2, Math.PI / 2, 30 * 40);
     expect(run.some((r) => r.x < HIGHWAY_WEST + 10)).toBe(true);
     for (const r of run.filter((p) => p.x > HIGHWAY_WEST + 10 && p.x < ISLA_WEST_SHORE - 10)) {
       expect(Math.abs(r.z - WB_Z)).toBeLessThan(5);

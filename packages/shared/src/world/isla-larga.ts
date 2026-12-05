@@ -3,10 +3,10 @@ import { regionCoast, type FarRegion } from './regions';
 
 /**
  * The geography east of the city that the Isla Larga crossing joins (docs/PLAN.md, "Isla Larga fixed highway"): the
- * airport island south-east of the mainland with its drawbridge, and Isla Larga itself, 455 m east, a natural island
- * with beaches all round. The airport's drawbridge leaves from Isla Larga's south shore, so the way to the airport is
- * over the highway and down the island's east avenue. The highway (a viaduct) comes in its own module; this is the
- * ground it lands on.
+ * airport island south-east of the mainland with its drawbridge, and Isla Larga itself, 1,140 m east, a natural island
+ * with beaches all round. The highway (a viaduct) comes in its own module; this is the ground it lands on. The
+ * drawbridge's landing is a stub for now: the mid-bridge island between the mainland and Isla Larga takes its place
+ * and joins it to the highway.
  */
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -14,32 +14,31 @@ import { regionCoast, type FarRegion } from './regions';
 
 /** The airport island: made land, rectangular as an airport platform is, with its runway east-west. */
 export const AIRPORT_ISLAND: Land = { name: 'Airport island', kind: 'land', west: 160, east: 750, north: 240, south: 445 };
-/**
- * The airport drawbridge: a bascule like the causeway's, from Isla Larga's south shore (its north end a few metres up
- * the beach, onto the island's ground) to the airport island.
- */
-export const AIRPORT_BRIDGE: Land = { name: 'Airport bridge', kind: 'bridge', west: 670, east: 690, north: 145, south: 240 };
+/** The landing at the drawbridge's north end: a stub until the mid-bridge island's streets reach it. */
+export const AIRPORT_LANDING: Land = { name: 'Airport landing', kind: 'land', west: 655, east: 705, north: 122, south: 150 };
+/** The airport drawbridge: a bascule like the causeway's, 90 m long, from the landing to the island. */
+export const AIRPORT_BRIDGE: Land = { name: 'Airport bridge', kind: 'bridge', west: 670, east: 690, north: 150, south: 240 };
 
 /** The runway, 09/27: its centre line (z), its ends (x) and its width (m). */
 export const AIRPORT_RUNWAY = { z: 342, west: 185, east: 725, width: 45 } as const;
-/** The spur road's line over the drawbridge (x, Isla Larga's east avenue carried on) and the apron road along the runway's north side (z). */
+/** The spur road's line over the drawbridge (x) and the apron road along the runway's north side (z). */
 export const AIRPORT_SPUR_X = 680;
 export const AIRPORT_APRON_Z = 290;
 
-export const AIRPORT_LANDS: readonly Land[] = [AIRPORT_BRIDGE, AIRPORT_ISLAND];
+export const AIRPORT_LANDS: readonly Land[] = [AIRPORT_LANDING, AIRPORT_BRIDGE, AIRPORT_ISLAND];
 
 
 // ---------------------------------------------------------------------------------------------------------------
 // Isla Larga
 
 /**
- * Isla Larga's coast, from the owner's drawing (islands-proposed-layout.svg) carried 5,302 m west: first 1,207 m when
- * the crossing was shortened by three quarters of a mile, then the rest when the owner cut the bridge to a tenth of its
- * length (4,550 m to 455 m). An irregular island about 250 m across and 320 m long, its west shore at ISLA_X (x 498)
- * where the highway lands, its east avenue on the airport drawbridge's line. The drawing's corners are the outline;
+ * Isla Larga's coast, from the owner's drawing (islands-proposed-layout.svg) carried 4,617 m west: first 1,207 m when
+ * the crossing was shortened by three quarters of a mile, then the rest when the owner cut the bridge to a quarter of
+ * its length (4,550 m to 1,140 m) and put the mid-bridge island under it. An irregular island about 250 m across and
+ * 320 m long, its west shore at ISLA_X (x 1183) where the highway lands. The drawing's corners are the outline;
  * seeded splits (as the far land's coasts) make the shore wander like a real one.
  */
-const ISLA_SHIFT = -5302;
+const ISLA_SHIFT = -4617;
 /**
  * The island's own x origin: its west shore, where the highway lands. Everything placed on the island (streets, districts,
  * buildings, beaches) is measured from this, so moving the island (ISLA_SHIFT) carries the whole city with it.
@@ -115,8 +114,8 @@ export const ISLA_ROADS: readonly Road[] = [
 ];
 
 export const AIRPORT_ROADS: readonly Road[] = [
-  // Isla Larga's east avenue carried on south from the island's south street, over the drawbridge to a T at the apron road.
-  { axis: 'ns', at: AIRPORT_SPUR_X, width: 10, from: ISLA_ST_SOUTH - 5, to: AIRPORT_APRON_Z + 5, highway: true },
+  // From the landing over the drawbridge onto the island, to a T at the apron road.
+  { axis: 'ns', at: AIRPORT_SPUR_X, width: 10, from: AIRPORT_LANDING.north + 2, to: AIRPORT_APRON_Z + 5, highway: true },
   // The apron road along the runway's north side.
   { axis: 'ew', at: AIRPORT_APRON_Z, width: 10, from: AIRPORT_ISLAND.west + 25, to: AIRPORT_ISLAND.east - 10, highway: true },
 ];
