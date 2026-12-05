@@ -114,11 +114,12 @@ export const TUNNEL_HALF = TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2 + TUNNEL_W
 /**
  * The portal island: made land off the mainland's east shore that holds the first cut and the start of the first
  * curve, in two pieces (the curve's south side is its own, so the cruisers moored by the mainland's south seawall
- * still have water ahead of their bows).
+ * still have water ahead of their bows). Its north shore is the cut's north wall (z 52): a beach's reach (2 x 37 m) of
+ * water from Boomer Key's coast to the north.
  */
 export const TUNNEL_PORTAL_LANDS: readonly Land[] = [
-  { name: 'Mudshark portal', kind: 'land', west: 43, east: 192, north: 48, south: 76 },
-  { name: 'Mudshark portal south', kind: 'land', west: 150, east: 192, north: 76, south: 96 },
+  { name: 'Mudshark portal', kind: 'land', west: 43, east: 192, north: 52, south: 76, ownShelf: true },
+  { name: 'Mudshark portal south', kind: 'land', west: 150, east: 192, north: 76, south: 96, ownShelf: true },
 ];
 
 /** Whether a layout has the tunnel. */
@@ -132,6 +133,15 @@ export const TUNNEL_CUTS: readonly { west: number; east: number; north: number; 
   { west: TUNNEL_PORTAL_LANDS[0]!.west, east: FIRST_CURVE_X, north: START.z - TUNNEL_HALF, south: START.z + TUNNEL_HALF },
   { west: TUNNEL_RUN_X + CURVE, east: TUNNEL_SHORE_END, north: TUNNEL_SHORE_Z - TUNNEL_HALF, south: TUNNEL_SHORE_Z + TUNNEL_HALF },
 ];
+
+/**
+ * What the tunnel is at a point of its road (x, z, the road's height h): down in an open cut, still at street level
+ * on the mainland before the first cut (just road), or under its roof.
+ */
+export function tunnelSection(x: number, z: number, h: number): 'cut' | 'surface' | 'covered' {
+  if (tunnelCutAt(x, z) >= 0) return 'cut';
+  return h > -0.3 ? 'surface' : 'covered';
+}
 
 /** A cut's index at (x, z), or -1. */
 export const tunnelCutAt = (x: number, z: number): number => TUNNEL_CUTS.findIndex((c) => x > c.west && x < c.east && z > c.north && z < c.south);
@@ -205,13 +215,22 @@ export function tunnelStatics(): TunnelBox[] {
       };
       // Each bore's right is the tunnel's outside (right-hand traffic both ways); the centreline is on its left.
       const edge = TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL / 2;
-      if (tunnelCutAt(mx, mz) >= 0) {
-        // In a cut: the outer retaining wall, up to a parapet over the ground (the median keeps its barrier only).
-        out.push(box('wall', edge, -BORE_DEPTH, Math.max(TUNNEL_PARAPET, -mh + TUNNEL_PARAPET), TUNNEL_WALL / 2));
+      // The median from the bore's inside edge to the centreline (the other bore's half meets it there).
+      const [m0, m1] = [-TUNNEL_BORE_OFFSET, -TUNNEL_BORE_WIDTH / 2];
+      const section = tunnelSection(mx, mz, mh);
+      if (section === 'surface') continue;
+      if (section === 'cut') {
+        // In a cut: the outer retaining wall up to a parapet over the ground, and a solid median to barrier height.
+        // The outer wall stands plumb (level along the run) from under the lower end's road to the parapet's top, since
+        // the ground it holds back is level while the road falls away from it.
+        const [cx, cz] = [mx - dz * edge, mz + dx * edge];
+        const [y0, y1] = [Math.min(a.h, b.h) - BORE_DEPTH, Math.max(TUNNEL_PARAPET, Math.max(a.h, b.h) + TUNNEL_PARAPET)];
+        out.push({ kind: 'wall', x: cx, y: (y0 + y1) / 2, z: cz, hx: len / 2 + 0.15, hy: (y1 - y0) / 2, hz: TUNNEL_WALL / 2, q: runQuat(dx, dz, 0) });
+        out.push(box('wall', (m0 + m1) / 2, -BORE_DEPTH, TUNNEL_PARAPET, (m1 - m0) / 2));
         continue;
       }
       out.push(box('wall', edge, -BORE_DEPTH, TUNNEL_HEADROOM, TUNNEL_WALL / 2));
-      out.push(box('wall', -edge, -BORE_DEPTH, TUNNEL_HEADROOM, TUNNEL_WALL / 2));
+      out.push(box('wall', (m0 + m1) / 2, -BORE_DEPTH, TUNNEL_HEADROOM, (m1 - m0) / 2));
       // The roof from the outer wall's face to the centreline (the other bore's roof meets it there).
       const [r0, r1] = [-TUNNEL_BORE_OFFSET, TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL];
       out.push(box('roof', (r0 + r1) / 2, TUNNEL_HEADROOM, TUNNEL_COVER, (r1 - r0) / 2));
