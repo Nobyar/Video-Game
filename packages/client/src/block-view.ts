@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -152,6 +152,8 @@ export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
+/** How far past Isla Larga's land a part may reach and still be drawn with the island (its seawall, its beach). */
+const FAR_MARGIN = 40;
 /** Water level below the street, and the seawall's height above the street (a low wall you can see over). */
 export const WATER_LEVEL = -0.9;
 export const SEAWALL_TOP = 0.55;
@@ -171,14 +173,28 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const decks = bridgesOf(layout.lands);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => groundRect(x0, x1, z0, z1, y, decks);
   const geometries: THREE.BufferGeometry[] = [];
+  // Isla Larga's ground and streets, kilometres out across the crossing, merge into meshes of their own: in one with
+  // the mainland's they'd share its bounds and be drawn from everywhere, though always far past the camera's reach.
+  const far = layout.lands.includes(ISLA_LARGA) ? ISLA_LARGA : null;
+  const onFar = (g: THREE.BufferGeometry): boolean => {
+    if (!far) return false;
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    return b.min.x >= far.west - FAR_MARGIN && b.max.x <= far.east + FAR_MARGIN && b.min.z >= far.north - FAR_MARGIN && b.max.z <= far.south + FAR_MARGIN;
+  };
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
-    const merged = mergeGeometries(parts);
-    for (const p of parts) p.dispose();
-    geometries.push(merged);
-    const mesh = new THREE.Mesh(merged, material);
-    mesh.name = name;
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    const away = parts.filter(onFar);
+    const near = parts.filter((p) => !away.includes(p));
+    for (const [list, suffix] of [[near, ''], [away, '-isla']] as const) {
+      if (!list.length) continue;
+      const merged = mergeGeometries(list);
+      for (const p of list) p.dispose();
+      geometries.push(merged);
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.name = name + suffix;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   };
   // The decks on piles (DOCK_LANDS) are dock-view.ts's, not paving.
   // Pools sunk into a land (Palazzo Mare's and Casa Luma's on Lantern Point, the casino terrace's) are cut out of its

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
 import { beachProfile, carGround, onLandOrWall, seabedY, WATER_LEVEL } from '../water';
 import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../index';
-import { ISLA_LARGA, ISLA_OUTLINE, ISLA_WEST_SHORE, ISLA_ROADS, CROSSING_Z } from './isla-larga';
+import { ISLA_LARGA, ISLA_OUTLINE, ISLA_WEST_SHORE, ISLA_ROADS, CROSSING_Z, ISLA_AV_SHORE, ISLA_ST_FAR_NORTH } from './isla-larga';
 
 beforeAll(() => initPhysics());
 
@@ -70,5 +70,32 @@ describe('Isla Larga', () => {
           if (r.axis === 'ew' && t < ISLA_WEST_SHORE + 12) continue;
           expect(insideLand(ISLA_LARGA, x, z), `${r.axis} ${r.at} ${t}`).toBe(true);
         }
+  });
+
+  it("keeps every street and its sidewalks off the beach's dry sand (9 m inland of the coast)", () => {
+    for (const r of ISLA_ROADS)
+      for (let t = r.from; t <= r.to; t += 2)
+        for (const side of [-1, 1]) {
+          const off = r.at + side * (r.width / 2 + 3);
+          const [x, z] = r.axis === 'ns' ? [off, t] : [t, off];
+          if (r.axis === 'ew' && t < ISLA_WEST_SHORE + 12) continue;
+          expect(-polygonDistance(ISLA_OUTLINE, x, z), `${r.axis} ${r.at} ${t}`).toBeGreaterThan(9);
+        }
+  });
+
+  it('builds neighbourhood streets past the first grid, each end meeting another street so traffic never dead-ends', () => {
+    expect(ISLA_ROADS.some((r) => r.axis === 'ns' && r.at === ISLA_AV_SHORE)).toBe(true);
+    expect(ISLA_ROADS.some((r) => r.axis === 'ew' && r.at === ISLA_ST_FAR_NORTH)).toBe(true);
+    // Each end of every road (but the boulevard's west end, where the highway comes in) lies on another road.
+    const on = (r: (typeof ISLA_ROADS)[number], x: number, z: number): boolean => {
+      const [along, across] = r.axis === 'ew' ? [x, z] : [z, x];
+      return Math.abs(across - r.at) <= r.width / 2 + 0.01 && along >= r.from - 0.01 && along <= r.to + 0.01;
+    };
+    for (const r of ISLA_ROADS)
+      for (const end of [r.from, r.to]) {
+        if (r.axis === 'ew' && end < ISLA_WEST_SHORE + 12) continue;
+        const [x, z] = r.axis === 'ew' ? [end, r.at] : [r.at, end];
+        expect(ISLA_ROADS.some((o) => o !== r && on(o, x, z)), `${r.axis} ${r.at} end ${end}`).toBe(true);
+      }
   });
 });
