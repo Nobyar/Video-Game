@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
+import { MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
@@ -65,7 +65,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts()];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts()];
 }
 
 const BOARD = 0xf2efe6;
@@ -291,4 +291,62 @@ export function fountainWater(): THREE.BufferGeometry[] {
     new THREE.CircleGeometry(g.basin - g.basinWall, 32).rotateX(-Math.PI / 2).translate(COURTYARD.x, BASIN_WATER, COURTYARD.z).deleteAttribute('uv'),
     new THREE.CircleGeometry(g.bowl - 0.06, 24).rotateX(-Math.PI / 2).translate(COURTYARD.x, g.pedestalTop + 0.22, COURTYARD.z).deleteAttribute('uv'),
   ];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The main building
+
+const TEAK = 0x9a6a43;
+const CUSHION = 0xf4f1ea;
+const PLANT = 0x4d7a3e;
+const AWNING = 0x2e5e6b;
+
+/** The main building: white stucco storeys with glass bands, an entrance canopy, the stair, and the patio on the roof. */
+export function mainBuildingParts(): THREE.BufferGeometry[] {
+  const b = MAIN_BUILDING;
+  const out: THREE.BufferGeometry[] = [];
+  const w = b.east - b.west;
+  const d = b.south - b.north;
+  const mx = (b.west + b.east) / 2;
+  const mz = (b.north + b.south) / 2;
+  out.push(box(w, MAIN_ROOF, d, mx, MAIN_ROOF / 2, mz, STUCCO));
+  // The floor line between the storeys and the roof's edge, as fascia bands standing proud of the walls.
+  for (const y of [b.storey, MAIN_ROOF]) out.push(box(w + 0.3, 0.22, d + 0.3, mx, y - 0.11, mz, FASCIA));
+  // Glass: a band along each storey on the garden front, smaller panes round the other sides.
+  for (let k = 0; k < b.storeys; k++) {
+    const y0 = k * b.storey + 0.5;
+    const h = b.storey - 1.1;
+    out.push(box(w - 3, h, 0.06, mx, y0 + h / 2, b.south + 0.03, GLASS));
+    for (let x = b.west + 1.5; x <= b.east - 1.5 + 1e-6; x += 2.5) out.push(box(0.1, h, 0.1, x, y0 + h / 2, b.south + 0.06, FASCIA));
+    for (let x = b.west + 3; x < b.east - 2; x += 4) out.push(box(2, h * 0.75, 0.06, x + 1, y0 + h * 0.5, b.north - 0.03, GLASS));
+    for (let z = b.north + 3; z < b.south - 2; z += 4) out.push(box(0.06, h * 0.75, 2, b.west - 0.03, y0 + h * 0.5, z + 1, GLASS));
+  }
+  // The entrance: a canopy over the doors on its two posts, and paving from the ring to them.
+  out.push(box(6, 0.2, 2.6, mx, b.storey - 0.4, b.south + 1.3, AWNING));
+  for (const x of [mx - 2.8, mx + 2.8]) out.push(box(0.14, b.storey - 0.5, 0.14, x, (b.storey - 0.5) / 2, b.south + 2.4, FASCIA));
+  const ringEdge = COURTYARD.z - CART_RING_RADIUS - CART_PATH_WIDTH / 2;
+  out.push(box(8, 0.02, ringEdge - b.south + 0.4, mx, PATH_Y - 0.011, (b.south + ringEdge + 0.4) / 2, PLAZA));
+  // The stair: stone steps on a white stringer, a dark rail along the outer side.
+  for (const s of mainStairStatics()) out.push(turned(s, s.hx < 0.1 || s.hz < 0.1 ? FASCIA : s.y + s.hy > MAIN_ROOF - 0.01 && s.hz > MAIN_STAIR.run ? SLAB : STONE));
+  // The roof: a teak deck inside the parapet, the parapet itself.
+  out.push(box(w - 0.5, 0.04, d - 0.5, mx, MAIN_ROOF + 0.02, mz, TEAK));
+  out.push(box(MAIN_STAIR.width, 0.04, MAIN_LANDING.south - MAIN_LANDING.north, b.east + MAIN_STAIR.width / 2, MAIN_ROOF + 0.02, (MAIN_LANDING.north + MAIN_LANDING.south) / 2, TEAK));
+  for (const p of parapetStatics()) out.push(turned(p, STUCCO));
+  // The patio: the pergola's posts and slats, the bar, loungers and planters.
+  const pg = PATIO.pergola;
+  for (const x of [pg.west, pg.east]) for (const z of [pg.north, pg.south]) out.push(box(0.24, pg.height, 0.24, x, MAIN_ROOF + pg.height / 2, z, STUCCO));
+  for (const z of [pg.north, pg.south]) out.push(box(pg.east - pg.west + 0.4, 0.22, 0.2, (pg.west + pg.east) / 2, MAIN_ROOF + pg.height - 0.11, z, STUCCO));
+  for (let x = pg.west + 0.6; x < pg.east; x += 0.8) out.push(box(0.08, 0.14, pg.south - pg.north + 0.6, x, MAIN_ROOF + pg.height + 0.07, (pg.north + pg.south) / 2, TEAK));
+  const bar = PATIO.bar;
+  out.push(box(bar.east - bar.west, bar.height, bar.south - bar.north, (bar.west + bar.east) / 2, MAIN_ROOF + bar.height / 2, (bar.north + bar.south) / 2, TEAK));
+  out.push(box(bar.east - bar.west + 0.2, 0.06, bar.south - bar.north + 0.3, (bar.west + bar.east) / 2, MAIN_ROOF + bar.height + 0.03, (bar.north + bar.south) / 2, STONE));
+  for (const l of PATIO.loungers) {
+    out.push(box(0.7, 0.3, 1.9, l.x, MAIN_ROOF + 0.15, l.z - 0.2, TEAK));
+    out.push(box(0.64, 0.1, 1.8, l.x, MAIN_ROOF + 0.35, l.z - 0.2, CUSHION));
+  }
+  for (let x = b.west + 1.2; x < b.east - 1; x += 6) {
+    out.push(box(1.2, 0.6, 0.6, x, MAIN_ROOF + 0.3, b.north + 0.6, STONE));
+    out.push(box(1.0, 0.5, 0.45, x, MAIN_ROOF + 0.85, b.north + 0.6, PLANT));
+  }
+  return out.map(flat);
 }
