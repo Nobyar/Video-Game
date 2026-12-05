@@ -61,8 +61,8 @@ describe('bay water', () => {
 describe('causeway', () => {
   it('runs on the shared bridge lands, on the physics deck\'s raised profile', () => {
     const lands = CITY.lands.filter((l) => l.kind === 'bridge');
-    // The causeway, the Lantern Bridge and the airport drawbridge.
-    expect(lands).toHaveLength(3);
+    // The causeway, the Lantern Bridge, the airport drawbridge and the Boomer Key Bridge.
+    expect(lands).toHaveLength(4);
     for (const [spec, land] of [[CAUSEWAY, lands[0]!], [LANTERN_SPAN, lands[1]!]] as const) {
       expect([spec.south, spec.north, spec.x - spec.width / 2, spec.x + spec.width / 2]).toEqual([land.south, land.north, land.west, land.east]);
       // Past the abutments, the deck's underside clears the water at rest plus the highest swell.
