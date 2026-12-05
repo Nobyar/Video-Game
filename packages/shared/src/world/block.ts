@@ -95,6 +95,11 @@ export interface Land extends Bounds {
   piled?: boolean;
   /** Seen through the water with a shelf of its own, not merged with a land it touches (the Mudshark portal island). */
   ownShelf?: boolean;
+  /**
+   * An isle's sunken pits (its pools), cut into its ground: the heightfield drops to each pit's floor inside it (its
+   * edges on the field's grid, isleGridLine), and the pit's own rim and floor colliders do the rest.
+   */
+  pits?: readonly { west: number; east: number; north: number; south: number; floor: number }[];
 }
 
 export interface Pose {

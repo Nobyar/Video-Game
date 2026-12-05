@@ -3,6 +3,7 @@ import { TERRACE_PIT, TERRACE_POOL, TERRACE_POOL_FLOORS, terracePoolFloor } from
 import { MARE_PIT, MARE_POOL, MARE_POOL_FLOORS, marePoolFloor } from './estates/palazzo-mare';
 import { CASA_PIT, CASA_POOL_FLOORS, CASA_POOL_SURFACE, casaPoolFloor } from './estates/casa-luma';
 import { CLUB_PIT, CLUB_POOL_FLOORS, CLUB_POOL_SURFACE, clubPoolFloor, type Pit } from './leisure/beach-club';
+import { HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloor, housePoolFloors } from './world/private-island';
 
 /**
  * The swimming pools: the Beach Club's on Harbor Key's sand, the casino terrace's in the resort quay, Palazzo Mare's
@@ -23,6 +24,8 @@ export const SWIM_POOLS: readonly SwimPool[] = [
   { pit: TERRACE_PIT, surface: TERRACE_POOL.surface, floor: (x) => terracePoolFloor(x), floors: TERRACE_POOL_FLOORS },
   { pit: MARE_PIT, surface: MARE_POOL.surface, floor: (x) => marePoolFloor(x), floors: MARE_POOL_FLOORS },
   { pit: CASA_PIT, surface: CASA_POOL_SURFACE, floor: (x) => casaPoolFloor(x), floors: CASA_POOL_FLOORS },
+  // Cayo Sereno's beach houses' pools, cut into the isle's heightfield (world/private-island.ts).
+  ...HOUSE_POOLS.map((p): SwimPool => ({ pit: p, surface: HOUSE_POOL_SURFACE, floor: (x, z) => housePoolFloor(p, x, z), floors: housePoolFloors(p) })),
 ];
 
 /** The pool whose water covers (x, z), if any. */

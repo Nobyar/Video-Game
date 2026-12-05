@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, GOLF_CART_SPOTS, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
 import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
 import { garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
+import { isleParts } from './beach-shore';
 
 const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -11,10 +12,10 @@ const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
 };
 
 describe('the private island view', () => {
-  it('draws the island\'s parts as one mesh, all on the island', () => {
+  it('draws the island\'s parts as one mesh and the pools\' water as another, all on the island', () => {
     const view = new PrivateIslandView(720);
     const meshes = meshesOf(view);
-    expect(meshes.length).toBe(1);
+    expect(meshes.map((m) => m.name)).toEqual(['private-island-ground', 'private-island-pools']);
     const pos = meshes[0]!.geometry.getAttribute('position');
     expect(pos.count / 3).toBeLessThan(8000);
     for (let i = 0; i < pos.count; i++) expect(insideLand(PRIVATE_ISLAND, pos.getX(i), pos.getZ(i))).toBe(true);
@@ -81,5 +82,17 @@ describe('the private island view', () => {
     view.update(new THREE.Vector3(0, 2, 0));
     expect(view.group.visible).toBe(false);
     view.dispose();
+  });
+
+  it('leaves the grass open over every pool', () => {
+    const grass = isleParts(PRIVATE_ISLAND).grass[0]!;
+    const pos = grass.getAttribute('position');
+    const index = grass.getIndex()!;
+    for (let t = 0; t < index.count; t += 3) {
+      const [a, b, c] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+      const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+      for (const p of HOUSE_POOLS) expect(x > p.west && x < p.east && z > p.north && z < p.south).toBe(false);
+    }
   });
 });

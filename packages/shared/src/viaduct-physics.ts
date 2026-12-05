@@ -109,14 +109,28 @@ export interface IsleField {
  */
 const ISLE_FIELDS = new WeakMap<Land, IsleField>();
 
+/** How far an isle's heightfield reaches past its outline's box (m). */
+const ISLE_FIELD_PAD = BEACH_REACH + 2;
+
+/** The isle heightfield's grid line nearest `v` along x (or z): where a pit's edge must lie so the ground drops sheer there. */
+export function isleGridLine(l: Pick<Land, 'west' | 'north'>, axis: 'x' | 'z', v: number): number {
+  const origin = (axis === 'x' ? l.west : l.north) - ISLE_FIELD_PAD;
+  return origin + Math.round((v - origin) / ISLE_FIELD_STEP) * ISLE_FIELD_STEP;
+}
+
 function buildIsleField(l: Land): IsleField {
-  const pad = BEACH_REACH + 2;
+  const pad = ISLE_FIELD_PAD;
   const [x0, z0] = [l.west - pad, l.north - pad];
   const rows = Math.ceil((l.east - l.west + 2 * pad) / ISLE_FIELD_STEP) + 1;
   const cols = Math.ceil((l.south - l.north + 2 * pad) / ISLE_FIELD_STEP) + 1;
   const heights = new Float32Array(rows * cols);
   for (let i = 0; i < rows; i++)
-    for (let j = 0; j < cols; j++) heights[i * cols + j] = beachProfile(distanceOut(l, x0 + i * ISLE_FIELD_STEP, z0 + j * ISLE_FIELD_STEP));
+    for (let j = 0; j < cols; j++) {
+      const [x, z] = [x0 + i * ISLE_FIELD_STEP, z0 + j * ISLE_FIELD_STEP];
+      // Down to a pit's floor on and inside its edges (they lie on grid lines), so its walls are sheer at the edge.
+      const pit = l.pits?.find((p) => x > p.west - 0.01 && x < p.east + 0.01 && z > p.north - 0.01 && z < p.south + 0.01);
+      heights[i * cols + j] = pit ? pit.floor : beachProfile(distanceOut(l, x, z));
+    }
   const sizeX = (rows - 1) * ISLE_FIELD_STEP;
   const sizeZ = (cols - 1) * ISLE_FIELD_STEP;
   return { rows, cols, heights, sizeX, sizeZ, cx: x0 + sizeX / 2, cz: z0 + sizeZ / 2 };
