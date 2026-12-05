@@ -14,7 +14,7 @@ import { foldWing, isWing, spreadWing, wantsWing, WING, WING_MIN_CLEARANCE } fro
 import { lightJetWing, wantsJetWing } from './jet-wing';
 import { breathe, inWater, isSwimming, resetSwim, startSwimming, SWIM_REST_Y, stepClimb, stepSwim, stepVault, stick, tryVault, wadeIntoSwim, wadeSpeed, type Hull, type SwimWorld } from './swim';
 import { nearestShore, onLandOrWall, WATER_LEVEL } from './water';
-import { tunnelDryAt } from './world/mudshark-tunnel';
+import { dryAt } from './world/dry';
 import { poolSurfaceAt } from './pools';
 import { onLand } from './world/block';
 import { dockLadders } from './world/dock-ladders';
@@ -932,8 +932,10 @@ export class Simulation {
     breathe(p, dt);
     refillJet(p);
     chargeScooter(p, true);
-    // Wading on a beach or in the Beach Club's pool: slower the deeper the water.
-    const next = stepPlayer(p, walk, dt, wadeSpeed(p.y, poolSurfaceAt(p.x, p.z) ?? WATER_LEVEL), low.speed);
+    // Wading on a beach or in the Beach Club's pool: slower the deeper the water (none in a dry volume under the sea's
+    // level, the Mudshark Tunnel's or Isla Larga's storm drain).
+    const sea = p.y < WATER_LEVEL && this.physics.dryAt(p.x, p.y + 0.1, p.z) ? -Infinity : WATER_LEVEL;
+    const next = stepPlayer(p, walk, dt, wadeSpeed(p.y, poolSurfaceAt(p.x, p.z) ?? sea), low.speed);
     // Standing on a casino turntable: carried round with it (the walk is on top of the turn).
     const table = Math.abs(p.y - TURNTABLE.height) < 0.05 ? turntableAt(p.x, p.z) : undefined;
     const carried = table ? turnOnTable(table, p.x, p.z, dt) : undefined;
@@ -1113,7 +1115,7 @@ export class Simulation {
           // Out onto the street, a bridge's deck, or the sand (or into the shallows) where the car stands on a beach.
           p.y = Math.fround(this.physics.carGround(out.x, out.z, v.y).y);
           // Out of a car in deep water: swimming (not in the Mudshark Tunnel's dry bores).
-          if (p.y < SWIM_REST_Y && !tunnelDryAt(out.x, p.y + 0.1, out.z)) startSwimming(p, out.x, out.z);
+          if (p.y < SWIM_REST_Y && !dryAt(out.x, p.y + 0.1, out.z)) startSwimming(p, out.x, out.z);
         }
         // Out of a moving car onto the ground: thrown down with part of its momentum, tumbling along the road.
         const bail = !isBoat(v) && !isAircraft(v) && !inWater(p) ? bailVelocity(v) : null;

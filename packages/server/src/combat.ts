@@ -183,7 +183,6 @@ import {
   HIMARS_RELOAD_TICKS,
   type PlayerState,
   WATER_LEVEL,
-  tunnelDryAt,
   closestApproach,
   HELI_TARGET,
   FLYER_TARGET,
@@ -1945,7 +1944,7 @@ export class Combat {
       // The sea: it doesn't go off at the surface. It plunges in and runs on (the blast near the seabed, a swimmer, a
       // hull or an animal sets it off first), going off underwater once it has run PLUNGE_RUN metres below the surface.
       // (Not inside the Mudshark Tunnel's dry bores, under the water but out of it.)
-      const wet = this.sim.physics.tunnel && tunnelDryAt(from.x, from.y, from.z) ? 0 : this.wetLength(from.y, seg.dy, reach);
+      const wet = this.sim.physics.dryAt(from.x, from.y, from.z) ? 0 : this.wetLength(from.y, seg.dy, reach);
       if (wet > 0 && from.y + seg.dy * reach < WATER_LEVEL) {
         const left = PLUNGE_RUN - (r.wet ?? 0);
         if (wet > left) reach = Math.max(0, reach - (wet - left));
