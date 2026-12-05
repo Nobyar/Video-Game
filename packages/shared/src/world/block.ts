@@ -352,16 +352,15 @@ export function landBounds(lands: readonly Land[]): Bounds {
 
 /** Signed distance from (x, z) to a closed polygon's boundary: negative inside, positive outside. */
 export function polygonDistance(poly: readonly (readonly [number, number])[], x: number, z: number): number {
-  // (Squared distances in the loop, one square root at the end: sea life and swimmers ask this every tick near an isle.)
   let best = Infinity;
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const p = poly[i]!;
-    const q = poly[j]!;
-    const xi = p[0];
-    const zi = p[1];
-    const xj = q[0];
-    const zj = q[1];
+    const pi = poly[i]!;
+    const pj = poly[j]!;
+    const xi = pi[0];
+    const zi = pi[1];
+    const xj = pj[0];
+    const zj = pj[1];
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
     const ex = xi - xj;
     const ez = zi - zj;
@@ -369,10 +368,12 @@ export function polygonDistance(poly: readonly (readonly [number, number])[], x:
     const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / len2)) : 0;
     const dx = x - (xj + ex * t);
     const dz = z - (zj + ez * t);
-    const d2 = dx * dx + dz * dz;
-    if (d2 < best) best = d2;
+    // Math.hypot is never below the larger leg, so an edge whose leg already reaches `best` can't be nearer: skipping
+    // its hypot (the slow part, on a coast of hundreds of edges) leaves the answer exactly as it was.
+    if (Math.abs(dx) >= best || Math.abs(dz) >= best) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < best) best = d;
   }
-  best = Math.sqrt(best);
   return inside ? -best : best;
 }
 
