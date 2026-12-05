@@ -5,6 +5,7 @@ import { LUCERO, LUCERO_STATICS } from './world/club-lucero';
 import { luceroStatics } from './world/club-interior';
 import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
+import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
 import { TERRACE_PIT, TERRACE_POOL_FLOORS, TERRACE_STATICS, terracePoolFloor, TURNTABLE, turntableAt, TURNTABLES } from './casino/terrace';
@@ -441,6 +442,8 @@ export class PhysicsWorld {
       // ...and the fish stall's counter on the head's north edge (fish-market.ts).
       for (const b of fishStallStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     }
+    // The airport's airline hangars on the apron (world/airport-hangars.ts), where the layout has the airport.
+    if (hasAirport(layout.lands)) for (const b of airlineHangarStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     this.probe = this.world.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS).setTranslation(PROBE_PARK.x, PROBE_PARK.y, PROBE_PARK.z));
     this.controller = this.world.createCharacterController(CONTROLLER_OFFSET);
     this.controller.setSlideEnabled(true);
