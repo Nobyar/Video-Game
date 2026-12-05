@@ -42,6 +42,7 @@ export * from './world/isla-highway';
 export * from './world/airport-interchange';
 export * from './world/airport-hangars';
 export * from './world/airport-tower';
+export * from './world/private-aviation';
 export * from './world/kit-plan';
 export * from './world/venues';
 export * from './world/shop-clerks';
