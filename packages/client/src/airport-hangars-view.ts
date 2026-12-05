@@ -12,9 +12,12 @@ import { paint } from './rental-shack-view';
  * one sheet), hidden past the draw distance so they cost nothing from across the bay.
  */
 
-/** Each airline's livery: the board's ground, its lettering and the stripe round the shed. */
+/**
+ * Each airline's livery: the board's ground, its lettering and the stripe round the shed. Shiett Airlines is yellow
+ * wherever its hangar carries colour (the board, its mark and the stripe), lettered in black so the name still reads.
+ */
 export const LIVERIES: readonly { ground: string; ink: string; accent: string; stripe: number }[] = [
-  { ground: '#4a2f1b', ink: '#f3e7c9', accent: '#e2a41f', stripe: 0xb9831c },
+  { ground: '#f5c518', ink: '#1a1a1a', accent: '#ffe066', stripe: 0xf5c518 },
   { ground: '#0f3a4a', ink: '#f2f5f4', accent: '#f0772b', stripe: 0xd9652a },
   { ground: '#3c2358', ink: '#f4f1f8', accent: '#c9b6ee', stripe: 0x6b4a9c },
   { ground: '#26352b', ink: '#eef0e6', accent: '#b9c44a', stripe: 0x75803a },
