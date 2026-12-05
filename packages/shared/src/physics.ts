@@ -616,8 +616,8 @@ export class PhysicsWorld {
   floorAt(x: number, z: number, y = Infinity): number {
     for (const p of this.pits) if (x > p.west && x < p.east && z > p.north && z < p.south) return p.floor;
     for (const b of this.basins) {
-      const y = basinGround(b, x, z);
-      if (y !== undefined) return y;
+      const g = basinGround(b, x, z);
+      if (g !== undefined) return g;
     }
     // Inside the Mudshark Tunnel (under its roof, or down in a cut): its road.
     if (this.tunnel) {

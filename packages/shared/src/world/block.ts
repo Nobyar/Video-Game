@@ -133,6 +133,11 @@ export function basinReach(b: Basin, x: number, z: number): number {
 
 /** The ground's height in a basin at (x, z), or undefined outside its ring (or on a causeway across it). */
 export function basinGround(b: Basin, x: number, z: number): number | undefined {
+  // Cheap reject first: past the ring's corners (outer / cos(pi / sides)) nothing is in it. Callers ask everywhere.
+  const dx = x - b.x;
+  const dz = z - b.z;
+  const corner = b.outer / Math.cos(Math.PI / b.sides);
+  if (dx * dx + dz * dz >= corner * corner) return undefined;
   const s = basinReach(b, x, z);
   if (s <= b.inner || s >= b.outer) return undefined;
   if (b.dry?.some((r) => x >= r.west && x <= r.east && z >= r.north && z <= r.south)) return undefined;
