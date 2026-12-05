@@ -342,3 +342,22 @@ export function inCasinoRoom(x: number, z: number): boolean {
 }
 
 export const distance2 = (ax: number, az: number, bx: number, bz: number): number => Math.hypot(ax - bx, az - bz);
+
+/**
+ * A casino floor the games run in. The tables' layout (the blackjack table, its seats and stools, the dealer, the
+ * roulette table) is the one above, moved by (dx, dz): a venue's players are worked out in the layout's own frame (their
+ * world position less the offset). Palma de Sal's room is entered through its door (a pocket room) and has the slots; a
+ * walk-in venue counts whoever stands in its room as inside.
+ */
+export interface CasinoVenue {
+  dx: number;
+  dz: number;
+  /** Walked into (no door, no teleport): inside while in the room. */
+  walkIn: boolean;
+  /** Has the slot machines. */
+  slots: boolean;
+  /** Whether a world point is in the venue's room. */
+  inRoom(x: number, z: number): boolean;
+}
+
+export const MAIN_CASINO_VENUE: CasinoVenue = { dx: 0, dz: 0, walkIn: false, slots: true, inRoom: inCasinoRoom };

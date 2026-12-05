@@ -16,7 +16,7 @@ import {
 import type { AssetLibrary } from './assets';
 
 /** The blackjack stools' overall height (back included), fitted so the seat sits at about STOOL_SEAT. */
-const STOOL_HEIGHT = 0.8;
+export const STOOL_HEIGHT = 0.8;
 import { cofferedCeiling, glowTexture, inlaidFloor, INTERIOR_HEIGHT, materials, panelWall, sconcePlaces, WING_DOORWAYS, type Palette } from './casino-wings';
 import { carpetTexture, disposeInstances, goldLettering, instanceModel, InteriorMaterials, MergeBuilder, metreBox, metreCylinder, type Placement } from './interior-kit';
 

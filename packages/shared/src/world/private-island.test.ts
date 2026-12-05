@@ -6,7 +6,7 @@ import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../in
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, ISLAND_BAR, islandFloor, ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, inIslandCasino, YACHT_PIER, YACHT_PIER_LANDS, SUPERYACHT, SUPERYACHT_Z, YACHT_GANGWAY, YACHT_STAIR, superyachtStatics } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, ISLAND_BAR, islandFloor, ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, inIslandCasino, ISLAND_CASINO_VENUE, islandCasinoTableStatics, YACHT_PIER, YACHT_PIER_LANDS, SUPERYACHT, SUPERYACHT_Z, YACHT_GANGWAY, YACHT_STAIR, superyachtStatics } from './private-island';
 import { ISLAND_PEOPLE } from './private-island-people';
 import { PartyAct } from '../leisure/club-party';
 import { palmTrees } from './trees';
@@ -16,6 +16,7 @@ import { SEAWALL_OPENINGS, shoreEdges } from './block';
 import { DOCK_LANDS } from './city';
 import { dockLadders } from './dock-ladders';
 import { boatSpec, VehicleModel } from '../boat';
+import { BLACKJACK_DEALER, BLACKJACK_SEATS, ROULETTE_REACH, ROULETTE_TABLE } from '../casino/geometry';
 
 beforeAll(() => initPhysics());
 
@@ -476,6 +477,24 @@ describe('Cayo Sereno, the private island', () => {
     for (let i = 0; i < 100; i++) at = physics.moveCharacter(2, 0.08, 0);
     expect(at.x).toBeLessThan(c.west);
     expect(islandCasinoStatics().at(-1)!.y).toBeGreaterThan(c.height);
+  });
+
+  it('sets Palma de Sal\'s tables in the hall: inside its walls, clear of the doorway, every seat, the dealer and the wheel\'s rail on the floor', () => {
+    const v = ISLAND_CASINO_VENUE;
+    const c = ISLAND_CASINO;
+    for (const t of islandCasinoTableStatics()) {
+      expect(t.x - t.hx).toBeGreaterThan(c.west + 3);
+      expect(t.x + t.hx).toBeLessThan(c.east - 1.5);
+      expect(t.z - t.hz).toBeGreaterThan(c.north + 1.5);
+      expect(t.z + t.hz).toBeLessThan(c.south - 1.5);
+      // Not in the walk in from the doors.
+      expect(Math.abs(t.z - ISLAND_CASINO_DOOR.z)).toBeGreaterThan(t.hz + ISLAND_CASINO_DOOR.halfWidth);
+    }
+    for (const s of [...BLACKJACK_SEATS, BLACKJACK_DEALER, { x: ROULETTE_TABLE.x, z: ROULETTE_TABLE.z + ROULETTE_TABLE.hz + 1 }]) expect(v.inRoom(s.x + v.dx, s.z + v.dz)).toBe(true);
+    expect(ROULETTE_REACH).toBeGreaterThan(ROULETTE_TABLE.hz + 1);
+    expect(privateIslandStatics()).toEqual(expect.arrayContaining(islandCasinoTableStatics()));
+    // Walk-in, no slots.
+    expect(v).toMatchObject({ walkIn: true, slots: false });
   });
 
   it('runs the yacht pier off the east shore into deep water, and moors the superyacht along it afloat', () => {

@@ -7,6 +7,7 @@ import {
   cardName,
   distance2,
   handValue,
+  MAIN_CASINO_VENUE,
   isRed,
   isRedPocket,
   ROULETTE_CHIP,
@@ -20,6 +21,7 @@ import {
   STAKES,
   TICK_HZ,
   type CasinoStateMessage,
+  type CasinoVenue,
 } from '@game/shared';
 import { keyTag, pressHint } from './input-hints';
 
@@ -105,6 +107,8 @@ export interface PromptInput {
   touch: boolean;
   /** Standing at the roulette rail, playing. */
   atWheel?: boolean;
+  /** The venue has slot machines (default true). */
+  slots?: boolean;
 }
 
 /** What the Use button would do here, as a line for the player; null when it does nothing. Pure, so it is unit-tested. */
@@ -115,7 +119,7 @@ export function casinoPrompt(p: PromptInput): string | null {
   if (p.seated || p.atWheel) return null;
   const free = BLACKJACK_SEATS.some((s, i) => !p.taken[i] && distance2(p.x, p.z, s.x, s.z) <= SEAT_REACH);
   if (free) return `${key} to sit at the blackjack table`;
-  const machine = slotMachineAt(p.x, p.z);
+  const machine = p.slots === false ? -1 : slotMachineAt(p.x, p.z);
   if (machine >= 0) return SLOT_MACHINES[machine]!.salon ? 'High-limit slots: pick a stake' : 'Pick a stake to spin the slots';
   if (distance2(p.x, p.z, ROULETTE_TABLE.x, ROULETTE_TABLE.z) <= ROULETTE_REACH) return `${key} to play roulette`;
   return null;
@@ -166,7 +170,10 @@ export class CasinoUi {
   private state: CasinoStateMessage | null = null;
   private notice = '';
   private noticeUntil = 0;
+  /** Where the player stands, in the venue's layout frame (casino/geometry's). */
   private self = { x: 0, z: 0 };
+  /** The casino the player is in (or last was): its offset and whether it has slots. */
+  venue: CasinoVenue = MAIN_CASINO_VENUE;
   private lastTimer = '';
   private timerEl: HTMLElement | null = null;
   private tickNow = 0;
@@ -257,15 +264,17 @@ export class CasinoUi {
   }
 
   /** Each frame: where the player is (for prompts and for whether to show the table), and the server tick for the countdowns. */
-  frame(x: number, z: number, serverTick: number, y = 0): void {
+  frame(wx: number, wz: number, serverTick: number, y = 0): void {
     this.tickNow = serverTick;
+    const x = wx - this.venue.dx;
+    const z = wz - this.venue.dz;
     this.self = { x, z };
     // Rebuild the panel only when it should appear or go, not on every step (that would eat taps on its buttons).
     const near = this.nearTable();
     const changed = near !== this.wasNear;
     this.wasNear = near;
     const taken = this.state?.seats.map((s) => s.player !== 0) ?? [];
-    const line = casinoPrompt({ x, z, inside: this.inside, seated: this.seat >= 0, taken, touch: this.touch, atWheel: this.atRoulette }) ?? (this.inside ? null : towerPrompt(x, z, this.touch, y));
+    const line = casinoPrompt({ x, z, inside: this.inside, seated: this.seat >= 0, taken, touch: this.touch, atWheel: this.atRoulette, slots: this.venue.slots }) ?? (this.inside ? null : towerPrompt(wx, wz, this.touch, y));
     this.hint.style.display = line ? 'block' : 'none';
     if (line) this.hint.textContent = line;
     if (this.state && changed) this.render();
@@ -294,7 +303,7 @@ export class CasinoUi {
 
   /** Shows the slot panel while the player stands at a machine; flickers the reels until the server's result lands. */
   private frameSlot(): void {
-    const machine = this.state && this.seat < 0 ? slotMachineAt(this.self.x, this.self.z) : -1;
+    const machine = this.state && this.seat < 0 && this.venue.slots ? slotMachineAt(this.self.x, this.self.z) : -1;
     const at = machine >= 0;
     if (at !== this.atMachine || machine !== this.machineIndex) {
       this.atMachine = at;

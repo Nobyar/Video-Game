@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { BLACKJACK_STOOLS, BLACKJACK_TABLE, SEAT_COUNT, STOOL_SEAT, type CasinoStateMessage } from '@game/shared';
+import { BLACKJACK_STOOLS, BLACKJACK_TABLE, ROULETTE_TABLE, SEAT_COUNT, STOOL_SEAT, type CasinoStateMessage } from '@game/shared';
 import { disposeObject } from './assets';
 import { BlackjackCards } from './blackjack-cards';
 import { SeatKind, type Seat } from './vehicle-seat';
 import { RouletteView } from './casino-roulette';
 import { CasinoWings } from './casino-wings';
-import { CasinoFloor } from './casino-floor';
+import { CasinoFloor, STOOL_HEIGHT } from './casino-floor';
 import type { AssetLibrary } from './assets';
+import { disposeInstances, instanceModel } from './interior-kit';
 
 const TABLE = BLACKJACK_TABLE;
 const MAX_CHIPS = 8;
@@ -57,16 +58,27 @@ export class CasinoRoom {
   private readonly chips: THREE.Mesh[][] = [];
   private readonly turnRing: THREE.Mesh;
   readonly roulette = new RouletteView();
-  private readonly wings: CasinoWings;
-  private readonly floor: CasinoFloor;
+  private readonly wings: CasinoWings | null = null;
+  private readonly floor: CasinoFloor | null = null;
+  /** In a venue without the room (`shell` false): the blackjack table and its stools, loaded as models. */
+  private readonly tableProps = new THREE.Group();
+  private disposed = false;
 
-  constructor(lights: boolean, assets: AssetLibrary | null = null, textureSize: 512 | 1024 = 1024) {
+  /**
+   * `shell` false draws only the games (the tables, cards, chips and wheel), for a venue whose hall the world already
+   * draws (Cayo Sereno's casino); place it with `group.position`, since everything is laid out in casino/geometry's frame.
+   */
+  constructor(lights: boolean, assets: AssetLibrary | null = null, textureSize: 512 | 1024 = 1024, shell = true) {
     const g = this.group;
     g.add(this.roulette.group);
-    this.wings = new CasinoWings(lights, assets, textureSize);
-    g.add(this.wings.group);
-    this.floor = new CasinoFloor(lights, assets, textureSize);
-    g.add(this.floor.group);
+    if (shell) {
+      this.wings = new CasinoWings(lights, assets, textureSize);
+      g.add(this.wings.group);
+      this.floor = new CasinoFloor(lights, assets, textureSize);
+      g.add(this.floor.group);
+    } else {
+      this.tablesOnly(lights, assets);
+    }
     // The room is lit by its own image-based light (on copies of its materials, see setEnvironment), its glowing coffers
     // and sconces, and a soft warm fill (CASINO_ROOM_FILL, through the world's own sky light) so nothing falls to black on
     // tiers without point lights.
@@ -95,6 +107,36 @@ export class CasinoRoom {
   }
 
   private chipMaterials: Map<number, THREE.Material>;
+
+  /** The blackjack table (a model, or a felt-topped box without the library), its stools, the roulette table's plinth and a warm light. */
+  private tablesOnly(lights: boolean, assets: AssetLibrary | null): void {
+    const g = this.group;
+    g.add(this.tableProps);
+    const rt = ROULETTE_TABLE;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(rt.hx * 2 + 0.2, 0.06, rt.hz * 2 + 0.2), std(0x15110e, { roughness: 0.2 }));
+    plinth.position.set(rt.x, 0.03, rt.z);
+    g.add(plinth);
+    if (assets) {
+      const keep = (group: THREE.Group | null): void => {
+        if (!group) return;
+        if (this.disposed) disposeInstances(group);
+        else this.tableProps.add(group);
+      };
+      instanceModel(assets, 'props/casino/blackjack-table', [{ x: TABLE.x, z: TABLE.z }], { height: TABLE.height }).then(keep).catch((e: unknown) => console.warn('blackjack table failed to load', e));
+      instanceModel(assets, 'props/casino/bar-stool-leather', BLACKJACK_STOOLS.map((s) => ({ x: s.x, z: s.z, yaw: s.yaw })), { height: STOOL_HEIGHT }, 1).then(keep).catch((e: unknown) => console.warn('blackjack stools failed to load', e));
+    } else {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(TABLE.hx * 2, TABLE.height, TABLE.hz * 2), std(0x1f5a32, { roughness: 0.9 }));
+      top.position.set(TABLE.x, TABLE.height / 2, TABLE.z);
+      g.add(top);
+    }
+    if (lights) {
+      for (const [x, z] of [[TABLE.x, TABLE.z + 0.4], [rt.x, rt.z]] as const) {
+        const l = new THREE.PointLight(0xffc98a, 26, 9, 2);
+        l.position.set(x, 3.2, z);
+        g.add(l);
+      }
+    }
+  }
   /** The hall's image light, once loaded, and the copies of the room's materials that carry it (freed with the room). */
   private env: { texture: THREE.Texture; intensity: number } | null = null;
   private readonly envCopies = new Map<THREE.Material, THREE.Material>();
@@ -171,8 +213,10 @@ export class CasinoRoom {
 
   dispose(): void {
     // The wings and the floor free their own parts (and leave the library's shared models alone) before the rest goes.
-    this.wings.dispose();
-    this.floor.dispose();
+    this.disposed = true;
+    this.wings?.dispose();
+    this.floor?.dispose();
+    for (const child of [...this.tableProps.children]) disposeInstances(child);
     this.group.traverse(disposeObject);
     this.cards.dispose();
     this.roulette.dispose();

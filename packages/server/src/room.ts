@@ -107,7 +107,7 @@ import { Props } from './props';
 import { Walls } from './walls';
 import { Looks } from './looks';
 import { Bounties } from './bounties';
-import { BOUNTY_MIN_PLAYERS, DeathCause, lookFromHex, lookToHex, NO_WEAPON, warmRocks, type DeathMessage, type Mag, MessageType, type GearItem, MAX_TREASURES_PER_SNAPSHOT, SWIM_DRAFT } from '@game/shared';
+import { ISLAND_CASINO_VENUE,  BOUNTY_MIN_PLAYERS, DeathCause, lookFromHex, lookToHex, NO_WEAPON, warmRocks, type DeathMessage, type Mag, MessageType, type GearItem, MAX_TREASURES_PER_SNAPSHOT, SWIM_DRAFT } from '@game/shared';
 import { Gear } from './gear';
 import { Drinks } from './drinks';
 import { FishMarket } from './fish-market';
@@ -209,6 +209,8 @@ export class Room {
   /** Dogs walked on leashes by some of the pedestrians. */
   readonly dogs: Dogs;
   readonly casino: Casino;
+  /** The tables in Cayo Sereno's casino hall: the same games and wallet, walked into rather than through a door. */
+  readonly islandCasino: Casino;
   /** Checkpoint races on this layout's routes (shared/world/races.ts). */
   readonly races: Races;
   /** What this room plays: free roam, or Zombie Survival (free roam with waves of the infected for everyone in the room). */
@@ -491,6 +493,7 @@ export class Room {
     });
     this.wallet = options.wallet ?? this.economy;
     this.casino = new Casino(this.sim, this.wallet, options.casino);
+    this.islandCasino = new Casino(this.sim, this.wallet, { ...options.casino, venue: ISLAND_CASINO_VENUE });
     this.races = new Races(this.sim, this.wallet, routesIn(layout.lands));
     this.towers = new Towers(this.sim);
     this.estates = new Estates(this.sim, { record: (id, crime, tick) => this.police.record(id, crime, tick), give: (id, amount, reason) => this.economy.give(id, amount, reason) });
@@ -773,6 +776,7 @@ export class Room {
     this.players.delete(id);
     this.tallies.delete(id);
     this.casino.remove(id, this.tick);
+    this.islandCasino.remove(id, this.tick);
     this.basketball?.remove(id);
     this.volleyball?.remove(id);
     this.skatePark?.remove(id);
@@ -900,6 +904,7 @@ export class Room {
         const dogUse = (input.buttons & Buttons.Use) !== 0 && !was && !after && (this.dogs.putDown(player.id, this.tick) || this.dogs.pickUp(player.id, this.tick));
         if (input.buttons & Buttons.Use && !dogUse && !this.towers.use(player.id) && !this.estates.use(player.id, this.tick)) {
           this.casino.use(player.id, this.tick);
+          this.islandCasino.use(player.id, this.tick);
           this.basketball?.use(player.id, this.tick);
           this.volleyball?.use(player.id, this.tick);
         }
@@ -921,7 +926,7 @@ export class Room {
         const self: PlayerState = this.sim.players.get(player.id) ?? { x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0 };
         // Arms full of dog: Fire throws it, and stays a throw until it's let go (not a shot the moment the dog leaves).
         const throwing = this.dogs.fireInput(player.id, fire, input.yaw, input.pitch ?? 0, this.tick);
-        const unarmed = throwing || spearing || fishing || hooping || volleying || this.casino.isInside(player.id) || inWater(self) || isRiding(self) || isDiving(self);
+        const unarmed = throwing || spearing || fishing || hooping || volleying || this.casino.isInside(player.id) || this.islandCasino.isInside(player.id) || inWater(self) || isRiding(self) || isDiving(self);
         this.combat.input(player.id, unarmed ? { ...input, buttons: input.buttons & ~(Buttons.Fire | (hooping || volleying ? Buttons.Reload : 0)) } : input, this.tick);
         // A gun drawn (aimed or fired) inside the bank holds it up.
         if (!unarmed && input.buttons & (Buttons.Aim | Buttons.Fire) && WEAPONS[this.combat.arms.get(player.id)?.weapon ?? -1]?.kind === 'gun') {
@@ -968,6 +973,7 @@ export class Room {
     this.economy.step(this.tick);
     this.pickups.step(this.tick);
     this.casino.step(this.tick);
+    this.islandCasino.step(this.tick);
     this.basketball?.step(this.tick);
     this.volleyball?.step(this.tick);
     this.beachClub?.step(this.tick);
