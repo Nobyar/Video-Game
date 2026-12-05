@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CART_PATH_WIDTH, CART_PATHS, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type CartPath } from '@game/shared';
-import { paint } from './rental-shack-view';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type CartPath } from '@game/shared';
+import { box, paint } from './rental-shack-view';
 
 /**
- * Cayo Sereno's built parts (shared world/private-island.ts has the plan): for now its cart paths, pale crushed-shell
- * paving laid just over the grass. One vertex-coloured mesh (one draw), hidden past the draw distance from the
+ * Cayo Sereno's built parts (shared world/private-island.ts has the plan): its cart paths, pale crushed-shell paving
+ * laid just over the grass, and the cart garage by the dock path. One vertex-coloured mesh (one draw), hidden past the draw distance from the
  * island's edge, so nothing of it is drawn from the city.
  */
 const PATH = 0xd9d2c0;
@@ -63,7 +63,28 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts()];
+}
+
+const BOARD = 0xf2efe6;
+const ROOF = 0x5d6a6e;
+const SLAB = 0xb8b4aa;
+
+/** The cart garage: a concrete slab, white board walls on three sides, a grey roof, and a charging point on the back wall. */
+export function garageParts(): THREE.BufferGeometry[] {
+  const g = CART_GARAGE;
+  const [back, north, south, roof] = cartGarageStatics() as [ReturnType<typeof cartGarageStatics>[number], ...ReturnType<typeof cartGarageStatics>];
+  const solid = (b: typeof back, color: number) => box(b.hx * 2, b.hy * 2, b.hz * 2, b.x, b.y, b.z, color);
+  const out = [solid(back, BOARD), solid(north!, BOARD), solid(south!, BOARD), solid(roof!, ROOF)];
+  out.push(box(g.east - g.west, 0.06, g.south - g.north, (g.west + g.east) / 2, 0.03, (g.north + g.south) / 2, SLAB));
+  // A fascia board over the open front, and a charging post for each bay on the back wall.
+  out.push(box(0.12, 0.3, g.south - g.north, g.west + 0.06, g.height - 0.15, (g.north + g.south) / 2, BOARD));
+  for (const k of [-1, 1]) out.push(box(0.12, 0.5, 0.3, g.east - g.wall - 0.06, 1.1, (g.north + g.south) / 2 + k * 2.2, 0x2f6f4f));
+  return out.map((p) => {
+    const n = p.index ? p.toNonIndexed() : p;
+    n.deleteAttribute('uv');
+    return n;
+  });
 }
 
 /** How far the island's parts reach from its middle (m), for the draw distance. */

@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { isHimars, isTank, POD_HINGE, POD_TURNTABLE_Z, TURRET_RING_BACK, TURRET_RING_HEIGHT, TRUNNION_AHEAD, TRUNNION_UP } from '@game/shared';
+import { isGolfCart, isHimars, isTank, POD_HINGE, POD_TURNTABLE_Z, TURRET_RING_BACK, TURRET_RING_HEIGHT, TRUNNION_AHEAD, TRUNNION_UP } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { toFloat } from './heli-view';
+import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
 
 /**
  * The military base's Humvees, tank and HIMARS, one drawn copy each (there are five in a room, so plain meshes beat
@@ -36,8 +37,8 @@ const TRACK_HALF = 1.35;
 const TYRE = 0.465;
 const HIMARS_TYRE = 0.542;
 
-type Kind = 'tank' | 'humvee' | 'himars';
-const kindOf = (p: { model?: number }): Kind => (isTank(p) ? 'tank' : isHimars(p) ? 'himars' : 'humvee');
+type Kind = 'tank' | 'humvee' | 'himars' | 'cart';
+const kindOf = (p: { model?: number }): Kind => (isTank(p) ? 'tank' : isHimars(p) ? 'himars' : isGolfCart(p) ? 'cart' : 'humvee');
 /** Wrecks are drawn at this share of their colour. */
 const CHARRED = 0.3;
 
@@ -152,8 +153,11 @@ export class ArmorView {
   private tank: TankParts | null = null;
   private humvee: THREE.Object3D | null = null;
   private himars: THREE.Object3D | null = null;
+  /** The golf cart, built in code (golf-cart-model.ts) the first time one is near, and its one material. */
+  private cart: THREE.Object3D | null = null;
+  private cartMaterial: THREE.MeshStandardNodeMaterial | null = null;
   private loading = new Set<string>();
-  private placeholderGeo = { tank: new THREE.BoxGeometry(3.76, 2.4, 7.56).translate(0, 1.2, 0), humvee: new THREE.BoxGeometry(2.31, 1.9, 4.93).translate(0, 0.95, 0), himars: new THREE.BoxGeometry(2.42, 2.58, 7).translate(0, 1.29, 0) };
+  private placeholderGeo = { tank: new THREE.BoxGeometry(3.76, 2.4, 7.56).translate(0, 1.2, 0), humvee: new THREE.BoxGeometry(2.31, 1.9, 4.93).translate(0, 0.95, 0), himars: new THREE.BoxGeometry(2.42, 2.58, 7).translate(0, 1.29, 0), cart: new THREE.BoxGeometry(1.24, 1.9, 2.5).translate(0, 0.95, 0) };
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
   private q = new THREE.Quaternion();
   private up = new THREE.Vector3(0, 1, 0);
@@ -198,6 +202,7 @@ export class ArmorView {
         if (kind === 'tank' && this.tank) this.buildTank(d, this.tank);
         else if (kind === 'humvee' && this.humvee) this.buildWheeled(d, this.humvee, TYRE);
         else if (kind === 'himars' && this.himars) this.buildHimars(d, this.himars);
+        else if (kind === 'cart' && this.cart) this.buildWheeled(d, this.cart, CART_TYRE);
         else if (!d.placeholder && near) {
           d.placeholder = new THREE.Mesh(this.placeholderGeo[kind], this.placeholderMaterial);
           d.root.add(d.placeholder);
@@ -255,6 +260,13 @@ export class ArmorView {
   }
 
   private load(kind: Kind): void {
+    if (kind === 'cart') {
+      if (!this.cart) {
+        this.cartMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 });
+        this.cart = buildGolfCartModel(this.cartMaterial);
+      }
+      return;
+    }
     const id = kind === 'tank' ? TANK_MODEL : kind === 'himars' ? HIMARS_MODEL : HUMVEE_MODEL;
     if (!this.assets || this.loading.has(id) || !this.assets.has(id)) return;
     this.loading.add(id);
@@ -390,6 +402,12 @@ export class ArmorView {
     this.placeholderGeo.tank.dispose();
     this.placeholderGeo.humvee.dispose();
     this.placeholderGeo.himars.dispose();
+    this.placeholderGeo.cart.dispose();
+    // The cart's model is this view's own: its geometries and material go with it.
+    this.cart?.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose());
+    this.cartMaterial?.dispose();
+    this.cart = null;
+    this.cartMaterial = null;
     this.tank = null;
     this.humvee = null;
     this.himars = null;

@@ -1,6 +1,7 @@
 import { VehicleModel } from './boat';
 import type { CarSpec } from './vehicle';
 import { isHimars } from './himars';
+import { isGolfCart } from './golf-cart';
 
 /**
  * Military ground vehicles: the Humvee and the tank. Both are VehicleStates on the car path (seats, snapshots,
@@ -43,6 +44,12 @@ export const isTank = (v: { model?: number }): boolean => v.model === VehicleMod
 export const isHumvee = (v: { model?: number }): boolean => v.model === VehicleModel.Humvee;
 /** The military land vehicles: the Humvee, the tank and the HIMARS (himars.ts). */
 export const isArmor = (v: { model?: number }): boolean => v.model === VehicleModel.Humvee || v.model === VehicleModel.Tank || v.model === VehicleModel.Himars;
+
+/**
+ * A land vehicle with a model of its own rather than a car class's (the military's and the golf cart): it keeps its
+ * `model` when parked and is drawn by its own view, not the car fleet.
+ */
+export const hasLandModel = (v: { model?: number }): boolean => isArmor(v) || isGolfCart(v);
 
 /** What hurt a vehicle, for armour. */
 export type DamageKind = 'bullet' | 'melee' | 'crash' | 'blast' | 'shell' | 'crush';

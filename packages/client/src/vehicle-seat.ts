@@ -187,13 +187,30 @@ const HIMARS_FIT: DriverFit = {
 };
 const HIMARS_SEAT: Seat & { roof: number } = { ...carSeat(HIMARS_FIT), roof: HIMARS_FIT.roof! };
 
+/**
+ * The golf cart's driver on the left of its bench (shared golf-cart.ts GOLF_CART_DRIVER, golf-cart-model.ts): the
+ * floor 0.35 m up, the cushion about 0.72 m, the wheel ahead on its column and the canopy 1.8 m up inside. The
+ * passenger (seat 1) sits on the right of the same bench.
+ */
+const GOLF_CART_FIT: DriverFit = {
+  hip: v3(-0.3, 0.78, 0.2),
+  wheel: v3(-0.3, 1.05, -0.36),
+  spread: 0.16,
+  floor: 0.35,
+  pedals: -0.72,
+  recline: 0.2,
+  roof: 1.8,
+};
+const GOLF_CART_SEAT: Seat & { roof: number } = { ...carSeat(GOLF_CART_FIT), roof: GOLF_CART_FIT.roof! };
+
 /** The tank's commander stands in the hatch on the turret's right, in the turret frame (armor-view.ts: the ring's centre, 1.36 m up), hands on the hatch rim 0.9 m over the ring. */
 const TANK_SEAT: Seat & { roof: number } = { kind: SeatKind.Stand, hip: v3(0.7, -0.12, -0.03), grip: v3(0.7, 0.95, -0.36), spread: 0.24, tilt: 1.3, roof: Infinity };
 
-/** Where a Humvee's driver (or, in `seat` 1 to 3, a passenger: shared seats.ts), a tank's commander or a HIMARS's crew goes, and the roof over them. */
+/** Where a Humvee's driver (or, in `seat` 1 to 3, a passenger: shared seats.ts), a tank's commander, a HIMARS's crew or a golf cart's two go, and the roof over them. */
 export function armorSeat(model: number | undefined, seat = 0): Seat & { roof: number } {
   if (model === VehicleModel.Tank) return TANK_SEAT;
   if (model === VehicleModel.Himars) return seat ? { ...carSeat(HIMARS_FIT, 1, 0), roof: HIMARS_FIT.roof! } : HIMARS_SEAT;
+  if (model === VehicleModel.GolfCart) return seat ? { ...carSeat(GOLF_CART_FIT, 1, 0), roof: GOLF_CART_FIT.roof! } : GOLF_CART_SEAT;
   return seat ? { ...carSeat(HUMVEE_FIT, seat, HUMVEE_REAR_ROW), roof: HUMVEE_FIT.roof! } : HUMVEE_SEAT;
 }
 

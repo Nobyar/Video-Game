@@ -8,6 +8,7 @@ import { axleGrip, FLAT_DRAG, FLAT_PULL, FLAT_DRAG_PACE, FLAT_TOP_SPEED, flatCou
 import { carTilt, WATER_LEVEL } from './water';
 import { isShowroomCar } from './casino/terrace';
 import { HUMVEE, HUMVEE_SPEC, isHumvee, isTank, TANK, TANK_SPEC, type LandShape } from './armor';
+import { GOLF_CART, GOLF_CART_SPEC, isGolfCart } from './golf-cart';
 import { HIMARS, HIMARS_SPEC, isHimars } from './himars';
 import { offWheels, stepTumble, tumbleResting, tumbling, type SlamHandler, type TumbleBody } from './tumble';
 
@@ -432,6 +433,7 @@ export function carSpec(v: Pick<VehicleState, 'id' | 'police'> & { model?: numbe
     if (isHumvee(v)) return HUMVEE_SPEC;
     if (isTank(v)) return TANK_SPEC;
     if (isHimars(v)) return HIMARS_SPEC;
+    if (isGolfCart(v)) return GOLF_CART_SPEC;
   }
   return v.police ? POLICE_CAR : CAR_CLASSES[carClassIndex(v.id)]!;
 }
@@ -439,7 +441,7 @@ export function carSpec(v: Pick<VehicleState, 'id' | 'police'> & { model?: numbe
 /** A land vehicle's box and doors: the Humvee's, the tank's, the HIMARS's or the cash truck's, otherwise the Cheetah footprint every car shares. */
 export function landShape(v: { model?: number; id?: number }): LandShape {
   if (v.id !== undefined && isArmoredTruckId(v.id)) return ARMORED_TRUCK_SHAPE;
-  return isTank(v) ? TANK : isHumvee(v) ? HUMVEE : isHimars(v) ? HIMARS : CHEETAH;
+  return isTank(v) ? TANK : isHumvee(v) ? HUMVEE : isHimars(v) ? HIMARS : isGolfCart(v) ? GOLF_CART : CHEETAH;
 }
 
 const G = 9.81;

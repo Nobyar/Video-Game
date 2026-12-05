@@ -1,4 +1,5 @@
-import type { Land, Mooring } from './block';
+import type { Land, Mooring, Pose } from './block';
+import type { StaticBox } from '../casino/geometry';
 import { boatSpec, JET_SKI, VehicleModel } from '../boat';
 import { regionCoast, type FarRegion } from './regions';
 
@@ -121,3 +122,35 @@ export const CART_PATHS: readonly CartPath[] = [
   { points: [ringPoint(225), [372, -494]] },
   { points: [ringPoint(135), [436, -496]] },
 ];
+
+// ---------------------------------------------------------------------------------------------------------------
+// The golf carts and their garage
+
+/**
+ * The cart garage by the dock path, a few steps from where the walk comes ashore: a white timber shed open to the
+ * west, toward the path, with room for two carts side by side. Its back and side walls and its roof are colliders.
+ */
+export const CART_GARAGE = { west: 406, east: 416, north: -428, south: -419, height: 2.7, wall: 0.2, roof: 0.18 } as const;
+
+/** The garage's solids: the back (east) wall, the north and south walls, and the roof. */
+export function cartGarageStatics(): StaticBox[] {
+  const g = CART_GARAGE;
+  const midX = (g.west + g.east) / 2;
+  const midZ = (g.north + g.south) / 2;
+  const hx = (g.east - g.west) / 2;
+  const hz = (g.south - g.north) / 2;
+  return [
+    { x: g.east - g.wall / 2, y: g.height / 2, z: midZ, hx: g.wall / 2, hy: g.height / 2, hz },
+    { x: midX, y: g.height / 2, z: g.north + g.wall / 2, hx, hy: g.height / 2, hz: g.wall / 2 },
+    { x: midX, y: g.height / 2, z: g.south - g.wall / 2, hx, hy: g.height / 2, hz: g.wall / 2 },
+    { x: midX, y: g.height + g.roof / 2, z: midZ, hx: hx + 0.3, hy: g.roof / 2, hz: hz + 0.3 },
+  ];
+}
+
+/** The two golf carts (VehicleModel.GolfCart, golf-cart.ts) parked in the garage, noses out to the west. */
+export const GOLF_CART_SPOTS: readonly (Pose & { model: number })[] = [-1, 1].map((k) => ({
+  x: (CART_GARAGE.west + CART_GARAGE.east) / 2 + 0.6,
+  z: (CART_GARAGE.north + CART_GARAGE.south) / 2 + k * 2.2,
+  yaw: Math.PI / 2,
+  model: VehicleModel.GolfCart,
+}));

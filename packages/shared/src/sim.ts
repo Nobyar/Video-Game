@@ -32,7 +32,7 @@ import { dismountRide, isRiding, mountRide, resetRide, rideInReach, stepRide, ty
 import { skateParkFloor } from './leisure/skate-park';
 import { SHOWROOM_CARS, TURNTABLE, turnOnTable, turntableAt } from './casino/terrace';
 import { PALMA_QUAY } from './world/resort';
-import { isArmor, isTank } from './armor';
+import { hasLandModel, isTank } from './armor';
 import { himarsElevation, isHimars, podUp, stepPod } from './himars';
 import { stepTank } from './tank';
 import type { SlamHandler } from './tumble';
@@ -95,7 +95,7 @@ const TANK_SHOVE = 3;
 /** A land vehicle parked at a pose: a car, or the Humvee or tank its pose names. */
 function createLand(id: number, pose: Pose & { model?: number }): VehicleState {
   const v = createVehicle(id, pose.x, pose.z, pose.yaw);
-  if (pose.model && isArmor(pose)) v.model = pose.model;
+  if (pose.model && hasLandModel(pose)) v.model = pose.model;
   if (isTank(v) || isHimars(v)) {
     v.turret = 0;
     v.gun = 0;
@@ -606,7 +606,7 @@ export class Simulation {
     const at = this.spawns.get(id);
     if (!at) return undefined;
     if (at.model && isAircraft(at)) return createAircraft(id, at.x, at.z, at.yaw, at.model, this.physics.carGround(at.x, at.z).y, at.runway);
-    return at.model && !isArmor(at) ? createBoat(id, at.x, at.z, at.yaw, at.model) : createLand(id, at);
+    return at.model && !hasLandModel(at) ? createBoat(id, at.x, at.z, at.yaw, at.model) : createLand(id, at);
   }
 
   /** Adds or overwrites a vehicle (spawn, or a snapshot on the client). */

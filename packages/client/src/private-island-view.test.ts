@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CART_PATH_WIDTH, CART_PATHS, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
-import { PrivateIslandView, pathRibbon } from './private-island-view';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, GOLF_CART_SPOTS, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
+import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
+import { garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
 
 const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -10,18 +11,50 @@ const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
 };
 
 describe('the private island view', () => {
-  it('draws the cart paths as one mesh on the island, just over its grass', () => {
+  it('draws the island\'s parts as one mesh, all on the island', () => {
     const view = new PrivateIslandView(720);
     const meshes = meshesOf(view);
     expect(meshes.length).toBe(1);
     const pos = meshes[0]!.geometry.getAttribute('position');
-    expect(pos.count / 3).toBeLessThan(6000);
-    for (let i = 0; i < pos.count; i++) {
-      expect(insideLand(PRIVATE_ISLAND, pos.getX(i), pos.getZ(i))).toBe(true);
-      expect(pos.getY(i)).toBeGreaterThan(0.015);
-      expect(pos.getY(i)).toBeLessThan(0.05);
-    }
+    expect(pos.count / 3).toBeLessThan(8000);
+    for (let i = 0; i < pos.count; i++) expect(insideLand(PRIVATE_ISLAND, pos.getX(i), pos.getZ(i))).toBe(true);
     view.dispose();
+  });
+
+  it('lays the cart paths just over the grass', () => {
+    for (const p of CART_PATHS) {
+      const pos = pathRibbon(p).getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        expect(pos.getY(i)).toBeGreaterThan(0.015);
+        expect(pos.getY(i)).toBeLessThan(0.05);
+      }
+    }
+  });
+
+  it('draws the garage over its plan, its roof over the carts\' canopies', () => {
+    const g = new THREE.Box3();
+    for (const p of garageParts()) {
+      p.computeBoundingBox();
+      g.union(p.boundingBox!);
+    }
+    expect(g.min.x).toBeGreaterThan(CART_GARAGE.west - 0.35);
+    expect(g.max.x).toBeLessThan(CART_GARAGE.east + 0.35);
+    expect(g.min.y).toBeCloseTo(0, 6);
+    const cart = new THREE.Box3().setFromObject(buildGolfCartModel(new THREE.MeshStandardNodeMaterial()));
+    expect(g.max.y - 0.2).toBeGreaterThan(cart.max.y);
+    for (const s of GOLF_CART_SPOTS) expect(s.x - GOLF_CART.halfLength).toBeGreaterThan(g.min.x);
+  });
+
+  it('builds the cart to its box, on four named wheels that touch the ground', () => {
+    const model = buildGolfCartModel(new THREE.MeshStandardNodeMaterial());
+    const b = new THREE.Box3().setFromObject(model);
+    expect(b.max.x - b.min.x).toBeLessThan(GOLF_CART.halfWidth * 2 + 0.15);
+    expect(b.max.z - b.min.z).toBeLessThan(GOLF_CART.halfLength * 2 + 0.05);
+    expect(b.max.y).toBeLessThan(GOLF_CART.halfHeight * 2 + 0.05);
+    // (The tyres are 18-sided: their lowest flat is a few millimetres off the true radius.)
+    expect(Math.abs(b.min.y)).toBeLessThan(0.005);
+    const wheels = ['Wh_FL', 'Wh_FR', 'Wh_RL', 'Wh_RR'].map((n) => model.getObjectByName(n)!);
+    for (const w of wheels) expect(w.position.y).toBeCloseTo(CART_TYRE, 6);
   });
 
   it('lays each path its full width, centred on its line', () => {
