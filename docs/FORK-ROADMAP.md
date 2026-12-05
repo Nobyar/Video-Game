@@ -64,7 +64,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 10. Dancing crowd, and the bar with its patrons. **Built**: sixteen dancers on the floor, the DJ at the decks, and a beach bar under a canvas shade with a bartender and five patrons (`ISLAND_PEOPLE`, `ISLAND_BAR`). They are real pedestrians held at their marks like Club Lucero's (server `island-crowd.ts` on the shared `MarkedCrowd`), sent only to players within 120 m.
 11. Casino building. **Built**: a limestone hall at the east spoke's end with dark glass high up, a gold cornice and a marquee over wide doors you walk or drive a cart through; inside, carpet, papered walls and chandeliers (`ISLAND_CASINO`, `islandCasinoStatics`). Empty until C12.
 12. Casino games inside.
-13. Big-yacht docks and a yacht.
+13. Big-yacht docks and a yacht. **Built**: a long timber pier off the east shore out past the beach into deep water (`YACHT_PIER`, a piled land marked `overDeep` so the seabed runs on under it), with a 40 m superyacht moored along its north face and the south face free for a visitor's boat. The yacht is moored scenery you can board, not a vehicle: a gangway through an opening in the pier's edge leads onto its main deck, and a stern stair climbs to the upper deck (`SUPERYACHT`, `superyachtStatics`). A drivable superyacht would be a new vehicle model, left for later.
 14. A mouth of the Blackwater Caves on one side.
 
 ## Lessons from the first attempt (on `fork-before-rebase`)

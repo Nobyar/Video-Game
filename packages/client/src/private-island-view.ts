@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, ISLAND_BAR, ISLAND_BAR_SHADE, islandBarStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ_BOOTH, ISLAND_SPEAKERS, ISLAND_SPEAKER, ISLAND_STAGE_STEPS, ISLAND_TEMPO, ISLAND_TRUSS, danceStageStatics, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
+import { YACHT_PIER, SUPERYACHT, SUPERYACHT_Z, superyachtStatics, gangwayStatics, WATER_LEVEL, ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, ISLAND_BAR, ISLAND_BAR_SHADE, islandBarStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ_BOOTH, ISLAND_SPEAKERS, ISLAND_SPEAKER, ISLAND_STAGE_STEPS, ISLAND_TEMPO, ISLAND_TRUSS, danceStageStatics, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
@@ -65,7 +65,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts(), ...stageParts(), ...barParts(), ...casinoParts()];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts(), ...stageParts(), ...barParts(), ...casinoParts(), ...yachtParts()];
 }
 
 const BOARD = 0xf2efe6;
@@ -90,7 +90,7 @@ export function garageParts(): THREE.BufferGeometry[] {
 }
 
 /** How far the island's parts reach from its middle (m), for the draw distance. */
-const RADIUS = Math.hypot(PRIVATE_ISLAND.east - PRIVATE_ISLAND.west, PRIVATE_ISLAND.south - PRIVATE_ISLAND.north) / 2;
+const RADIUS = Math.max(Math.hypot(PRIVATE_ISLAND.east - PRIVATE_ISLAND.west, PRIVATE_ISLAND.south - PRIVATE_ISLAND.north) / 2, Math.hypot(YACHT_PIER.seaward - PRIVATE_ISLAND_CENTRE.x, YACHT_PIER.north - PRIVATE_ISLAND_CENTRE.z));
 
 export class PrivateIslandView {
   readonly group = new THREE.Group();
@@ -508,5 +508,60 @@ export function casinoParts(): THREE.BufferGeometry[] {
       out.push(paint(new THREE.CylinderGeometry(0.9, 0.5, 0.6, 12).translate(x, c.height - 1.5, z), MARQUEE_LIGHT));
     }
   }
+  return out.map(flat);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The superyacht
+
+const HULL_WHITE = 0xf4f6f7;
+const HULL_NAVY = 0x1d2b44;
+
+/** The hull's outline from above: square stern, parallel sides to the shoulder, closing to a point at the bow. As shape points (x, -z). */
+function hullShape(inset = 0): THREE.Shape {
+  const y = SUPERYACHT;
+  const hb = y.beam / 2 - inset;
+  const z = SUPERYACHT_Z;
+  const shape = new THREE.Shape();
+  shape.moveTo(y.stern + inset, -(z - hb));
+  shape.lineTo(y.shoulder, -(z - hb));
+  shape.lineTo(y.bow - inset * 2, -z);
+  shape.lineTo(y.shoulder, -(z + hb));
+  shape.lineTo(y.stern + inset, -(z + hb));
+  shape.closePath();
+  return shape;
+}
+
+/** The hull between two heights: the outline extruded upward. */
+function hullBand(y0: number, y1: number, color: number): THREE.BufferGeometry {
+  const g = new THREE.ExtrudeGeometry(hullShape(), { depth: y1 - y0, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y0, 0);
+  return paint(g, color);
+}
+
+/** The superyacht: a navy hull below the boot line, white above, a teak deck, white superstructure banded with dark glass, the gangway. */
+export function yachtParts(): THREE.BufferGeometry[] {
+  const y = SUPERYACHT;
+  const z = SUPERYACHT_Z;
+  const out: THREE.BufferGeometry[] = [];
+  const boot = WATER_LEVEL + 0.35;
+  out.push(hullBand(y.keel, boot, HULL_NAVY), hullBand(boot, y.deck, HULL_WHITE));
+  out.push(paint(new THREE.ShapeGeometry(hullShape(0.05)).rotateX(-Math.PI / 2).translate(0, y.deck + 0.01, 0), TEAK));
+  const statics = superyachtStatics();
+  // Skip the hull's own boxes (drawn as bands above); draw the bulwark, the superstructure, its rails and the stair.
+  const hullBoxes = 1 + 2 + 4;
+  for (const b of statics.slice(hullBoxes)) out.push(turned(b, b.hz > 1 && b.hy > 1 ? HULL_WHITE : b.y < y.upper && b.hx < 0.3 ? TEAK : HULL_WHITE));
+  // Glass bands round the superstructure, and the sun-deck cabin with its own band and a radar arch over it.
+  const hz = y.beam / 2 - y.houseInset;
+  const mx = (y.houseAft + y.houseFore) / 2;
+  const len = y.houseFore - y.houseAft;
+  out.push(box(len - 1.2, 1.1, hz * 2 + 0.04, mx, y.deck + 1.8, z, GLASS));
+  const cabin = { aft: y.houseAft + 6, fore: y.houseFore - 2.5 };
+  out.push(box(cabin.fore - cabin.aft, 2.2, hz * 2 - 1.6, (cabin.aft + cabin.fore) / 2, y.upper + 1.1, z, HULL_WHITE));
+  out.push(box(cabin.fore - cabin.aft - 0.8, 0.9, hz * 2 - 1.56, (cabin.aft + cabin.fore) / 2, y.upper + 1.3, z, GLASS));
+  out.push(box(0.4, 2.4, hz * 2 - 2, cabin.aft + 1.5, y.upper + 3.4, z, HULL_WHITE));
+  out.push(box(1.2, 0.3, 0.3, cabin.aft + 1.5, y.upper + 4.7, z, FASCIA));
+  // The upper deck's teak, behind the cabin.
+  out.push(box(cabin.aft - y.houseAft, 0.04, hz * 2, (y.houseAft + cabin.aft) / 2, y.upper + 0.02, z, TEAK));
+  for (const b of gangwayStatics()) out.push(turned(b, TEAK));
   return out.map(flat);
 }

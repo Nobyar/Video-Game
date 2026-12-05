@@ -1,18 +1,18 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
-import { beachProfile, carGround, inBay, onLandOrWall, outsideShelf, seabedY, WATER_LEVEL } from '../water';
+import { beachGround, beachProfile, carGround, inBay, onLandOrWall, outsideShelf, seabedY, WATER_LEVEL } from '../water';
 import { CAVE_NODES, CAVE_MOUTHS } from '../sea-caves';
 import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../index';
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, ISLAND_BAR, islandFloor, ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, inIslandCasino } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, ISLAND_BAR, islandFloor, ISLAND_CASINO, ISLAND_CASINO_DOOR, islandCasinoStatics, inIslandCasino, YACHT_PIER, YACHT_PIER_LANDS, SUPERYACHT, SUPERYACHT_Z, YACHT_GANGWAY, YACHT_STAIR, superyachtStatics } from './private-island';
 import { ISLAND_PEOPLE } from './private-island-people';
 import { PartyAct } from '../leisure/club-party';
 import { palmTrees } from './trees';
 import { isleField, ISLE_FIELD_STEP } from '../viaduct-physics';
 import { poolAt } from '../pools';
-import { shoreEdges } from './block';
+import { SEAWALL_OPENINGS, shoreEdges } from './block';
 import { DOCK_LANDS } from './city';
 import { dockLadders } from './dock-ladders';
 import { boatSpec, VehicleModel } from '../boat';
@@ -50,7 +50,7 @@ describe('Cayo Sereno, the private island', () => {
 
   it('has no bridge: open water all round it, and no other land within a long swim', () => {
     for (const l of CITY_WITH_BASE.lands) {
-      if (l === PRIVATE_ISLAND || RESIDENTS_DOCK_LANDS.includes(l)) continue;
+      if (l === PRIVATE_ISLAND || RESIDENTS_DOCK_LANDS.includes(l) || YACHT_PIER_LANDS.includes(l)) continue;
       const gap = Math.max(l.west - PRIVATE_ISLAND.east, PRIVATE_ISLAND.west - l.east, l.north - PRIVATE_ISLAND.south, PRIVATE_ISLAND.north - l.south);
       expect(gap, l.name).toBeGreaterThan(150);
     }
@@ -472,5 +472,51 @@ describe('Cayo Sereno, the private island', () => {
     for (let i = 0; i < 100; i++) at = physics.moveCharacter(2, 0.08, 0);
     expect(at.x).toBeLessThan(c.west);
     expect(islandCasinoStatics().at(-1)!.y).toBeGreaterThan(c.height);
+  });
+
+  it('runs the yacht pier off the east shore into deep water, and moors the superyacht along it afloat', () => {
+    // The pier starts on the grass and reaches past the drop-off.
+    expect(-polygonDistance(PRIVATE_ISLAND_OUTLINE, YACHT_PIER.landward, (YACHT_PIER.north + YACHT_PIER.south) / 2)).toBeGreaterThan(0);
+    expect(DOCK_LANDS).toEqual(expect.arrayContaining([...YACHT_PIER_LANDS]));
+    // Every part of the hull floats over water deeper than its keel, clear of the pier and the island.
+    const y = SUPERYACHT;
+    for (let x = y.stern; x <= y.bow; x += 2) {
+      for (const dz of [-y.beam / 2, 0, y.beam / 2]) {
+        expect(seabedY(CITY_WITH_BASE.lands, x, SUPERYACHT_Z + dz), `${x}, ${dz}`).toBeLessThan(y.keel - 0.5);
+        expect(insideLand(PRIVATE_ISLAND, x, SUPERYACHT_Z + dz)).toBe(false);
+      }
+    }
+    expect(SUPERYACHT_Z + y.beam / 2).toBeLessThan(YACHT_PIER.north - 0.5);
+    // Past the beach's reach, so people aboard stand on the decks (not on the beach's slope under the hull).
+    for (let x = y.stern - 3; x <= y.bow; x += 2) for (const z of [YACHT_PIER.north - 0.3, SUPERYACHT_Z - y.beam / 2, SUPERYACHT_Z + y.beam / 2]) expect(beachGround([PRIVATE_ISLAND], x, z), `${x}, ${z}`).toBeUndefined();
+    expect(y.bow).toBeLessThanOrEqual(YACHT_PIER.seaward);
+    // Its solids stay inside its own length and beam.
+    for (const b of superyachtStatics()) {
+      expect(b.x).toBeGreaterThan(y.stern - 4);
+      expect(b.x).toBeLessThan(y.bow);
+      expect(Math.abs(b.z - SUPERYACHT_Z)).toBeLessThan(y.beam / 2 + 0.01);
+    }
+  });
+
+  it('lets a walker up the gangway onto the superyacht\'s deck, and up its stern stair to the upper deck', () => {
+    // The pier's seawall opens for the gangway, and only there.
+    const g0 = YACHT_GANGWAY.x - YACHT_GANGWAY.halfWidth;
+    const g1 = YACHT_GANGWAY.x + YACHT_GANGWAY.halfWidth;
+    expect(SEAWALL_OPENINGS).toContainEqual({ axis: 'x', at: YACHT_PIER.north, from: g0, to: g1 });
+    const north = shoreEdges(YACHT_PIER_LANDS).filter((e) => e.axis === 'x' && e.at === YACHT_PIER.north);
+    expect(north.map((e) => [e.from, e.to])).toEqual([[YACHT_PIER.landward, g0], [g1, YACHT_PIER.seaward]]);
+    const physics = new PhysicsWorld({ ...world(), lands: [PRIVATE_ISLAND, ...YACHT_PIER_LANDS] });
+    const g = YACHT_GANGWAY;
+    physics.addCharacter(1, g.x, 0, YACHT_PIER.south - 0.8);
+    let at = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 160; i++) at = physics.moveCharacter(1, 0, -0.06);
+    expect(at.z).toBeLessThan(SUPERYACHT_Z + 1);
+    expect(at.y).toBeCloseTo(SUPERYACHT.deck, 1);
+    // Aft along the deck to the stair's foot, then up it.
+    physics.placeCharacter(1, SUPERYACHT.stern + 1.2, SUPERYACHT.deck, YACHT_STAIR.z);
+    for (let i = 0; i < 200; i++) at = physics.moveCharacter(1, 0.06, 0);
+    expect(at.y).toBeGreaterThan(SUPERYACHT.upper - 0.1);
+    expect(at.y).toBeLessThan(SUPERYACHT.upper + 0.3);
+    physics.removeCharacter(1);
   });
 });
