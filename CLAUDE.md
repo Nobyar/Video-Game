@@ -11,6 +11,7 @@ A browser-based, open-world multiplayer crime sandbox in a fictional Miami bay, 
 - **Gun audio (reloads, casings, surface impacts, indoor reverb, hooks for new weapons):** `docs/GUN-AUDIO.md`
 - **Invite code and the /preview lobby (`GAME_ACCESS_CODE`, running locally):** `docs/ACCESS.md`
 - **Seabed life (crabs, lobsters, turtles, urchins; species data, placement, client view, models):** `docs/SEABED-LIFE.md`
+- **This fork's roadmap (what its owner asked for, what the original already has, what is still to build):** `docs/FORK-ROADMAP.md`
 - **Old game (reference implementation):** https://github.com/BigOleHealz/crowd-sourced-game. Read it for exact gameplay and sync behaviour. Don't copy its rendering. Its Claude-made systems are copied to `reference/claude-systems/`, and the map sketch is in `reference/map/`.
 
 ## Status

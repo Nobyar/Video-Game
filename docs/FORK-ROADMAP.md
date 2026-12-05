@@ -1,0 +1,75 @@
+# Fork roadmap
+
+What this fork's owner has asked for, set against what the original game (`BigOleHealz/Video-Game`) already has. On 2026-12-05 the fork's `main` was reset to the original's `main`, because the original had built its own scuba tank, submarine, caves, Isla Larga and airport island, and the fork's earlier versions of those conflicted with them. The fork's earlier work is kept on the branch `fork-before-rebase`.
+
+Everything below is built on the original's code, as small PRs, so the original's developer can take any of it.
+
+## Already in the original (nothing to build)
+
+| Asked for | In the original |
+| --- | --- |
+| Scuba tank that runs out | Five minutes of air, refilled at the surface (`shared/tank.ts`) |
+| A sub the player can drive, dive and surface, with a view from inside | Three-seat sub for hire at the East Quay jetty head (`shared/sub.ts`) |
+| Underwater caves to explore | Blackwater Caves: tunnels, air pockets, loot (`shared/sea-caves.ts`) |
+| A wider map with a big island for a city | Isla Larga, 4.5 km east, a natural island with beaches (`world/isla-larga.ts`) |
+| A big highway onto and off the island | Dual carriageway from the mainland, a cable-stayed high bridge over the cruise channel (`world/isla-highway.ts`) |
+| An airport island on the same highway | Airport island south-east of the mainland, with a runway, an apron road, a drawbridge and a trumpet interchange (`world/airport-interchange.ts`) |
+
+## Changes to what the original has
+
+1. **Sub seats six** (the original seats three). In review as its own PR.
+
+## Still to build
+
+Each numbered line is one PR. The original's plan names the Isla Larga city, the airport's facilities and the Mudshark Tunnel as later features, so check `docs/PLAN.md` on the original before starting any of these: it may have been specced or built there since.
+
+### A. Isla Larga city
+
+1. Neighbourhood streets off the highway's boulevard, past the first grid.
+2. Homes.
+3. Businesses.
+4. Sports complex and fields.
+5. Beach furniture: chairs, umbrellas, lifeguard stands.
+6. Beachgoers and lifeguards.
+7. Boardwalk deck and promenade.
+8. Boardwalk casinos (one walk-in on the existing casino floor, the rest facades).
+9. Resorts.
+10. Restaurants (one walk-in).
+11. Under the highway interchange: tents and the people who live there.
+12. Tunnel mouth there, and the sewer below.
+13. Marina docks.
+14. Yachts.
+
+### B. Airport
+
+1. Air traffic control tower.
+2. Four airline hangars with their names and logos: Shiett Airlines, Deport Air, Divided Airlines, Unamerican Airlines. The logos are original marks, not copies of any real carrier's.
+3. Terminal building with gates out to the apron.
+4. Car park with parked cars and buses.
+5. Planting round the terminal and roads.
+6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal.
+7. Traffic through the tunnel.
+
+### C. Private island (boat only)
+
+1. Land, beaches and shoreline, with no bridge; map marker.
+2. Residents' docks with moored boats and jet skis.
+3. Cart paths.
+4. Golf cart (a new drivable vehicle) and its garage.
+5. Beach houses.
+6. Pools.
+7. Central courtyard garden.
+8. Main building with a rooftop patio.
+9. Stage and dance floor with a DJ and house music.
+10. Dancing crowd, and the bar with its patrons.
+11. Casino building.
+12. Casino games inside.
+13. Big-yacht docks and a yacht.
+14. A mouth of the Blackwater Caves on one side.
+
+## Lessons from the first attempt (on `fork-before-rebase`)
+
+- Anything merged into the city's big meshes is drawn in every view. New districts need their own meshes with a distance range, or Low's triangle budgets fail from across the bay.
+- Adding a land reshuffles where manatee groups live and where seabed outcrops fall; widening the sea reshuffles more. Keep old cells on their old seeds.
+- A bridge across a channel strands AI boats sent from its far side.
+- The full browser and performance suite runs on this fork (Actions are on). Label a PR `full-ci` before merging anything that touches the world's layout.
