@@ -86,6 +86,8 @@ export interface BayWaterOptions {
   /** Land with a sloping seabed apron round it (seen through the water on tiers with refraction). */
   shelves?: readonly LandRect[] | undefined;
   quality: WaterQuality;
+  /** Ground cut open below the water's level, where no water is drawn (the Mudshark Tunnel's cuts, seen from inside). */
+  dry?: readonly LandRect[] | undefined;
 }
 
 /**
@@ -346,6 +348,7 @@ export class BayWater {
       const inside = ahead.abs().lessThan(hl).and(right.abs().lessThan(beam));
       dry = dry ? dry.or(inside) : inside;
     }
+    for (const r of options.dry ?? []) dry = dry!.or(p.x.greaterThan(r.x0).and(p.x.lessThan(r.x1)).and(p.z.greaterThan(r.z0)).and(p.z.lessThan(r.z1)));
     material.maskNode = dry!.not();
 
     const geometry = surfaceGrid(this.grid ? Math.max(4, quality.grid) : 1);

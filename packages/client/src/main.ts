@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { releaseClone } from './release';
 import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_BUILDING_ID, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankPersonIndex, bankRoomAt, type BankStateMessage, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth, ViaductIndex } from '@game/shared';
 import { isSwimming, swimDepth, UNDERWATER, type CritterKind, type JellyKind, type RayKind, cellOf, toppleBlock, toppleLandTicks, toppleObstacles, toppleStop, TOPPLE_SOFT, towerWalkIn, climbingLadder, climbProgress, DivePhase, dockLadders, type DockLadder, LADDER_STEP_IN } from '@game/shared';
-import { DEFAULT_LOOK, hasAirport, hasIsla, lookToHex, normalizeLook, type Look } from '@game/shared';
+import { DEFAULT_LOOK, hasAirport, hasIsla, lookToHex, normalizeLook, type Look, hasTunnel, TUNNEL_CUTS, TUNNEL_HEADROOM, tunnelCutAt, tunnelRoadAt } from '@game/shared';
 import { BUYER_LEVEL, BUYER_PED_ID, BUYER_REACH, SmugglePhase, ZONE_RADIUS, type SmuggleStateMessage } from '@game/shared';
 import { MARE_MAIN, MARE_WING, FireCells } from '@game/shared';
 import { disposeDyes, dyeBody } from './outfit-dye';
@@ -89,6 +89,9 @@ import { IslaCourtyardView } from './isla-courtyard-view';
 import { IslaStageView } from './isla-stage-view';
 import { IslaBarsView } from './isla-bars-view';
 import { AirportTowerView } from './airport-tower-view';
+import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
+import { TunnelView } from './tunnel-view';
+import { AirportLightsView } from './airport-lights-view';
 import { AirportTerminalView } from './airport-terminal-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
@@ -802,7 +805,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.setGroundVisible(false);
     // The bay (with the kit's streets, as before; the dev grey box has none) and the causeway out of it.
     const { lands, shelves } = bayLands(layout.lands, SEAWALL_THICKNESS, causewayFootprints(spans));
-    bay = new BayWater({ level: WATER_LEVEL, lands, shelves, quality: profile.water });
+    // No water drawn over the Mudshark Tunnel's open cuts, whose road is below it.
+    const dry = hasTunnel(layout.lands) ? TUNNEL_CUTS.map((c) => ({ x0: c.west, x1: c.east, z0: c.north, z1: c.south })) : [];
+    bay = new BayWater({ level: WATER_LEVEL, lands, shelves, quality: profile.water, dry });
     world.scene.add(bay.group);
     disposers.push(() => bay?.dispose());
     causeway = new Causeway({ concrete: kit.material('concrete'), metal: kit.material('metal'), stucco: kit.material('stucco') }, BayWater.seabedFloor(WATER_LEVEL), spans, { asphalt: kit.material('asphalt'), sidewalk: kit.material('sidewalk') });
@@ -810,7 +815,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     disposers.push(() => causeway?.dispose());
     // The fixed highway to Isla Larga: near cells in full, a squeezed proxy for the rest of its length.
     if (layout.highways?.length) {
-      const roadsAt = new ViaductIndex(layout.viaducts ?? []);
+      const roadsAt = new ViaductIndex((layout.viaducts ?? []).filter((v) => !v.tunnel));
       highway = new HighwayView(
         { asphalt: kit.material('asphalt'), concrete: kit.material('concrete') },
         (x, z) => seabedY(layout.lands, x, z),
@@ -956,6 +961,23 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (towerView) {
     world.scene.add(towerView.group);
     disposers.push(() => towerView.dispose());
+  }
+  // ...and the ground service vehicles parked on its stand and apron (shared world/airport-ground-vehicles.ts).
+  const groundVehiclesView = hasAirport(layout.lands) ? new AirportGroundVehiclesView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (groundVehiclesView) {
+    world.scene.add(groundVehiclesView.group);
+    disposers.push(() => groundVehiclesView.dispose());
+  }
+  // ...its airfield lights and windsock (airport-lights-view.ts).
+  const airfieldView = hasAirport(layout.lands) ? new AirportLightsView(profile.drawDistance) : null;
+  if (airfieldView) {
+    world.scene.add(airfieldView.group);
+    disposers.push(() => airfieldView.dispose());
+  }
+  const tunnelView = hasTunnel(layout.lands) ? new TunnelView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (tunnelView) {
+    world.scene.add(tunnelView.group);
+    disposers.push(() => tunnelView.dispose());
   }
   // ...and its terminal and gate shelter (shared world/airport-terminal.ts).
   const terminalView = hasAirport(layout.lands) ? new AirportTerminalView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -4874,10 +4896,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const subUnder = !!subNow && isSub(subNow) && subSubmerged(subNow);
     // In the caves the seabed is the roof over the diver: the tunnels' walls (the sweeps below) hold the camera instead.
     const subCave = subUnder && inCave(target.x, target.y, target.z, 1);
-    const lowest = caveCam || subCave ? -Infinity : swimmer || subUnder ? (inPool ? poolFloorAt(target.x, target.z) : swimFloor(layout.lands, target.x, target.z)) + 0.4 : 0.3;
+    // In the Mudshark Tunnel the camera stays between its road and its ceiling (in a cut, over the road with the sky above).
+    const tunnelRoad = tunnelRoadAt(target.x, target.z, target.y);
+    const tunnelCam = tunnelRoad !== undefined && hasTunnel(layout.lands);
+    const lowest = tunnelCam ? tunnelRoad + 0.3 : caveCam || subCave ? -Infinity : swimmer || subUnder ? (inPool ? poolFloorAt(target.x, target.z) : swimFloor(layout.lands, target.x, target.z)) + 0.4 : 0.3;
     // Indoors the camera stays under the ceiling; it pulls in along the view (as it does over the ground) so the aim stays true.
     // Under the water in a sub the camera stays under the surface with it (looking up at the waves from below).
-    const ceiling = casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : Infinity;
+    const ceiling = casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
     // At the helm the camera rides a few metres higher, looking down over the stern so the wake shows.
     // Shooting out of the window the helm camera drops its lift, so the crosshair is on the shot's line.
     const aimingOut = drivingBy();
@@ -6190,6 +6215,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaBars?.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
+    groundVehiclesView?.update(camera.position);
+    tunnelView?.update(camera.position);
+    airfieldView?.update(camera.position);
     terminalView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
