@@ -1,6 +1,6 @@
 /**
- * The airliner (aircraft.ts AIRLINER): a narrow-body twinjet the size of a 737-700, in plain yellow with no airline's
- * name or marks, that waits in the airline hangars (world/airport-hangars.ts HANGAR_AIRLINERS) to be stolen. Its shape
+ * The airliner (aircraft.ts AIRLINER): a narrow-body twinjet the size of a 737-700, painted in its hangar's airline's
+ * colour (Shiett Airlines' yellow, client airliner-model.ts AIRLINER_LIVERIES) with no name or marks, that waits in the airline hangars (world/airport-hangars.ts HANGAR_AIRLINERS) to be stolen. Its shape
  * here is the client's code-built model's (client airliner-model.ts), in the same frame: metres, nose on -Z, +Y up,
  * wheels on y = 0.
  *
