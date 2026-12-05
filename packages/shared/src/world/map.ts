@@ -25,6 +25,7 @@ import { WALK_IN } from './isla-restaurants';
 import { COURTYARD_CENTRE, COURTYARD_NAME } from './isla-courtyard';
 import { STAGE_DECK, STAGE_NAME } from './isla-stage';
 import { ISLA_BARS } from './isla-bars';
+import { ISLA_MARINA_LANDS, ISLA_MARINA_NAME, ISLA_MARINA_SPINE } from './isla-marina';
 import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -175,6 +176,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'shoreline-stage', kind: PoiKind.Club, name: STAGE_NAME, note: 'open-air music stage by the sea', x: (STAGE_DECK.west + STAGE_DECK.east) / 2, z: STAGE_DECK.south });
   // The beach bars below the boardwalk and the stage's bar (isla-bars.ts): one marker for the first beach bar.
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-bars', kind: PoiKind.Club, name: ISLA_BARS[0]!.name, note: 'beach bar below the boardwalk; two more along the shore', x: ISLA_BARS[0]!.x, z: ISLA_BARS[0]!.z });
+  // Puerto Isla, the marina off Isla Larga's west shore (isla-marina.ts).
+  if (lands.includes(ISLA_MARINA_LANDS[0]!)) out.push({ id: 'puerto-isla', kind: PoiKind.Marina, name: ISLA_MARINA_NAME, note: 'marina off the west shore, north of the highway', x: (ISLA_MARINA_SPINE.west + ISLA_MARINA_SPINE.east) / 2, z: (ISLA_MARINA_SPINE.north + ISLA_MARINA_SPINE.south) / 2 });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
   return out;
