@@ -53,8 +53,14 @@ export function dredgedFloorY(x: number, z: number): number {
   return D.floor + Math.hypot(dx, dz) * D.slope;
 }
 
-/** The patrol boats' berth: along the east quay, from `north` to `south`, moored `off` metres out from the wall. */
-export const GUNBOAT_BERTH = { x: NAVAL_PORT.east, north: NAVAL_PORT.north + 30, south: NAVAL_PORT.south - 20, off: 4 } as const;
+/** The patrol boats' berth: along the east quay, from `north` to `south`, their sides `off` metres out from the wall. */
+export const GUNBOAT_BERTH = { x: NAVAL_PORT.east, north: NAVAL_PORT.north + 30, south: NAVAL_PORT.south - 20, off: 0.6 } as const;
+
+/**
+ * The patrol gunboats (boat.ts GUNBOAT, 1.55 m half-beam) at the east quay, port side to the wall (bow north), close
+ * enough to step aboard from the quay. VehicleModel.Gunboat is 13 (boat.ts imports the water, which imports this).
+ */
+export const GUNBOAT_BERTHS: readonly { x: number; z: number; yaw: number; model: number }[] = [-455, -425, -395].map((z) => ({ x: GUNBOAT_BERTH.x + 0.5 + GUNBOAT_BERTH.off + 1.55, z, yaw: 0, model: 13 }));
 
 /** The map marker: the middle of the island. */
 export const NAVAL_PORT_CENTRE = { x: (NAVAL_PORT.west + NAVAL_PORT.east) / 2, z: (NAVAL_PORT.north + NAVAL_PORT.south) / 2 } as const;

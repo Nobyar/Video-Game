@@ -18,7 +18,7 @@ import { SUB_DIVE_ACCEL, SUB_DIVE_SPEED, SUB_KEEL, SUB_PLANE, SUB_SCALE, SUB_STE
  */
 
 /** Land and sea vehicle kinds. Humvee and Tank are land vehicles on the car path (armor.ts); 7 and up are aircraft. */
-export const VehicleModel = { Cheetah: 0, Paloma: 1, JetSki: 2, Speedboat: 3, Rib: 4, Humvee: 5, Tank: 6, Apache: 7, BlackHawk: 8, F35B: 9, Himars: 10, Sub: 11 } as const;
+export const VehicleModel = { Cheetah: 0, Paloma: 1, JetSki: 2, Speedboat: 3, Rib: 4, Humvee: 5, Tank: 6, Apache: 7, BlackHawk: 8, F35B: 9, Himars: 10, Sub: 11, Gunboat: 13 } as const;
 
 export interface BoatSpec {
   halfWidth: number;
@@ -215,12 +215,42 @@ export const SUB: BoatSpec = {
   exitSide: 0.8,
 };
 
+/**
+ * The navy's patrol gunboat at Cayo Hierro (world/naval-port.ts): an 11 m aluminium patrol craft, waterjets, about
+ * 35 kn (18 m/s), with a .50 cal on a pintle on the foredeck (deck-guns.ts) that a second crewman works while the
+ * helmsman drives. Heavier and steadier than the RIB: a deep vee that tracks and heels only a little.
+ */
+export const GUNBOAT: BoatSpec = {
+  halfWidth: 1.55,
+  halfLength: 5.5,
+  halfHeight: 0.95,
+  centre: WATER_LEVEL + 0.3,
+  keel: WATER_LEVEL - 0.65,
+  ahead: 18,
+  astern: 3,
+  thrust: 3.6,
+  brake: 4.5,
+  drag: 1,
+  dragSpeed: 0.08,
+  rudder: 0.9,
+  flow: 3,
+  response: 2.8,
+  grip: 4.8,
+  trim: 0.07,
+  heel: 0.018,
+  maxHeel: 0.17,
+  airDraft: 4.2,
+  boardRange: 2.2,
+  exitSide: 1,
+};
+
 const BOATS: Record<number, BoatSpec> = {
   [VehicleModel.Paloma]: PALOMA,
   [VehicleModel.JetSki]: JET_SKI,
   [VehicleModel.Speedboat]: SPEEDBOAT,
   [VehicleModel.Rib]: RIB,
   [VehicleModel.Sub]: SUB,
+  [VehicleModel.Gunboat]: GUNBOAT,
 };
 
 export const isBoat = (v: Pick<VehicleState, 'model'>): boolean => !!v.model && v.model in BOATS;

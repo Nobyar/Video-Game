@@ -252,6 +252,10 @@ import {
   doorGun,
   seatKeys,
   doorGunRay,
+  deckGun,
+  deckGunRay,
+  HEAVY_MG,
+  type DeckGun,
   type DoorGun,
   MINIGUN,
   DRONE_REMOTES,
@@ -722,6 +726,15 @@ export class Combat {
       arms.sights = false;
       arms.lock = null;
       if (!p.down) this.doorGunFire(id, flying, gun, input, tick, arms);
+      return;
+    }
+    // A gunboat's deck gunner: the trigger is the .50 cal on the foredeck (deck-guns.ts).
+    const deck = flying && isBoat(flying) ? deckGun(flying, p.seat) : null;
+    if (flying && deck) {
+      arms.driveBy = false;
+      arms.sights = false;
+      arms.lock = null;
+      if (!p.down) this.deckGunFire(id, flying, deck, input, tick, arms);
       return;
     }
     // Flying a wingsuit: both arms are holding the wings out, so no weapon comes out or fires.
@@ -1627,6 +1640,16 @@ export class Combat {
     const b = Math.sin(tick * 39.346 + id * 11.135) * 24634.6345;
     const ray = doorGunRay(v, gun, input.yaw, input.pitch ?? 0, [(a - Math.floor(a)) * 2 - 1, (b - Math.floor(b)) * 2 - 1]);
     this.round(id, input, tick, MINIGUN, ray, v.id, true);
+  }
+
+  /** A deck gunner's trigger: the .50 cal's rounds from the bow toward their aim, within the gun's arc. */
+  private deckGunFire(id: number, v: VehicleState, gun: DeckGun, input: InputCommand, tick: number, arms: Arms): void {
+    if (!(input.buttons & Buttons.Fire) || !ready(arms, arms.nextShot, arms.nextShotClock, tick) || v.health === 0 || v.wrecked) return;
+    cool(arms, HEAVY_MG.interval, tick);
+    const a = Math.sin(tick * 12.9898 + id * 78.233) * 43758.5453;
+    const b = Math.sin(tick * 39.346 + id * 11.135) * 24634.6345;
+    const ray = deckGunRay(v, gun, input.yaw, input.pitch ?? 0, [(a - Math.floor(a)) * 2 - 1, (b - Math.floor(b)) * 2 - 1]);
+    this.round(id, input, tick, HEAVY_MG, ray, v.id, true);
   }
 
   /** The pilot's right mouse button: the aircraft's rockets or missiles, one every `interval` ticks while held. */

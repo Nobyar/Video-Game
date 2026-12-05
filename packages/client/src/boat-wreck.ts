@@ -62,6 +62,13 @@ export const HULL_BREAKUP: Readonly<Record<number, readonly WreckPieceDef[]>> = 
     box('a-frame', [-0.42, 1.02, 2.6], [0.42, 3.0, 3.42], false),
     box('console', [-0.36, 0.95, 0.35], [0.36, 1.7, 1.45], true),
   ],
+  // The gunboat (gunboat-model.ts, keel at y 0, deck at 1.1): the canopy with its radar mast, the .50 cal on its
+  // pedestal, and the console under the canopy.
+  [VehicleModel.Gunboat]: [
+    box('canopy', [-1.25, 3.3, -0.95], [1.25, 4.9, 1.75], true),
+    box('deck gun', [-0.5, 1.3, -4.9], [0.5, 2.7, -2.5], false),
+    box('console', [-0.85, 1.12, -0.75], [0.85, 2.75, 0.15], false),
+  ],
   // The police RHIB: twin outboards, the light-bar A-frame and the console with its screen.
   100: [
     box('port outboard', [-1.18, -0.25, 4.12], [-0.02, 2.35, 5.3], false),

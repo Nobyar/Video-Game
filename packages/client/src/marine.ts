@@ -5,6 +5,7 @@ import { disposeObject, type AssetLibrary } from './assets';
 import { shadowProxy, SHADOW_ONLY_LAYER, type CasterPart } from './shadow-casters';
 import type { HullFootprint } from './water/hull-mask';
 import { SubBeams } from './sub-beams';
+import { aimGunboatGun, buildGunboatModel, gunboatMaterial } from './gunboat-model';
 import { disposeSubParts, fitSub, spinSubProps, subProps, type SubProps } from './sub-parts';
 import { chop, chopReach, hopPitch, newHop, stepHop, type Hop } from './jetski-hop';
 import { launchPiece, newFlight, stepPiece, sunk, type PieceFlight, type StepEvent } from './aircraft-breakup';
@@ -190,6 +191,8 @@ const HULLS: Record<number, { asset: string; scale: number; turn: number }> = {
   [POLICE_HULL]: { asset: 'boat-police', scale: 1, turn: 0 },
   // The submarine (shared/sub.ts): imported nose -Z with its keel at y = 0, drawn at SUB_SCALE.
   [VehicleModel.Sub]: { asset: 'submarine', scale: SUB_SCALE, turn: 0 },
+  // The patrol gunboat is built in code (gunboat-model.ts): no asset.
+  [VehicleModel.Gunboat]: { asset: '', scale: 1, turn: 0 },
 };
 /**
  * Each hull drawing's waterline, in the hull frame (bow -Z): the centre of its run along Z, its half-length and a
@@ -208,6 +211,8 @@ export const HULL_WATERLINE: Readonly<Record<number, { centre: number; halfLengt
   [POLICE_HULL]: { centre: 0.12, halfLength: 4.15, halfWidth: 0.8 },
   // The sub's pressure hull inside its cage, afloat (under the water it masks nothing).
   [VehicleModel.Sub]: { centre: 0, halfLength: 2.7 * SUB_SCALE, halfWidth: 0.95 * SUB_SCALE },
+  // The code-built gunboat: a fine bow, full beam aft of its first 3.6 m.
+  [VehicleModel.Gunboat]: { centre: 0.5, halfLength: 5, halfWidth: 1.4 },
 };
 
 /** The water mask's footprint for a boat at its pose: its drawing's waterline, carried forward or aft of its centre. */
@@ -647,6 +652,15 @@ export class Marine {
     if (this.models.has(model)) return;
     this.models.set(model, null);
     const hull = hullOf(model);
+    if (model === VehicleModel.Gunboat) {
+      const m = buildGunboatModel(gunboatMaterial());
+      this.place(model, m);
+      this.models.set(model, m);
+      this.split(model, m);
+      if (this.shadows) this.mergeHullShadows(m);
+      for (const b of this.boats.values()) if (b.model === model) this.dress(b);
+      return;
+    }
     if (!this.assets?.has(hull.asset)) return;
     void this.assets
       .instantiate(hull.asset, this.lod)
@@ -1046,6 +1060,12 @@ export class Marine {
     if (!b) return out.identity();
     b.root.updateMatrix();
     return out.copy(b.root.matrix);
+  }
+
+  /** Turns a boat's deck gun to its gunner's aim (relative yaw and pitch), or dead ahead with nobody at it. */
+  aimDeckGun(id: number, aim: { yaw: number; pitch: number } | null): void {
+    const b = this.boats.get(id);
+    if (b && !b.wreck) aimGunboatGun(b.hull, aim);
   }
 
   dispose(): void {
