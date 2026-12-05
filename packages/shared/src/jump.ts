@@ -4,7 +4,7 @@ import { Buttons, MoveMode, type PlayerState } from './movement';
 import type { PhysicsWorld } from './physics';
 import { STEP_DOWN } from './fall';
 import { grabInAir } from './ledge';
-import { startVault, stick } from './swim';
+import { startVault, stick, VAULT_MAX_Y } from './swim';
 import { nearestShore } from './water';
 import type { Land } from './world/block';
 
@@ -48,7 +48,9 @@ function heading(p: PlayerState, input: InputCommand): { dx: number; dz: number 
 }
 
 /** The seawall a jump headed (dx, dz) from here would go over, if any. */
-function wallAhead(p: PlayerState, dx: number, dz: number, lands: readonly Land[], reach: number) {
+function wallAhead(p: PlayerState, dx: number, dz: number, lands: readonly Land[], reach: number, ground = p.y) {
+  // Only from the quay beside the wall (not from a gangway or a deck high over it).
+  if (ground >= VAULT_MAX_Y) return null;
   const shore = nearestShore(lands, p.x, p.z, reach);
   // A bridge's deck is raised over the bay, behind a parapet: no going over it.
   if (!shore || shore.land.kind === 'bridge' || shore.distance > 0 || -shore.distance > reach) return null;
@@ -91,7 +93,7 @@ export function stepJump(pid: number, p: PlayerState, lands: readonly Land[], ph
   const speed = Math.hypot(p.vx, p.vz);
   if (speed > 0.5) {
     // Touching the wall, or reaching it this tick: straight over, with no stop at the rail.
-    const shore = wallAhead(p, p.vx / speed, p.vz / speed, lands, WALL_TOUCH + speed * dt);
+    const shore = wallAhead(p, p.vx / speed, p.vz / speed, lands, WALL_TOUCH + speed * dt, ground);
     if (shore) return startVault(p, shore);
     // Into a wall with a ledge in reach: grab it and pull up (ledge.ts).
     if (grabInAir(p, ground, physics, dt)) {
