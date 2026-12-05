@@ -68,8 +68,13 @@ describe('the Mudshark Tunnel view', () => {
     }
   });
 
-  it('hides past its draw distance and shows inside it', () => {
+  it('is drawn for its first frames wherever the camera is, then hides past its draw distance and shows inside it', () => {
     const view = new TunnelView(false, 300);
+    // Its first frames upload it to the GPU, so it doesn't count as growth the first time someone drives near.
+    for (let i = 0; i < 3; i++) {
+      view.update(new THREE.Vector3(-1000, 2, 61));
+      expect(view.group.visible).toBe(true);
+    }
     view.update(new THREE.Vector3(-1000, 2, 61));
     expect(view.group.visible).toBe(false);
     view.update(new THREE.Vector3(100, 2, 61));
