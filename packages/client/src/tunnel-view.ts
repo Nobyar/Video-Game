@@ -18,6 +18,8 @@ const ROOF = 0xa7a6a1;
 const LIGHT = 0xfff0cf;
 /** How much of the daylight is left under the roof. */
 const SHADE = 0.5;
+/** Frames the tunnel is drawn wherever the camera is, once built (like HighwayView's cells). */
+const WARM_FRAMES = 3;
 const LIGHT_EVERY = 3; // points (VIADUCT_STEP apart): a light every 12 m
 
 const dim = (color: number, shade: number): number => new THREE.Color(color).multiplyScalar(shade).getHex();
@@ -137,6 +139,7 @@ export class TunnelView {
   private readonly glow = new THREE.MeshBasicNodeMaterial({ color: LIGHT });
   private readonly reach: number;
   private readonly box = bounds();
+  private warm = WARM_FRAMES;
 
   /** Hidden once the camera is `drawDistance` from the tunnel's plan bounds. */
   constructor(shadows: boolean, drawDistance: number) {
@@ -156,6 +159,13 @@ export class TunnelView {
   }
 
   update(camera: THREE.Vector3): void {
+    // Drawn wherever the camera is for the first few frames, so its geometry is on the GPU from the start rather than
+    // uploaded the first time someone drives near (the soak counts that as growth).
+    if (this.warm > 0) {
+      this.warm--;
+      this.group.visible = true;
+      return;
+    }
     const [x0, x1, z0, z1] = this.box;
     const dx = Math.max(x0 - camera.x, 0, camera.x - x1);
     const dz = Math.max(z0 - camera.z, 0, camera.z - z1);
