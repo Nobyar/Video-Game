@@ -172,7 +172,11 @@ export function debrisSolids(lands: readonly Land[]): SolidBox[] {
 
 /** Whether (x, z) is anywhere in the field (quick rejection). */
 export function nearDebris(x: number, z: number, pad = 0): boolean {
-  return Math.hypot(x - DEBRIS_SITE.x, z - DEBRIS_SITE.z) < DEBRIS_SITE.radius + pad;
+  const reach = DEBRIS_SITE.radius + pad;
+  const dx = x - DEBRIS_SITE.x;
+  const dz = z - DEBRIS_SITE.z;
+  // Math.hypot is never below either leg, so a leg past the reach answers it without the (slow) hypot.
+  return Math.abs(dx) < reach && Math.abs(dz) < reach && Math.hypot(dx, dz) < reach;
 }
 
 /** Whether a ball of radius `r` at (x, y, z) touches a container or the plane (sea life keeps clear). */
