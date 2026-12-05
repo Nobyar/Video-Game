@@ -34,6 +34,7 @@ import {
   HIGHWAY_EAST,
   HIGHWAY_WEST,
   viaductPose,
+  tunnelSigns,
 } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
 import { POLICE_LOOKS } from './police';
@@ -59,8 +60,8 @@ export const TRAFFIC_MAX = 48;
 const farLane = (layout: BlockLayout, l: Lane): boolean => l.highway === true || onFarIsland(layout, (l.ax + l.bx) / 2, (l.az + l.bz) / 2);
 
 /**
- * Each tunnel bore's first lane piece under the roof (its road below the sea), and the far end of its lane: the portal
- * where its cars come out. A layout without the tunnel has none.
+ * Each tunnel bore's first lane piece under the roof (its road below the sea), and the mouth of the portal where its
+ * cars come out. A layout without the tunnel has none.
  */
 function tunnelStarts(layout: BlockLayout, lanes: readonly Lane[]): { lane: Lane; x: number; z: number }[] {
   const out: { lane: Lane; x: number; z: number }[] = [];
@@ -71,8 +72,10 @@ function tunnelStarts(layout: BlockLayout, lanes: readonly Lane[]): { lane: Lane
     if (!head) continue;
     let lane: Lane | undefined = head;
     while (lane && (lane.ya ?? 0) > -8) lane = lane.turns.length === 1 ? lanes[lane.turns[0]!.to] : undefined;
+    // The portal it comes out at: that portal's mouth (where the other bore goes in under its sign).
     const end = viaductPose(ramp.viaduct, ramp.laneTo);
-    if (lane) out.push({ lane, x: end.x, z: end.z });
+    const mouth = tunnelSigns().reduce((m, s) => (Math.hypot(s.x - end.x, s.z - end.z) < Math.hypot(m.x - end.x, m.z - end.z) ? s : m));
+    if (lane) out.push({ lane, x: mouth.x, z: mouth.z });
   }
   return out;
 }
@@ -157,13 +160,13 @@ const HIGHWAY_FORGET = 700;
 /** A highway car that has driven off the highway into a town is retired once no player is this close (m): out of sight. */
 const HIGHWAY_OFF_FORGET = 120;
 /**
- * The Mudshark Tunnel's cars (tunnelTraffic): a player at a portal (within TUNNEL_NEAR of where a bore's lane comes
- * out, down in its cut or by it) brings them, made under the roof in the bore heading out towards them, at least
+ * The Mudshark Tunnel's cars (tunnelTraffic): a player at a portal (within TUNNEL_NEAR of its mouth, down in its cut or
+ * by it, which is well out of the city's streets) brings them, made under the roof in the bore heading out towards them, at least
  * TUNNEL_HIDDEN from every player, with a chance each check so they come out spaced, not in a train. Round the streets
  * further off they would only drive into the city to be retired (churn the 0.5 CPU tick can't afford). They are the
  * highway's own cars and count towards HIGHWAY_CARS.
  */
-const TUNNEL_NEAR = 50;
+const TUNNEL_NEAR = 60;
 const TUNNEL_HIDDEN = 150;
 const TUNNEL_CHANCE = 0.3;
 /** Police patrol cars among the traffic when the police are on. */
