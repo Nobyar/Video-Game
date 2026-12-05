@@ -631,7 +631,7 @@ The owner's ask from 2026-12-04: a vehicle for going deep fast, so the far dive 
 
 **Recommendation: build both, scooter first.** They do different jobs and the scooter is much cheaper.
 - The **diver scooter** (a handheld DPV, like a Seabob) is solo, rides on the swim simulation we already have, fits through the wreck's corridors, the Arches' tunnel and the planned cave system, and costs almost nothing on the server. It alone fixes the "too far" problem.
-- The **submarine** is the multiplayer showpiece: three seats, a dome you see your friends through, floodlights in the dark at 59 m, and a diver taxi (lock out at the site, swim in, climb back aboard). It's a new kind of vehicle (true 3D movement under water), so it's three to four times the work.
+- The **submarine** is the multiplayer showpiece: six seats (three in the original; six on this fork, at its owner's ask), a dome you see your friends through, floodlights in the dark at 59 m, and a diver taxi (lock out at the site, swim in, climb back aboard). It's a new kind of vehicle (true 3D movement under water), so it's three to four times the work.
 
 #### S1. Diver scooter
 

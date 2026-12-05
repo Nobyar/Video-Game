@@ -10,7 +10,7 @@ import { WATER_LEVEL } from './water';
 import { BREATH } from './swim';
 import { CITY, SUB_BERTHS } from './world/city';
 import { WRECK_REACH } from './shipwreck';
-import { seatCount, seatPoint } from './seats';
+import { hullCover, seatCount, seatPoint } from './seats';
 
 beforeAll(() => initPhysics());
 
@@ -59,14 +59,44 @@ function outAndDown(depth: number) {
 }
 
 describe('submarine', () => {
-  it('lies afloat at its berth by the jetty head, a hire boat with three seats', () => {
+  it('seats six inside the hull: the pilot in the dome and five riders in rows behind, nobody in anybody', () => {
+    const { sim, sub } = dock();
+    const cover = hullCover(sub);
+    const seats = Array.from({ length: seatCount(sub) }, (_, i) => seatPoint(sub, i).at);
+    expect(seats).toHaveLength(6);
+    for (const [x, y, z] of seats.slice(1)) {
+      // Hips, shoulders and head inside the hull's box, behind the dome.
+      expect(Math.abs(x) + 0.25).toBeLessThan(cover.halfWidth);
+      expect(z + 0.5).toBeLessThan(cover.halfLength);
+      expect(z).toBeGreaterThan(SUB_DOME.z + SUB_DOME.radius);
+      expect(y - 0.5).toBeGreaterThan(cover.keel);
+      expect(y + 0.85).toBeLessThan(cover.top);
+    }
+    for (let i = 0; i < seats.length; i++) for (let j = i + 1; j < seats.length; j++) expect(Math.max(Math.abs(seats[i]![0] - seats[j]![0]) / 0.5, Math.abs(seats[i]![2] - seats[j]![2]) / 0.9)).toBeGreaterThanOrEqual(1);
+    sim.dispose();
+  });
+
+  it('takes six aboard, and the seventh stays out', () => {
+    const { sim, sub } = dock();
+    for (let id = 1; id <= 7; id++) {
+      sim.setPlayer(id, { x: 97, y: 0, z: sub.z + (id - 4) * 0.3, vx: 0, vz: 0, yaw: 0, vehicle: 0 });
+      sim.applyInput(id, { seq: 1, moveX: 0, moveZ: 0, yaw: 0, buttons: Buttons.Use }, TICK_DT);
+    }
+    const aboard = [...sim.players.values()].filter((p) => p.vehicle === sub.id);
+    expect(aboard).toHaveLength(6);
+    expect(new Set(aboard.map((p) => p.seat ?? 0)).size).toBe(6);
+    expect(sim.players.get(7)!.vehicle).toBe(0);
+    sim.dispose();
+  });
+
+  it('lies afloat at its berth by the jetty head, a hire boat with six seats', () => {
     const { sim, sub } = dock();
     expect(isBoat(sub)).toBe(true);
     expect(isSub(sub)).toBe(true);
     expect(sub.model).toBe(VehicleModel.Sub);
     expect(sub.y).toBe(WATER_LEVEL);
     expect(sub.x).toBeCloseTo(SUB_BERTHS[0]!.x);
-    expect(seatCount(sub)).toBe(3);
+    expect(seatCount(sub)).toBe(6);
     sim.dispose();
   });
 

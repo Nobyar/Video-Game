@@ -4,7 +4,7 @@ import { wreckFloorY } from './shipwreck';
 import { seabedY, WATER_LEVEL } from './water';
 
 /**
- * The submarine (docs/PLAN.md, "Submarine and diver scooter"): a three-seat submersible with a clear dome, hired at the
+ * The submarine (docs/PLAN.md, "Submarine and diver scooter"): a six-seat submersible with a clear dome, hired at the
  * East Quay jetty head. It's a boat (boat.ts: `VehicleModel.Sub`, so it shares seats, hire, damage, snapshots and the
  * pilot's prediction) that can also go down: the pilot's rise and dive buttons set a vertical speed, and let go it holds
  * its depth (neutral buoyancy). Its thrusters turn it on the spot. `y` is its waterline mark (WATER_LEVEL afloat, lower
@@ -31,6 +31,8 @@ export const SUB_DOME = { y: -0.675, z: -3.15, radius: 1.0 } as const;
 /** Where the pilot's hip goes, and the floor and toe line their feet rest on, in the hull frame. */
 export const SUB_PILOT_HIP: readonly [number, number, number] = [0, SUB_DOME.y - 0.2, SUB_DOME.z + 0.3];
 export const SUB_PILOT_FLOOR = SUB_DOME.y - 0.78;
+/** From one bench of riders to the next aft (m): knee room for a seated body. */
+export const SUB_ROW = 1.15;
 export const SUB_PILOT_TOES = SUB_DOME.z - 0.3;
 /** Fastest climb and dive (m/s), and how quickly the ballast gets there (m/s²). */
 export const SUB_DIVE_SPEED = 2.5;
