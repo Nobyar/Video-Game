@@ -49,6 +49,9 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 5. Planting round the terminal and roads.
 6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal. The viaduct system (`shared/viaduct.ts`) already carries a road at any height, so the tunnel's road can be a viaduct that dips under the seabed; what it adds is a portal cut in the ground at each end, a dry volume the sea and swimming leave alone, and the tube itself. Split it: route and road, portals and dry volume, tube and signs.
 7. Traffic through the tunnel.
+8. Private jet centre (Bayside Jet Center) on the runway's south side: apron, five stands and a taxiway link onto the runway (`shared/world/private-aviation.ts`). Kept north of z 420, clear of the Mudshark Tunnel's south-shore cut.
+9. The jet centre's lounge and private hangar.
+10. Small private jets parked on the stands that players can fly: no hover and no weapons, slower than the F-35B, a pilot and passengers.
 
 ### C. Private island (boat only)
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, HIGHWAY_WEST, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -295,6 +295,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     }
   }
   if (airport) for (const [w, e, n, so] of airportMarkings()) stripe(w, e, n, so, 'ew', white);
+  if (airport) for (const [w, e, n, so] of jetStandMarkings()) stripe(w, e, n, so, 'ew', yellow);
   // Paint and asphalt sit a centimetre or two over the ground; polygon offset keeps them from flickering far away.
   const paintMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   add(paint, paintMaterial, 'road-paint');
@@ -318,13 +319,13 @@ function islaSidewalks(r: Road): Rect[] {
   return r.axis === 'ew' ? [[r.from, r.to, a - W, a], [r.from, r.to, b, b + W]] : [[a - W, a, r.from, r.to], [b, b + W, r.from, r.to]];
 }
 
-/** The airport's runway and the two taxiways from the apron road down to it. */
+/** The airport's runway, the two taxiways from the apron road down to it, and the jet centre's apron and link south of it. */
 const TAXIWAYS = [300, 610] as const;
 const TAXI_WIDTH = 18;
 export function airportPavement(): Rect[] {
   const R = AIRPORT_RUNWAY;
   const [n, s] = [R.z - R.width / 2, R.z + R.width / 2];
-  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n])];
+  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), ...jetCenterPavement().map((r): Rect => [...r])];
 }
 
 /** The apron: concrete between the island's north edge and the apron road, where the terminal and hangars will stand. */
