@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANCHOR_PIERS, CHANNEL, HIGHWAY_EAST, HIGHWAY_PROFILE, HIGHWAY_WEST, PYLONS, WATER_LEVEL } from '@game/shared';
+import { ANCHOR_PIERS, CHANNEL, HIGHWAY_EAST, HIGHWAY_PROFILE, HIGHWAY_WEST, PYLONS, TUNNEL_RAMPS, WATER_LEVEL } from '@game/shared';
 import { aviationLightParts, HighwayView, PIER_XS, proxyParts, pylonParts } from './highway-view';
 import * as THREE from 'three/webgpu';
 
@@ -53,6 +53,16 @@ describe('highway view', () => {
     expect(view.visibleCells()).toBeGreaterThanOrEqual(1);
     view.update(2500, 2000);
     expect(view.visibleCells()).toBe(0);
+    view.dispose();
+  });
+
+  it('draws no deck for the Mudshark Tunnel\'s bores, which are traffic\'s ramps too (tunnel-view.ts draws them)', () => {
+    // Regression: passed in with the interchange's ramps, the bores were drawn as decks on piers by the spawn.
+    const mat = () => new THREE.MeshStandardNodeMaterial();
+    const view = new HighwayView({ asphalt: mat(), concrete: mat() }, flatSeabed, 300, TUNNEL_RAMPS.map((r) => r.viaduct));
+    const cells: string[] = [];
+    view.group.traverse((o) => o.name.startsWith('highway-ramps-') && cells.push(o.name));
+    expect(cells).toEqual([]);
     view.dispose();
   });
 
