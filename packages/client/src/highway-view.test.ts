@@ -68,3 +68,40 @@ describe('highway view', () => {
     view.dispose();
   });
 });
+
+describe('the bridge\'s faces', () => {
+  it('all look outward, so nothing is see-through: barriers out of their own section, the girder down and out', async () => {
+    const { HIGHWAY_PROFILE, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH } = await import('@game/shared');
+    const lines = [0, ...[-1, 1].flatMap((s) => [s * (HIGHWAY_WIDTH / 2 - VIADUCT_BARRIER_WIDTH / 2), s * (HIGHWAY_DECK_WIDTH / 2 - VIADUCT_BARRIER_WIDTH / 2)])];
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    let barrier = 0;
+    let girder = 0;
+    for (const g of deckParts(HIGHWAY_WEST, HIGHWAY_WEST + 200)) {
+      const p = g.getAttribute('position');
+      const ix = g.getIndex()!;
+      for (let t = 0; t < ix.count; t += 3) {
+        a.fromBufferAttribute(p, ix.getX(t));
+        b.fromBufferAttribute(p, ix.getX(t + 1));
+        c.fromBufferAttribute(p, ix.getX(t + 2));
+        const n = b.clone().sub(a).cross(c.clone().sub(a));
+        if (n.lengthSq() < 1e-12) continue;
+        const m = a.clone().add(b).add(c).divideScalar(3);
+        const road = HIGHWAY_PROFILE(m.x);
+        const u = m.z - CROSSING_Z;
+        if (m.y > road + 0.05) {
+          // On the rail over a parapet (its middle 1.18 m up, 0.1 m in from the deck's edge), or a barrier: away from its middle.
+          const rail = m.y > road + VIADUCT_BARRIER + 0.05;
+          const line = rail ? Math.sign(u) * (HIGHWAY_DECK_WIDTH / 2 - 0.1) : lines.reduce((best, l) => (Math.abs(l - u) < Math.abs(best - u) ? l : best));
+          const away = new THREE.Vector3(0, m.y - (road + (rail ? VIADUCT_BARRIER + 0.18 : 0.4)), u - line);
+          expect(n.dot(away), `barrier face at u ${u.toFixed(2)} y ${(m.y - road).toFixed(2)}`).toBeGreaterThan(0);
+          barrier++;
+        } else if (m.y < road - 0.05) {
+          expect(n.dot(new THREE.Vector3(0, m.y - (road + 0.5), u)), `girder face at u ${u.toFixed(2)}`).toBeGreaterThan(0);
+          girder++;
+        }
+      }
+    }
+    expect(barrier).toBeGreaterThan(100);
+    expect(girder).toBeGreaterThan(50);
+  });
+});

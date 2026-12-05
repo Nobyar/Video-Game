@@ -143,7 +143,9 @@ export function deckParts(x0: number, x1: number): Part[] {
     const h = DECK_HALF;
     return [[-h, 0], [-h, -SLAB], [-h + CANTILEVER, -SLAB - 0.05], [-h + BOX_INSET, -d], [h - BOX_INSET, -d], [h - CANTILEVER, -SLAB - 0.05], [h, -SLAB], [h, 0]];
   };
-  for (let k = 0; k + 1 < 8; k++) parts.push(strip(xs, (x) => { const s = section(x); return [s[k]!, s[k + 1]!]; }, [0, -1]));
+  // Every face looks away from a point just over the deck: down and out (the cantilevers' soffits included, which a
+  // point inside the box would turn up into the deck).
+  for (let k = 0; k + 1 < 8; k++) parts.push(strip(xs, (x) => { const s = section(x); return [s[k]!, s[k + 1]!]; }, [0, 0.5]));
   // Everything on top runs only while the road is up on structure.
   const px1 = Math.min(x1, PARAPET_END);
   if (px1 - x0 <= 1) return parts;
@@ -155,7 +157,9 @@ export function deckParts(x0: number, x1: number): Part[] {
     const e = side * DECK_HALF;
     const w = VIADUCT_BARRIER_WIDTH;
     const f: [number, number][] = [[e - side * w, 0], [e - side * (w - 0.12), 0.33], [e - side * 0.18, VIADUCT_BARRIER], [e, VIADUCT_BARRIER], [e, 0]];
-    parts.push(...sweep(pxs, f, [side * (DECK_HALF - 2), 0.3]));
+    // Its faces look out of its own section, so the face towards the sidewalk faces the sidewalk (drawn the other way
+    // round, the road side was culled and the parapet looked see-through).
+    parts.push(...sweep(pxs, f, [side * (DECK_HALF - VIADUCT_BARRIER_WIDTH / 2), 0.5]));
     const r = e - side * 0.1;
     // Its outer face, top and inner face (nobody sees under it).
     const rail: [number, number][] = [[r + side * 0.05, VIADUCT_BARRIER + 0.12], [r + side * 0.05, VIADUCT_BARRIER + 0.24], [r - side * 0.05, VIADUCT_BARRIER + 0.24], [r - side * 0.05, VIADUCT_BARRIER + 0.12]];
