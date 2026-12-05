@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BAY_BOUNDS, BOAT_ID_BASE, Buttons, CITY, initPhysics, MAINLAND_LAND, MAX_HEALTH, MoveMode, onLand, onLandOrWall, startSwimming, SWIM_REST_Y, type PlayerState, PropKind } from '@game/shared';
+import { BAY_BOUNDS, BOAT_ID_BASE, Buttons, CITY, CITY_WITH_BASE, ISLA_BRIDGE, initPhysics, MAINLAND_LAND, MAX_HEALTH, MoveMode, onLand, onLandOrWall, startSwimming, SWIM_REST_Y, type PlayerState, PropKind } from '@game/shared';
 import { Room } from './room';
 import { HOLD_RANGE, PATROL_ID_BASE, PATROL_ID_END } from './patrol-boats';
 import { CRUISER_ID_BASE, CRUISER_ID_END } from './pursuit';
@@ -78,6 +78,39 @@ describe('patrol boats', () => {
       last = me.health ?? MAX_HEALTH;
     }
     expect(hits).toBe(0);
+  });
+});
+
+describe('patrol boats and the bridges', () => {
+  // Regression: the Isla Bridge closed the water east of the mainland off from the north. A boat sent out on the far
+  // side of it (out of the swimmer's sight, so the spot scored best) ran up to the bridge and stayed there, 60 m short.
+  // Boats are now sent from water they can reach the suspect by, without a long way round.
+  it('reaches a wanted swimmer in the water south of the Isla Bridge, in the whole world', () => {
+    const room = new Room(CITY_WITH_BASE, { police: true, traffic: 0, peds: 0 });
+    clearPoles(room);
+    const p = room.addPlayer();
+    room.sim.setPlayer(p.id, { x: EAST, y: 0, z: 32, vx: 0, vz: 0, yaw: 0, vehicle: 0, health: MAX_HEALTH });
+    const me = room.sim.players.get(p.id)!;
+    startSwimming(me, 62, 32);
+    room.sim.physics.placeCharacter(p.id, me.x, me.y, me.z);
+    room.step();
+    room.police.record(p.id, 'theft', room.tick);
+    let closest = Infinity;
+    let firstSide: number | null = null;
+    for (let i = 0; i < 30 * 60; i++) {
+      room.step();
+      me.mode = MoveMode.Swim;
+      me.health = MAX_HEALTH;
+      room.police.record(p.id, 'theft', room.tick);
+      const b = patrols(room)[0];
+      if (!b) continue;
+      firstSide ??= Math.sign(b.z - ISLA_BRIDGE.south);
+      closest = Math.min(closest, Math.hypot(b.x - me.x, b.z - me.z));
+    }
+    expect(firstSide, 'a boat came out').not.toBeNull();
+    // On the swimmer's side of the bridge, and it closes to hailing range (the e2e's 25 m).
+    expect(firstSide).toBe(1);
+    expect(closest).toBeLessThan(25);
   });
 });
 

@@ -63,6 +63,12 @@ const SPAWN_MIN = 60;
 const SPAWN_MAX = 150;
 /** Unwanted boats leave once nobody is within this or can see them. */
 const LEAVE_RANGE = 60;
+/** The grid a boat's way to its suspect is measured on (waterFrom), and how far past SPAWN_MAX it looks. */
+const WATER_CELL = 8;
+const WATER_MARGIN = 80;
+/** A boat is sent from a spot only if its way there by water is at most this many times the straight line, plus a little. */
+const DETOUR = 1.5;
+const DETOUR_SLACK = 20;
 /** Contact this recent (ticks) counts as knowing where the suspect is. */
 const FRESH = 45;
 
@@ -319,12 +325,17 @@ export class PatrolBoats {
   /** On open water between SPAWN_MIN and SPAWN_MAX from the suspect, clear of every player and boat, out of sight when possible. */
   private spawn(target: number, x: number, z: number, tick: number): void {
     let best: { x: number; z: number; score: number } | null = null;
+    let water: ((px: number, pz: number) => number) | null = null;
     for (let r = SPAWN_MIN; r <= SPAWN_MAX; r += 15) {
       for (let k = 0; k < 24; k++) {
         const a = (k / 24) * Math.PI * 2;
         const px = x + Math.cos(a) * r;
         const pz = z + Math.sin(a) * r;
         if (!this.wet(px, pz, PALOMA.halfLength + 6) || !this.clearOfPlayers(px, pz, SPAWN_MIN) || !this.spotFree(px, pz)) continue;
+        // Only from water the boat can reach them by without a long way round: its helm swerves round a headland, but
+        // it has no route round a bridge and the lands it joins, and would sit against it.
+        water ??= this.waterFrom(x, z);
+        if (water(px, pz) > r * DETOUR + DETOUR_SLACK) continue;
         const score = r + (this.seenByPlayers(px, pz) ? 300 : 0);
         if (!best || score < best.score) best = { x: px, z: pz, score };
       }
@@ -336,6 +347,61 @@ export class PatrolBoats {
     const yaw = Math.atan2(-(x - best.x), -(z - best.z));
     this.sim.setVehicle({ ...createBoat(id, best.x, best.z, yaw, VehicleModel.Paloma), speed: 6, health: VEHICLE_HEALTH, ai: true, police: true, siren: true, occupant: 1 + POLICE_LOOK + crew[0]! });
     this.boats.set(id, { id, target, mode: 'chase', crew, nextSight: tick, seen: false, nextShot: tick + OFFICER_FIRST_SHOT_TICKS, stuck: 0, reverse: 0, away: { x: best.x, z: best.z } });
+  }
+
+  /**
+   * How far a boat must go by water from (x, z) to reach a point (m; Infinity when it can't within the search). A
+   * coarse flood over WATER_CELL squares out to SPAWN_MAX and a margin, every land (bridges too: a patrol boat doesn't
+   * go under one) and the shallows closed. Worked out once per boat sent, never in a tick's steering.
+   */
+  private waterFrom(x: number, z: number): (px: number, pz: number) => number {
+    const half = Math.ceil((SPAWN_MAX + WATER_MARGIN) / WATER_CELL);
+    const n = half * 2 + 1;
+    const open = new Uint8Array(n * n);
+    const dist = new Float32Array(n * n).fill(Infinity);
+    const at = (i: number, j: number): [number, number] => [x + (i - half) * WATER_CELL, z + (j - half) * WATER_CELL];
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const [cx, cz] = at(i, j);
+        open[j * n + i] = this.wet(cx, cz, SHORE_CLEARANCE) ? 1 : 0;
+      }
+    }
+    // The suspect may be against a seawall or over the shallows: start from the open squares next to them.
+    const queue: number[] = [];
+    for (let j = half - 2; j <= half + 2; j++) {
+      for (let i = half - 2; i <= half + 2; i++) {
+        if (!open[j * n + i]) continue;
+        dist[j * n + i] = Math.hypot(i - half, j - half) * WATER_CELL;
+        queue.push(j * n + i);
+      }
+    }
+    // Shortest way over the eight neighbours. The grid is a few thousand squares, so a plain queue relaxed to a fixed
+    // point is enough.
+    for (let head = 0; head < queue.length; head++) {
+      const k = queue[head]!;
+      const i = k % n;
+      const j = (k - i) / n;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const a = i + di;
+          const b = j + dj;
+          if (a < 0 || b < 0 || a >= n || b >= n || !open[b * n + a]) continue;
+          // No cutting a corner between two closed squares.
+          if (di && dj && (!open[j * n + a] || !open[b * n + i])) continue;
+          const d = dist[k]! + (di && dj ? Math.SQRT2 : 1) * WATER_CELL;
+          if (d < dist[b * n + a]! - 1e-3) {
+            dist[b * n + a] = d;
+            queue.push(b * n + a);
+          }
+        }
+      }
+    }
+    return (px, pz) => {
+      const i = Math.round((px - x) / WATER_CELL) + half;
+      const j = Math.round((pz - z) / WATER_CELL) + half;
+      return i < 0 || j < 0 || i >= n || j >= n ? Infinity : dist[j * n + i]!;
+    };
   }
 
   private newId(): number {

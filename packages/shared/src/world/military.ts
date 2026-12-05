@@ -3,7 +3,7 @@ import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, typ
 import { VehicleModel } from '../boat';
 import { CITY, HARBOR_KEY, HARBOR_STREETS_Z } from './city';
 import { clearOfLuceroDoor } from './club-lucero';
-import { ROAD_WIDTH } from './mainland';
+import { MAINLAND_LAND, ROAD_WIDTH } from './mainland';
 import { ISLA_BRIDGE, ISLA_LANDS, withIslaRoads } from './isla-larga';
 
 /**
@@ -391,6 +391,7 @@ export const CITY_WITH_BASE: BlockLayout = {
   aircraft: [...BASE_AIRCRAFT],
   // The city's lamps, and the street lamps along the base road's new length and the spine road (curbLamps keeps
   // them off the bridges and building fronts).
-  // The same for the highway's new length and Isla Larga's streets, east of the mainland's last avenue.
-  lamps: [...CITY.lamps, ...clearOfLuceroDoor(curbLamps(ALL_ROADS, BUILDINGS)).filter((l) => (l.x < HARBOR_KEY.west - 2 || l.x > MAINLAND_ROAD_END + 1) && !CITY.lamps.some((c) => Math.hypot(c.x - l.x, c.z - l.z) < 1))],
+  // The same for the highway's new length on the mainland, east of its last avenue. Isla Larga's empty streets have
+  // no lamps yet: they come with the buildings they will light (each lamp is drawn in every view, wherever it stands).
+  lamps: [...CITY.lamps, ...clearOfLuceroDoor(curbLamps(ALL_ROADS, BUILDINGS)).filter((l) => (l.x < HARBOR_KEY.west - 2 || (l.x > MAINLAND_ROAD_END + 1 && l.x < MAINLAND_LAND.east)) && !CITY.lamps.some((c) => Math.hypot(c.x - l.x, c.z - l.z) < 1))],
 };
