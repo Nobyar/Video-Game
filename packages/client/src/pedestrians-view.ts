@@ -462,7 +462,8 @@ export class PedestrianView {
       .map((p) => ({ p, d: Math.hypot(p.x - this.camPos.x, p.z - this.camPos.z) }))
       .filter((e) => e.d < this.range)
       .sort((a, b) => rank(a.p, a.d) - rank(b.p, b.d))
-      .filter((e) => (this.partiers.has(e.p.id) ? crowd++ < this.crowdLimit : others++ < this.limit));
+      // Ephue Bank's protesters are a crowd too: they take the crowd's allowance (unused out there), not the street's.
+      .filter((e) => (this.partiers.has(e.p.id) || protesterOf(e.p.look) >= 0 ? crowd++ < this.crowdLimit : others++ < this.limit));
     const keep = new Set(near.map((e) => e.p.id));
     for (const id of [...this.views.keys()]) if (!keep.has(id)) this.remove(id);
     for (const { p } of near) {

@@ -50,20 +50,20 @@ const AT_STREET = -Math.PI / 2;
 
 /** [dx from the door line, dz from the door, yaw jitter, body, hair, facing the street]. */
 const SPOTS: readonly (readonly [number, number, number, number, ProtestHair, boolean])[] = [
-  // North of the doors: front row, then two behind.
+  // North of the doors: a front row 1.5 m apart, and two behind its gaps.
   [-0.5, -1.9, 0.1, 0, 'pink', false],
-  [-0.4, -3.1, -0.15, 1, 'own', false],
-  [-0.6, -4.4, 0.05, 4, 'blue', false],
-  [-0.5, -5.7, 0.2, 7, 'own', false],
-  [0.9, -2.6, -0.1, 6, 'blue', true],
-  [0.9, -5.0, 0.15, 11, 'pink', false],
+  [-0.4, -3.4, -0.15, 1, 'own', false],
+  [-0.6, -4.9, 0.05, 4, 'blue', false],
+  [-0.5, -6.4, 0.2, 7, 'own', false],
+  [0.9, -2.65, -0.1, 6, 'blue', true],
+  [0.9, -5.65, 0.15, 11, 'pink', false],
   // South of the doors.
   [-0.5, 1.9, -0.1, 12, 'blue', false],
-  [-0.4, 3.1, 0.15, 3, 'own', false],
-  [-0.6, 4.4, -0.05, 10, 'pink', false],
-  [-0.5, 5.7, -0.2, 18, 'own', false],
-  [0.9, 2.6, 0.1, 19, 'pink', true],
-  [0.9, 5.0, -0.15, 20, 'blue', false],
+  [-0.4, 3.4, 0.15, 3, 'own', false],
+  [-0.6, 4.9, -0.05, 10, 'pink', false],
+  [-0.5, 6.4, -0.2, 18, 'own', false],
+  [0.9, 2.65, 0.1, 19, 'pink', true],
+  [0.9, 5.65, -0.15, 20, 'blue', false],
 ];
 
 export const PROTESTERS: readonly Protester[] = SPOTS.map(([dx, dz, jitter, body, hair, street], i) => ({

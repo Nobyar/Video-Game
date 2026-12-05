@@ -8,7 +8,7 @@ import { PLAYER_BODIES, PROTEST_SIGNS, PROTESTERS, type Look } from '@game/share
  */
 
 /** Board size (m) and how high its centre is held, over the head with the arms up, and how far in front. */
-const BOARD = { w: 0.92, h: 0.62, d: 0.02 } as const;
+const BOARD = { w: 0.8, h: 0.54, d: 0.02 } as const;
 const HELD_Y = 2.2;
 const HELD_FORWARD = 0.12;
 
