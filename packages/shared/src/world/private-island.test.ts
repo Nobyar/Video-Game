@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
-import { beachGround, beachProfile, carGround, inBay, onLandOrWall, outsideShelf, seabedY, WATER_LEVEL } from '../water';
+import { BEACH_REACH, beachGround, beachProfile, carGround, inBay, onLandOrWall, outsideShelf, seabedY, WATER_LEVEL } from '../water';
 import { CAVE_NODES, CAVE_MOUTHS } from '../sea-caves';
 import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../index';
 import { CITY } from './city';
@@ -57,12 +57,16 @@ describe('Cayo Sereno, the private island', () => {
     }
   });
 
-  it('leaves the Blackwater Caves mouths clear of its beach, west of it', () => {
+  it('leaves the Blackwater Caves mouths clear of its beach, west of it, the east one looking across at it', () => {
     for (const m of CAVE_MOUTHS) {
       const n = CAVE_NODES[m];
       expect(n.x).toBeLessThan(PRIVATE_ISLAND.west);
-      expect(polygonDistance(PRIVATE_ISLAND_OUTLINE, n.x, n.z)).toBeGreaterThan(100);
+      // Past the beach and its collider's apron, in water deep enough to swim out of the mouth (no beach over it).
+      expect(polygonDistance(PRIVATE_ISLAND_OUTLINE, n.x, n.z) - n.r, m).toBeGreaterThan(BEACH_REACH + 2);
+      expect(seabedY(CITY.lands, n.x, n.z), m).toBeLessThan(n.y - n.r);
     }
+    // The east mouth faces the island across the deep, within an easy swim.
+    expect(polygonDistance(PRIVATE_ISLAND_OUTLINE, CAVE_NODES.mouthE.x, CAVE_NODES.mouthE.z)).toBeLessThan(60);
   });
 
   it('stands at street level inside its coast and shelves out as a beach all round, in water.ts and in the collider alike', () => {

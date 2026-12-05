@@ -68,7 +68,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 11. Casino building. **Built**: a limestone hall at the east spoke's end with dark glass high up, a gold cornice and a marquee over wide doors you walk or drive a cart through; inside, carpet, papered walls and chandeliers (`ISLAND_CASINO`, `islandCasinoStatics`). Empty until C12.
 12. Casino games inside.
 13. Big-yacht docks and a yacht. **Built**: a long timber pier off the east shore out past the beach into deep water (`YACHT_PIER`, a piled land marked `overDeep` so the seabed runs on under it), with a 40 m superyacht moored along its north face and the south face free for a visitor's boat. The yacht is moored scenery you can board, not a vehicle: a gangway through an opening in the pier's edge leads onto its main deck, and a stern stair climbs to the upper deck (`SUPERYACHT`, `superyachtStatics`). A drivable superyacht would be a new vehicle model, left for later.
-14. A mouth of the Blackwater Caves on one side.
+14. A mouth of the Blackwater Caves on one side. **Built**: an east passage climbs about 140 m from the caves' loop under the plateau to a third mouth in the reef wall's east face, 16 m down, about 48 m across the deep from the island's north-west shore (`mouthE` in `shared/sea-caves.ts`). The cave now meshes in two snug boxes on one lattice (`CAVE_REGIONS`) instead of one big one.
 
 ### E. Fort Boomer (Boomer Key)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAVE_BOUNDS, CAVE_COLLISION_CELL, CAVE_EDGES, CAVE_FIND_SPOTS, CAVE_MOUTHS, CAVE_NODES, CAVE_OPENINGS, CAVE_POCKETS, caveBore, caveCarryTarget, caveDark, caveDistanceFromMouth, caveFloorAt, caveMesh, cavePocketAt, caveStone, inCave, STASH_SPOT, type CaveNode, type CaveNodeName } from './sea-caves';
+import { CAVE_REGIONS, CAVE_BOUNDS, CAVE_COLLISION_CELL, CAVE_EDGES, CAVE_FIND_SPOTS, CAVE_MOUTHS, CAVE_NODES, CAVE_OPENINGS, CAVE_POCKETS, caveBore, caveCarryTarget, caveDark, caveDistanceFromMouth, caveFloorAt, caveMesh, cavePocketAt, caveStone, inCave, STASH_SPOT, type CaveNode, type CaveNodeName } from './sea-caves';
 import { deepSeabedY, WATER_LEVEL } from './water';
 
 const node = (n: CaveNodeName) => CAVE_NODES[n];
@@ -56,8 +56,8 @@ describe('Blackwater Caves', () => {
   });
 
   it('carries a breathless diver from anywhere in the cave to air, along the tunnels', () => {
-    const air = new Set<CaveNode>(['mouthA', 'mouthB', 'p1', 'p2'].map((n) => node(n as CaveNodeName)));
-    for (const start of ['stash', 'd3', 's3', 'l2', 'a5'] as CaveNodeName[]) {
+    const air = new Set<CaveNode>(['mouthA', 'mouthB', 'mouthE', 'p1', 'p2'].map((n) => node(n as CaveNodeName)));
+    for (const start of ['stash', 'd3', 's3', 'l2', 'a5', 'e3'] as CaveNodeName[]) {
       let p: CaveNode = { ...node(start) };
       let reached = false;
       for (let i = 0; i < 3000 && !reached; i++) {
@@ -120,5 +120,28 @@ describe('Blackwater Caves', () => {
       expect(n.y - n.r).toBeGreaterThan(CAVE_BOUNDS.y0 + 2);
     }
     expect(caveBore(CAVE_BOUNDS.x0, WATER_LEVEL - 20, CAVE_BOUNDS.z0)).toBeGreaterThan(3);
+  });
+
+  it('meshes the east passage in its own box, on the main box\'s lattice, with no seam where they meet', () => {
+    const [main, east] = CAVE_REGIONS as [(typeof CAVE_REGIONS)[number], (typeof CAVE_REGIONS)[number]];
+    // Origins 12 m apart on every axis (every cell size, 0.5, 0.6 and 0.8, divides 12), and the boxes overlap.
+    for (const k of ['x0', 'y0', 'z0'] as const) expect(Math.abs((east[k] - main[k]) / 12 - Math.round((east[k] - main[k]) / 12))).toBeLessThan(1e-9);
+    expect(east.x0).toBeLessThan(main.x1 - 2);
+    // Every east node is inside the east box (or the main one), and the passage crosses the overlap.
+    for (const n of ['e1', 'e2', 'e3', 'e4', 'e5', 'mouthE'] as CaveNodeName[]) {
+      const p = node(n);
+      expect(CAVE_REGIONS.some((b) => p.x - p.r > b.x0 + 1 && p.x + p.r < b.x1 - 1 && p.z - p.r > b.z0 + 1 && p.z + p.r < b.z1 - 1), n).toBe(true);
+    }
+    // The mesh has walls all along it: near every metre of the passage through the overlap there's a vertex.
+    const mesh = caveMesh(CAVE_COLLISION_CELL);
+    const p = mesh.positions;
+    for (let x = main.x1 - 8; x <= main.x1 + 4; x += 1) {
+      const t = (x - node('e1').x) / (node('e2').x - node('e1').x);
+      const y = node('e1').y + (node('e2').y - node('e1').y) * t;
+      const z = node('e1').z + (node('e2').z - node('e1').z) * t;
+      let near = false;
+      for (let i = 0; i < p.length && !near; i += 3) near = Math.abs(p[i]! - x) < 0.6 && Math.hypot(p[i + 1]! - y, p[i + 2]! - z) < 4;
+      expect(near, `x ${x}`).toBe(true);
+    }
   });
 });
