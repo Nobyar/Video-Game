@@ -5,11 +5,11 @@ import { TICK_DT } from '../constants';
 import { MoveMode } from '../movement';
 import { SWIM_DRAFT } from '../swim';
 import { carGround, polygonDistance, poolAt, poolFloorAt, poolSurfaceAt, type BlockLayout } from '../index';
-import { basinGround, basinReach, insideLand } from './block';
+import { basinGround, basinInner, basinReach, insideLand, offsetPolygon } from './block';
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { FORT_ISLAND, FORT_ISLAND_OUTLINE, FORT_ROAD_END, FORT_ROAD_Z } from './fort-island';
-import { CAUSEWAY_WIDTH, FORT_APOTHEM, FORT_CENTRE, FORT_GATE, FORT_GATE_SIDE, FORT_HALF_SIDE, FORT_HEIGHT, FORT_MOAT, FORT_PARAPET, FORT_WALKWAY, FORT_SIDES, FORT_WALL, fortPoint, fortPolygon, fortSide, fortStatics, MOAT_SURFACE } from './fort-boomer';
+import { CAUSEWAY_WIDTH, FORT_APOTHEM, FORT_CENTRE, FORT_FLANK, FORT_FLANK_AT, FORT_GATE, FORT_GATE_SIDE, FORT_HALF_SIDE, FORT_HEIGHT, FORT_MOAT, FORT_PARAPET, FORT_SALIENT, FORT_WALKWAY, FORT_SIDES, FORT_WALL, fortBastion, fortPoint, fortPolygon, fortSide, fortStatics, fortTrace, MOAT_SURFACE } from './fort-boomer';
 import { CUL_DE_SAC_RADIUS } from './block';
 
 beforeAll(() => initPhysics());
@@ -38,6 +38,47 @@ describe('Fort Boomer', () => {
     expect(gate.z).toBeCloseTo(C.z + FORT_APOTHEM, 6);
   });
 
+  it('is a star fort: a bastion on every corner, its flanks square to the curtains and its salient out on the corner', () => {
+    const trace = fortTrace();
+    expect(trace).toHaveLength(5 * FORT_SIDES);
+    const corners = fortPolygon(FORT_APOTHEM);
+    for (let k = 0; k < FORT_SIDES; k++) {
+      const [p1, f1, s, f2, p2] = fortBastion(k);
+      // The salient: FORT_SALIENT out, on the line from the middle through the curtains' corner.
+      expect(Math.hypot(s![0] - C.x, s![1] - C.z)).toBeCloseTo(FORT_SALIENT, 6);
+      const near = corners.reduce((a, c) => (Math.hypot(c[0] - s![0], c[1] - s![1]) < Math.hypot(a[0] - s![0], a[1] - s![1]) ? c : a));
+      const cross = (near[0] - C.x) * (s![1] - C.z) - (near[1] - C.z) * (s![0] - C.x);
+      expect(Math.abs(cross)).toBeLessThan(1e-6);
+      // Flanks FORT_FLANK long, square to their curtains (their feet on the curtains' faces).
+      for (const [foot, end] of [[p1!, f1!], [p2!, f2!]]) {
+        expect(Math.hypot(end[0] - foot[0], end[1] - foot[1])).toBeCloseTo(FORT_FLANK, 6);
+        expect(basinReach(FORT_MOAT, foot[0], foot[1])).toBeCloseTo(FORT_APOTHEM, 6);
+      }
+      // The point is sharp: less than a right angle between the faces, and wider than 60 degrees.
+      const [ax, az, bx, bz] = [f1![0] - s![0], f1![1] - s![1], f2![0] - s![0], f2![1] - s![1]];
+      const angle = Math.acos((ax * bx + az * bz) / Math.hypot(ax, az) / Math.hypot(bx, bz));
+      expect(angle).toBeGreaterThan(Math.PI / 3);
+      expect(angle).toBeLessThan(Math.PI / 2);
+    }
+    // The curtain left between two bastions takes the gate and the guns: 12 m and more.
+    expect(2 * FORT_FLANK_AT).toBeGreaterThan(12);
+    // The moat's scarp: the trace moved out by the berm everywhere, and room for water out to the counterscarp.
+    const scarp = basinInner(FORT_MOAT);
+    for (const [x, z] of scarp) {
+      expect(polygonDistance(trace, x, z)).toBeGreaterThan(2.5 - 1e-6);
+      expect(FORT_MOAT.outer - basinReach(FORT_MOAT, x, z)).toBeGreaterThan(1.5);
+    }
+  });
+
+  it('moves a polygon out square to its sides, either way round', () => {
+    const square: [number, number][] = [[0, 0], [4, 0], [4, 4], [0, 4]];
+    for (const poly of [square, [...square].reverse()]) {
+      const out = offsetPolygon(poly, 1);
+      for (const [x, z] of out) expect([Math.abs(x - 2), Math.abs(z - 2)]).toEqual([3, 3]);
+      for (const [x, z] of offsetPolygon(poly, -1)) expect([Math.abs(x - 2), Math.abs(z - 2)]).toEqual([1, 1]);
+    }
+  });
+
   it('stands with its moat inside the island, clear of the beach and the road', () => {
     for (const [x, z] of fortPolygon(FORT_MOAT.outer)) expect(-polygonDistance(FORT_ISLAND_OUTLINE, x, z), `${x},${z}`).toBeGreaterThan(3);
     // The turning circle's pavement stops short of the moat's edge.
@@ -51,9 +92,11 @@ describe('Fort Boomer', () => {
   it('closes every side with a wall, and opens only the gate', () => {
     const physics = new PhysicsWorld(island());
     const walls = fortStatics();
-    // A body and a parapet a side, and the gate's side in three.
-    expect(walls).toHaveLength(2 * FORT_SIDES + 2);
-    expect(walls.filter((b) => Math.abs(b.y + b.hy - FORT_HEIGHT) < 1e-6 && Math.abs(b.hz - FORT_PARAPET / 2) < 1e-6)).toHaveLength(FORT_SIDES);
+    // A body and a parapet a curtain (the gate's body in three), and a parapet along each bastion's flanks and faces.
+    expect(walls).toHaveLength(2 * FORT_SIDES + 2 + 4 * FORT_SIDES);
+    const parapets = walls.filter((b) => Math.abs(b.y + b.hy - FORT_HEIGHT) < 1e-6 && Math.abs(b.hz - FORT_PARAPET / 2) < 1e-6);
+    expect(parapets).toHaveLength(5 * FORT_SIDES);
+    expect(parapets.filter((b) => Math.abs(b.hx - FORT_FLANK_AT) < 1e-6)).toHaveLength(FORT_SIDES);
     expect(walls.filter((b) => Math.abs(b.y + b.hy - FORT_WALKWAY) < 1e-6 && Math.abs(b.hz - FORT_WALL / 2) < 1e-6)).toHaveLength(FORT_SIDES + 2);
     // Walking out from the parade ground, each way round: stopped at every wall but the gate's arch.
     let id = 1;
@@ -77,6 +120,50 @@ describe('Fort Boomer', () => {
     }
   });
 
+  it('stops a walker at every bastion: its point, its faces and its flanks', () => {
+    const physics = new PhysicsWorld(island());
+    const trace = fortTrace();
+    let id = 50;
+    const walk = (from: { x: number; z: number }, to: { x: number; z: number }) => {
+      physics.addCharacter(id, from.x, 0, from.z);
+      let end = { x: from.x, z: from.z };
+      for (let i = 0; i < 160; i++) {
+        const [dx, dz] = [to.x - end.x, to.z - end.z];
+        const d = Math.hypot(dx, dz);
+        if (d < 0.1) break;
+        end = physics.moveCharacter(id, (dx / d) * Math.min(d, 0.25), (dz / d) * Math.min(d, 0.25));
+      }
+      physics.removeCharacter(id++);
+      return end;
+    };
+    for (let k = 0; k < FORT_SIDES; k++) {
+      const [, f1, s, f2] = fortBastion(k);
+      // On the berm off the point and off the middle of each face, walking square at the wall to 3 m inside it.
+      const mid = [(f1![0] + f2![0] + s![0]) / 3, (f1![1] + f2![1] + s![1]) / 3] as const;
+      // A face's normal, either way (turned outward below).
+      const square = (p: readonly [number, number], q: readonly [number, number]): [number, number] => {
+        const n = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        return [(q[1] - p[1]) / n, -(q[0] - p[0]) / n];
+      };
+      const toPoint: [number, number] = [(s![0] - C.x) / FORT_SALIENT, (s![1] - C.z) / FORT_SALIENT];
+      const offs: [readonly [number, number], [number, number]][] = [
+        [s!, toPoint],
+        [[(f1![0] + s![0]) / 2, (f1![1] + s![1]) / 2], square(f1!, s!)],
+        [[(f2![0] + s![0]) / 2, (f2![1] + s![1]) / 2], square(f2!, s!)],
+      ];
+      for (const [[x, z], [ox, oz]] of offs) {
+        // Outward: away from the bastion's middle.
+        const sign = (x - mid[0]) * ox + (z - mid[1]) * oz > 0 ? 1 : -1;
+        const end = walk({ x: x + sign * ox * 1.8, z: z + sign * oz * 1.8 }, { x: x - sign * ox * 3, z: z - sign * oz * 3 });
+        expect(polygonDistance(trace, end.x, end.z), `bastion ${k} at ${x.toFixed(1)},${z.toFixed(1)}`).toBeGreaterThan(0);
+      }
+      // In the angle between the curtain and the flank, walking along the curtain into the flank.
+      const from = fortPoint(k, FORT_FLANK_AT - 2.5, FORT_APOTHEM + 1.2);
+      const end = walk(from, fortPoint(k, FORT_HALF_SIDE + 4, FORT_APOTHEM + 1.2));
+      expect(polygonDistance(trace, end.x, end.z), `flank ${k}`).toBeGreaterThan(0);
+    }
+  });
+
   it('rings the walls with a moat cut into the ground, in carGround and the collider alike, with the causeway dry', () => {
     const physics = new PhysicsWorld(island());
     const mid = (FORT_MOAT.inner + FORT_MOAT.outer) / 2;
@@ -92,11 +179,19 @@ describe('Fort Boomer', () => {
         expect(Math.abs(4 - drop - want), `${k} ${out}`).toBeLessThan(0.25);
         physics.removeCharacter(id++);
       }
-      // The floor is under water, deep enough to swim.
-      const p = fortPoint(k, FORT_HALF_SIDE * 0.4, mid);
-      expect(basinGround(FORT_MOAT, p.x, p.z)).toBe(FORT_MOAT.floor);
-      expect(poolSurfaceAt(p.x, p.z)).toBe(MOAT_SURFACE);
-      expect(MOAT_SURFACE - poolFloorAt(p.x, p.z)).toBeGreaterThan(1.8);
+      // The floor is under water, deep enough to swim: in front of the curtain (the gate's has the causeway there) and
+      // round the bastion's point, where the moat is narrowest.
+      const p = fortPoint(k, 0, mid);
+      if (k !== FORT_GATE_SIDE) {
+        expect(basinGround(FORT_MOAT, p.x, p.z)).toBe(FORT_MOAT.floor);
+        expect(poolSurfaceAt(p.x, p.z)).toBe(MOAT_SURFACE);
+        expect(MOAT_SURFACE - poolFloorAt(p.x, p.z)).toBeGreaterThan(1.8);
+      }
+      const s = fortBastion(k)[2]!;
+      const [ux, uz] = [(s[0] - C.x) / FORT_SALIENT, (s[1] - C.z) / FORT_SALIENT];
+      let deepest = 0;
+      for (let r = FORT_SALIENT; r < FORT_MOAT.outer / Math.cos(Math.PI / FORT_SIDES); r += 0.05) deepest = Math.min(deepest, basinGround(FORT_MOAT, C.x + ux * r, C.z + uz * r) ?? 0);
+      expect(MOAT_SURFACE - deepest, `bastion ${k}`).toBeGreaterThan(1.8);
     }
     // The causeway: street level the whole way over, and no water on it.
     for (let z = C.z + FORT_MOAT.inner; z <= C.z + FORT_MOAT.outer; z += 0.5) {

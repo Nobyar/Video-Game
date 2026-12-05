@@ -7,7 +7,7 @@ import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
 import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
 import { airportTowerStatics } from './world/airport-tower';
-import { FORT_MOAT, fortStatics } from './world/fort-boomer';
+import { FORT_MOAT, fortBastions, fortStatics } from './world/fort-boomer';
 import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { fishStallStatics } from './world/fish-stall';
@@ -292,6 +292,9 @@ export class PhysicsWorld {
         const f = isleField(l);
         const collider = this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.cols - 1, f.rows - 1, f.heights, { x: f.sizeX, y: 1, z: f.sizeZ }).setTranslation(f.cx, 0, f.cz));
         this.ground.add(collider.handle);
+        // A moat's banks are steeper than a beach: swimmers pass over them like a pool's floor (swim.ts holds them
+        // above it and stands them up where it's shallow), or they'd stop against the slope short of their feet.
+        if (l.basin) this.poolFloors.add(collider.handle);
         continue;
       }
       // The slab, in pieces round every pit inside it (Lantern Point holds two: Palazzo Mare's and Casa Luma's).
@@ -468,6 +471,7 @@ export class PhysicsWorld {
     // Fort Boomer's walls (world/fort-boomer.ts), where the layout has Boomer Key.
     if (layout.lands.some((l) => l.basin === FORT_MOAT)) {
       for (const b of fortStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: Math.sin(b.ry! / 2), z: 0, w: Math.cos(b.ry! / 2) }));
+      for (const hull of fortBastions()) this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(hull))!);
     }
     this.probe = this.world.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS).setTranslation(PROBE_PARK.x, PROBE_PARK.y, PROBE_PARK.z));
     this.controller = this.world.createCharacterController(CONTROLLER_OFFSET);

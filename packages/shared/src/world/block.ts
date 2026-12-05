@@ -117,6 +117,11 @@ export interface Basin {
   bank: number;
   /** Strips left at street level across the ring (causeways to a gate). */
   dry?: readonly Bounds[];
+  /**
+   * The ring's inner edge where it isn't the regular polygon at `inner` (a star fort's bastions): a closed polygon in
+   * world x/z, which must lie inside the outer edge. `inner` is then the least apothem it reaches.
+   */
+  scarp?: readonly (readonly [number, number])[];
 }
 
 /** How far (x, z) lies out from a basin's centre, measured square to its sides (an apothem for a point on an edge). */
@@ -140,8 +145,36 @@ export function basinGround(b: Basin, x: number, z: number): number | undefined 
   if (dx * dx + dz * dz >= corner * corner) return undefined;
   const s = basinReach(b, x, z);
   if (s <= b.inner || s >= b.outer) return undefined;
+  // Out from the inner edge: square to the polygon's sides, or the distance to a scarp's outline.
+  const fromInner = b.scarp ? polygonDistance(b.scarp, x, z) : s - b.inner;
+  if (fromInner <= 0) return undefined;
   if (b.dry?.some((r) => x >= r.west && x <= r.east && z >= r.north && z <= r.south)) return undefined;
-  return Math.max(b.floor, -Math.min(s - b.inner, b.outer - s) * b.bank);
+  return Math.max(b.floor, -Math.min(fromInner, b.outer - s) * b.bank);
+}
+
+/** A basin's inner edge as a polygon: its scarp, or the regular polygon at `inner`. */
+export const basinInner = (b: Basin): readonly (readonly [number, number])[] => b.scarp ?? basinPolygon(b, b.inner);
+
+/**
+ * A closed polygon moved out by `d` (in by a negative d) square to each of its sides, its corners mitred: each
+ * corner where its two sides' moved lines cross. Either winding.
+ */
+export function offsetPolygon(poly: readonly (readonly [number, number])[], d: number): [number, number][] {
+  const n = poly.length;
+  // A side's outward normal: (dz, -dx) on a polygon of positive signed area, flipped on the other winding.
+  const sign = signedAreaOf(poly) > 0 ? 1 : -1;
+  const normal = (i: number): [number, number] => {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % n]!;
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [(sign * (q[1] - p[1])) / len, (-sign * (q[0] - p[0])) / len];
+  };
+  return poly.map((p, i) => {
+    const a = normal((i + n - 1) % n);
+    const b = normal(i);
+    const k = d / (1 + a[0] * b[0] + a[1] * b[1]);
+    return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k];
+  });
 }
 
 /** The box round a basin's ring. */

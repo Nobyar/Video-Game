@@ -14,18 +14,26 @@ import {
   FORT_SIDES,
   FORT_WALKWAY,
   FORT_WALL,
+  FORT_FLANK_AT,
   FORT_ROAD_Z,
+  bastionMiddle,
+  basinInner,
+  edgeBox,
+  fortBastion,
   fortPoint,
+  fortPolygon,
   fortSide,
-  type Basin,
+  offsetPolygon,
+  type StaticBox,
 } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
- * Fort Boomer (shared world/fort-boomer.ts has the plan, the moat and the colliders): five brick walls in a pentagon
- * with granite trim, gun ports and a parapet, an arched gate in the south wall with its doors swung open, casemate
- * arches round the parade ground, guns on the walkway and a flagstaff; and round it the moat's brick-lined banks and
- * water, with the causeway over it to the gate. Three meshes (brick, the vertex-coloured trim, the water): three draws,
+ * Fort Boomer (shared world/fort-boomer.ts has the plan, the moat and the colliders): a brick star fort, five
+ * curtain walls in a pentagon and an arrowhead bastion on every corner, with granite trim, gun ports and a parapet,
+ * guns on the walkway and the bastions' faces, a stone sentry box on each bastion's point, an arched gate in the south
+ * curtain with its doors swung open, casemate arches round the parade ground and a flagstaff; and round it the moat's
+ * brick-lined banks and water following the star, with the causeway over it to the gate. Three meshes (brick, the vertex-coloured trim, the water): three draws,
  * hidden past the draw distance.
  */
 
@@ -46,6 +54,9 @@ const BRICK_W = 0.46;
 const BRICK_H = 0.16;
 /** Half a mortar joint's width (m). */
 const JOINT = 0.012;
+
+/** Where the guns stand along each curtain (from its middle), behind their embrasures. */
+const CURTAIN_GUNS = [-FORT_HALF_SIDE * 0.42, FORT_HALF_SIDE * 0.42];
 
 /** Non-indexed and vertex-coloured, to merge with the trim. */
 const solid = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => paint(g.index ? g.toNonIndexed() : g, color);
@@ -105,41 +116,135 @@ function archShape(w: number, h: number): THREE.Shape {
   return s;
 }
 
-/** The moat's cross-section: where its banks break (out from the middle) and the ground there. */
-function moatSection(b: Basin): [number, number][] {
-  const drop = -b.floor / b.bank;
-  return [[b.inner, 0], [b.inner + drop, b.floor], [b.outer - drop, b.floor], [b.outer, 0]];
+/** Where the moat's banks reach its floor, in from each edge (m). */
+const BANK_RUN = -FORT_MOAT.floor / FORT_MOAT.bank;
+
+/** A box from the shared plan's StaticBox (centre, half-sizes, turn about +y). */
+function boxOf(b: StaticBox): THREE.BufferGeometry {
+  return new THREE.BoxGeometry(2 * b.hx, 2 * b.hy, 2 * b.hz).rotateY(b.ry ?? 0).translate(b.x, b.y, b.z);
 }
 
-/**
- * The moat's banks in side k, between `from` and `to` along it at the moat's middle (scaled to each station's reach,
- * so a side's strip meets its neighbours' at the corners' mitres), as a strip of quads across the section.
- */
-function bankStrip(k: number, section: [number, number][], from: number, to: number): THREE.BufferGeometry[] {
-  const tan = Math.tan(Math.PI / FORT_SIDES);
+/** A sloped band between two outlines of the same corners, `top` at height y0 and `bottom` at y1. */
+function band(top: readonly (readonly [number, number])[], bottom: readonly (readonly [number, number])[], y0: number, y1: number): THREE.BufferGeometry {
   const pos: number[] = [];
-  const at = (u: number, s: number, y: number): [number, number, number] => {
-    // u in [-1, 1] runs along the side between its mitres.
-    const along = u * s * tan;
-    const p = fortPoint(k, along, s);
-    return [p.x, y, p.z];
-  };
-  for (let i = 0; i + 1 < section.length; i++) {
-    const [s0, y0] = section[i]!;
-    const [s1, y1] = section[i + 1]!;
-    const [a0, a1] = [from, to];
-    const q = [at(a0, s0, y0), at(a1, s0, y0), at(a1, s1, y1), at(a0, s1, y1)];
+  const n = top.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const q = [[...top[i]!, y0], [...top[j]!, y0], [...bottom[j]!, y1], [...bottom[i]!, y1]].map(([x, z, y]) => [x!, y!, z!]);
     pos.push(...q[0]!, ...q[2]!, ...q[1]!, ...q[0]!, ...q[3]!, ...q[2]!);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  return [g];
+  return g;
+}
+
+/** A flat ring between an outer and an inner outline at height y (earcut), facing up. */
+function flatRing(outer: readonly (readonly [number, number])[], hole: readonly (readonly [number, number])[], y: number): THREE.BufferGeometry {
+  const v = (p: readonly (readonly [number, number])[]) => p.map(([x, z]) => new THREE.Vector2(x, z));
+  const shape = new THREE.Shape(v(outer));
+  shape.holes.push(new THREE.Path(v(hole)));
+  // ShapeGeometry lies in x/y: x/y become x/z, turned to face up.
+  const g = new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2).translate(0, y, 0);
+  g.deleteAttribute('uv');
+  const flip = g.getAttribute('normal').getY(0) < 0;
+  if (flip) {
+    const idx = g.index!;
+    for (let i = 0; i < idx.count; i += 3) {
+      const t = idx.getX(i + 1);
+      idx.setX(i + 1, idx.getX(i + 2));
+      idx.setX(i + 2, t);
+    }
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+/**
+ * A slab along the line p to q, from `from` to `to` metres in from it (negative is out past it), toward `inside`,
+ * between heights y0 and y1, a little longer than the line so neighbours meet at the corners.
+ */
+function slab(p: readonly [number, number], q: readonly [number, number], inside: readonly [number, number], y0: number, y1: number, from: number, to: number): THREE.BufferGeometry {
+  const b = edgeBox(p, q, inside, y0, y1, to - from);
+  const [ex, ez] = [q[0] - p[0], q[1] - p[1]];
+  const len = Math.hypot(ex, ez);
+  // edgeBox's box sits from 0 to its depth in: moved out by -from, along the inward normal.
+  let [nx, nz] = [ez / len, -ex / len];
+  if ((inside[0] - p[0]) * nx + (inside[1] - p[1]) * nz < 0) [nx, nz] = [-nx, -nz];
+  return boxOf({ ...b, x: b.x + nx * from, z: b.z + nz * from, hx: b.hx + Math.abs(from) + 0.05 });
+}
+
+/** A flat triangle list wound to face up. */
+function upward(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i += 3) {
+    const [ax, az, bx, bz, cx, cz] = [p.getX(i), p.getZ(i), p.getX(i + 1), p.getZ(i + 1), p.getX(i + 2), p.getZ(i + 2)];
+    // Up when (b - a) x (c - a) has +y: three's front faces wind counter-clockwise seen from the normal.
+    if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) {
+      const [x, y, z] = [p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)];
+      p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2));
+      p.setXYZ(i + 2, x, y, z);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * A gun on its timber carriage, its muzzle at the parapet's inner face (x, z on the wall's outer face, `heading` its
+ * outward normal from north toward east), raised by `lift` to fire over a parapet rather than through an embrasure.
+ */
+function gun(x: number, z: number, heading: number, lift: number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const [nx, nz] = [Math.sin(heading), -Math.cos(heading)];
+  const [tx, tz] = [Math.cos(heading), Math.sin(heading)];
+  const at = (inward: number, across: number) => [x - nx * inward + tx * across, z - nz * inward + tz * across] as const;
+  const y = FORT_WALKWAY + lift;
+  const [cx, cz] = at(2.2, 0);
+  out.push(solid(new THREE.BoxGeometry(1.1, 0.5 + lift, 1.6).rotateY(-heading).translate(cx, FORT_WALKWAY + (0.5 + lift) / 2 + 0.12, cz), TIMBER));
+  for (const s of [-0.5, 0.5]) {
+    const [wx, wz] = at(2.2, s * 1.15);
+    out.push(solid(new THREE.CylinderGeometry(0.38, 0.38, 0.1, 12).rotateZ(Math.PI / 2).rotateY(-heading).translate(wx, FORT_WALKWAY + 0.38, wz), IRON));
+  }
+  const [bx, bz] = at(1.3, 0);
+  out.push(solid(new THREE.CylinderGeometry(0.14, 0.24, 2.6, 12).rotateX(Math.PI / 2 - 0.05).rotateY(-heading + Math.PI).translate(bx, y + 0.85, bz), IRON));
+  return out;
+}
+
+/**
+ * A sentry box (garita) on a bastion's salient: a round stone turret corbelled out over the point, with a domed cap,
+ * a finial and slit windows looking along both faces and out to sea.
+ */
+function sentryBox(salient: readonly [number, number], mid: readonly [number, number]): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const [dx, dz] = [salient[0] - mid[0], salient[1] - mid[1]];
+  const d = Math.hypot(dx, dz);
+  // Its middle just inside the point, so it hangs a little over both faces.
+  const [x, z] = [salient[0] - (dx / d) * 0.55, salient[1] - (dz / d) * 0.55];
+  const r = 0.85;
+  const base = FORT_HEIGHT - 1.3;
+  // The corbel: a cone narrowing down the point to the string course.
+  out.push(solid(new THREE.CylinderGeometry(r, 0.25, 1.3, 16).translate(x, base + 0.65, z), GRANITE));
+  out.push(solid(new THREE.CylinderGeometry(r, r, 2.3, 16).translate(x, FORT_HEIGHT + 1.15, z), GRANITE));
+  out.push(solid(new THREE.CylinderGeometry(r + 0.12, r + 0.12, 0.2, 16).translate(x, FORT_HEIGHT + 2.4, z), GRANITE_DARK));
+  out.push(solid(new THREE.SphereGeometry(r + 0.05, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, FORT_HEIGHT + 2.5, z), GRANITE));
+  out.push(solid(new THREE.SphereGeometry(0.16, 8, 6).translate(x, FORT_HEIGHT + 3.45, z), GRANITE_DARK));
+  // Three slits, out along the line of the point and either side of it.
+  const out0 = Math.atan2(dx, -dz);
+  for (const t of [-0.9, 0, 0.9]) {
+    const a = out0 + t;
+    out.push(solid(new THREE.BoxGeometry(0.16, 0.7, 0.06).rotateY(-a).translate(x + Math.sin(a) * (r + 0.01), FORT_HEIGHT + 1.4, z - Math.cos(a) * (r + 0.01)), SHADOW));
+  }
+  // Its doorway, facing back across the bastion.
+  const back = out0 + Math.PI;
+  out.push(solid(new THREE.BoxGeometry(0.6, 1.7, 0.06).rotateY(-back).translate(x + Math.sin(back) * (r + 0.01), FORT_HEIGHT + 0.85, z - Math.cos(back) * (r + 0.01)), SHADOW));
+  return out;
 }
 
 /** The fort's brick (walls, parapets, the moat's lining, the causeway's sides), with world-metre UVs. */
 export function fortBrick(): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
   const body = FORT_APOTHEM - FORT_WALL / 2;
+  const parapet = FORT_HEIGHT - FORT_WALKWAY;
   for (let k = 0; k < FORT_SIDES; k++) {
     if (k === FORT_GATE_SIDE) {
       const g = FORT_GATE.width / 2;
@@ -148,10 +253,9 @@ export function fortBrick(): THREE.BufferGeometry[] {
       out.push(sideBox(k, FORT_HALF_SIDE - g, FORT_WALKWAY, FORT_WALL, g + half, body, FORT_WALKWAY / 2));
       out.push(sideBox(k, 2 * g, FORT_WALKWAY - FORT_GATE.height, FORT_WALL, 0, body, (FORT_WALKWAY + FORT_GATE.height) / 2));
     } else out.push(sideBox(k, 2 * FORT_HALF_SIDE, FORT_WALKWAY, FORT_WALL, 0, body, FORT_WALKWAY / 2));
-    // The parapet along the outer edge, cut by an embrasure over each gun.
-    const parapet = FORT_HEIGHT - FORT_WALKWAY;
-    const gaps = [-FORT_HALF_SIDE * 0.45, FORT_HALF_SIDE * 0.45];
-    const stops = [-FORT_HALF_SIDE, ...gaps.flatMap((a) => [a - 0.6, a + 0.6]), FORT_HALF_SIDE];
+    // The curtain's parapet between its bastions' flanks, cut by an embrasure over each gun.
+    const gaps = CURTAIN_GUNS;
+    const stops = [-FORT_FLANK_AT, ...gaps.flatMap((a) => [a - 0.6, a + 0.6]), FORT_FLANK_AT];
     for (let i = 0; i + 1 < stops.length; i += 2) {
       const [a, b] = [stops[i]!, stops[i + 1]!];
       out.push(sideBox(k, b - a, parapet, FORT_PARAPET, (a + b) / 2, FORT_APOTHEM - FORT_PARAPET / 2, FORT_WALKWAY + parapet / 2));
@@ -159,46 +263,34 @@ export function fortBrick(): THREE.BufferGeometry[] {
     // The embrasures' sills, a little lower than the parapet.
     for (const a of gaps) out.push(sideBox(k, 1.2, parapet * 0.45, FORT_PARAPET, a, FORT_APOTHEM - FORT_PARAPET / 2, FORT_WALKWAY + parapet * 0.225));
   }
-  // The moat's lining: brick banks down to the floor, side by side; on the gate's side, either side of the causeway.
-  const section = moatSection(FORT_MOAT);
+  // The bastions: their flanks and faces in brick from the ground to the walkway, and their parapets (the plan's own).
   for (let k = 0; k < FORT_SIDES; k++) {
-    if (k !== FORT_GATE_SIDE) out.push(...bankStrip(k, section, -1, 1));
-    else {
-      // In side k's frame the causeway is |along| <= its half-width (the side faces south, along runs west).
-      const c = CAUSEWAY_WIDTH / 2;
-      const tan = Math.tan(Math.PI / FORT_SIDES);
-      for (const [from, to] of [[-1, -c], [c, 1]] as const) {
-        // Mitred end at the corner (u = +-1 scaled per station), square end at the causeway: built station by station.
-        const pos: number[] = [];
-        for (let i = 0; i + 1 < section.length; i++) {
-          const [s0, y0] = section[i]!;
-          const [s1, y1] = section[i + 1]!;
-          const end = (s: number, y: number, u: number) => {
-            const along = Math.abs(u) === 1 ? u * s * tan : u;
-            const p = fortPoint(k, along, s);
-            return [p.x, y, p.z];
-          };
-          const q = [end(s0, y0, from), end(s0, y0, to), end(s1, y1, to), end(s1, y1, from)];
-          pos.push(...q[0]!, ...q[2]!, ...q[1]!, ...q[0]!, ...q[3]!, ...q[2]!);
-        }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        out.push(g);
-      }
-      // The causeway's sides: brick from its paving down to the banks, each side of it.
-      for (const along of [-c, c]) {
-        const pos: number[] = [];
-        for (let i = 0; i + 1 < section.length; i++) {
-          const [s0, y0] = section[i]!;
-          const [s1, y1] = section[i + 1]!;
-          const [p0, p1] = [fortPoint(k, along, s0), fortPoint(k, along, s1)];
-          pos.push(p0.x, 0, p0.z, p1.x, y1, p1.z, p1.x, 0, p1.z, p0.x, 0, p0.z, p0.x, y0, p0.z, p1.x, y1, p1.z);
-        }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        out.push(g);
-      }
+    const b = fortBastion(k);
+    const pos: number[] = [];
+    for (let i = 0; i + 1 < b.length; i++) {
+      const [p, q] = [b[i]!, b[i + 1]!];
+      pos.push(p[0], 0, p[1], q[0], FORT_WALKWAY, q[1], q[0], 0, q[1], p[0], 0, p[1], p[0], FORT_WALKWAY, p[1], q[0], FORT_WALKWAY, q[1]);
     }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.push(g);
+    const mid = bastionMiddle(b);
+    for (let i = 0; i + 1 < b.length; i++) out.push(boxOf(edgeBox(b[i]!, b[i + 1]!, mid, FORT_WALKWAY, FORT_HEIGHT, FORT_PARAPET)));
+  }
+  // The moat's lining: brick banks from the grass down to the floor, inside along the scarp and outside along the
+  // counterscarp (under the causeway too, out of sight between its walls).
+  const scarp = basinInner(FORT_MOAT);
+  out.push(band(scarp, offsetPolygon(scarp, BANK_RUN), 0, FORT_MOAT.floor));
+  out.push(band(fortPolygon(FORT_MOAT.outer), fortPolygon(FORT_MOAT.outer - BANK_RUN), 0, FORT_MOAT.floor));
+  // The causeway's sides: brick from its paving down to the moat's floor, each side of it.
+  const k = FORT_GATE_SIDE;
+  const c = CAUSEWAY_WIDTH / 2;
+  for (const along of [-c, c]) {
+    const [p0, p1] = [fortPoint(k, along, FORT_MOAT.inner), fortPoint(k, along, FORT_MOAT.outer)];
+    const y = FORT_MOAT.floor;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([p0.x, 0, p0.z, p1.x, y, p1.z, p1.x, 0, p1.z, p0.x, 0, p0.z, p0.x, y, p0.z, p1.x, y, p1.z], 3));
+    out.push(g);
   }
   return out.map(brickUVs);
 }
@@ -208,15 +300,17 @@ export function fortTrim(): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
   for (let k = 0; k < FORT_SIDES; k++) {
     const gate = k === FORT_GATE_SIDE;
-    // The walkway's flags along the top, the coping on the parapet, and a granite plinth course at the foot.
+    // The walkway's flags along the top, the coping on the parapet and a granite string course under it between the
+    // bastions' flanks, and a granite plinth course at the foot.
+    const F = FORT_FLANK_AT;
     out.push(solid(sideBox(k, 2 * FORT_HALF_SIDE, 0.12, FORT_WALL - FORT_PARAPET, 0, FORT_APOTHEM - FORT_PARAPET - (FORT_WALL - FORT_PARAPET) / 2, FORT_WALKWAY + 0.06), WALKWAY));
-    out.push(solid(sideBox(k, 2 * FORT_HALF_SIDE + 0.3, 0.18, FORT_PARAPET + 0.2, 0, FORT_APOTHEM - FORT_PARAPET / 2 + 0.05, FORT_HEIGHT + 0.09), GRANITE));
-    out.push(solid(sideBox(k, 2 * FORT_HALF_SIDE + 0.2, 0.25, 0.3, 0, FORT_APOTHEM + 0.1, FORT_WALKWAY - 0.6), GRANITE));
-    for (const [a, b] of gate ? [[-FORT_HALF_SIDE, -FORT_GATE.width / 2 - 0.6], [FORT_GATE.width / 2 + 0.6, FORT_HALF_SIDE]] : [[-FORT_HALF_SIDE, FORT_HALF_SIDE]]) {
-      out.push(solid(sideBox(k, b! - a! + 0.2, 0.7, 0.24, (a! + b!) / 2, FORT_APOTHEM + 0.1, 0.35), GRANITE_DARK));
+    out.push(solid(sideBox(k, 2 * F, 0.18, FORT_PARAPET + 0.2, 0, FORT_APOTHEM - FORT_PARAPET / 2 + 0.05, FORT_HEIGHT + 0.09), GRANITE));
+    out.push(solid(sideBox(k, 2 * F, 0.25, 0.3, 0, FORT_APOTHEM + 0.1, FORT_WALKWAY - 0.6), GRANITE));
+    for (const [a, b] of gate ? [[-F, -FORT_GATE.width / 2 - 0.6], [FORT_GATE.width / 2 + 0.6, F]] : [[-F, F]]) {
+      out.push(solid(sideBox(k, b! - a!, 0.7, 0.24, (a! + b!) / 2, FORT_APOTHEM + 0.1, 0.35), GRANITE_DARK));
     }
-    // Gun ports in the outer face: a row of narrow, dark openings with granite sills.
-    for (const along of [-0.75, -0.4, 0.4, 0.75].map((f) => f * FORT_HALF_SIDE)) {
+    // Gun ports in the outer face: narrow, dark openings with granite sills.
+    for (const along of [-0.5, 0.5].map((f) => f * FORT_HALF_SIDE)) {
       out.push(solid(sideBox(k, 0.8, 1.1, 0.06, along, FORT_APOTHEM + 0.02, 3.4), SHADOW));
       out.push(solid(sideBox(k, 1.2, 0.18, 0.3, along, FORT_APOTHEM + 0.1, 2.78), GRANITE));
     }
@@ -229,18 +323,35 @@ export function fortTrim(): THREE.BufferGeometry[] {
       out.push(solid(sideShape(k, archShape(3.2, 2.4), f * innerHalf, inner - 0.01, -0.01, true), GRANITE_DARK));
     }
     // A gun on the walkway behind each embrasure, its barrel run out over the parapet.
-    for (const a of [-FORT_HALF_SIDE * 0.45, FORT_HALF_SIDE * 0.45]) {
-      const along = a;
-      out.push(solid(sideBox(k, 1.1, 0.5, 1.6, along, FORT_APOTHEM - 2.2, FORT_WALKWAY + 0.37), TIMBER));
-      for (const s of [-0.5, 0.5]) {
-        const wheel = new THREE.CylinderGeometry(0.38, 0.38, 0.1, 12).rotateZ(Math.PI / 2);
-        const c = fortPoint(k, along + s * 1.15, FORT_APOTHEM - 2.2);
-        out.push(solid(wheel.rotateY(-fortSide(k)).translate(c.x, FORT_WALKWAY + 0.38, c.z), IRON));
-      }
-      const barrel = new THREE.CylinderGeometry(0.14, 0.24, 2.6, 12).rotateX(Math.PI / 2 - 0.05);
-      const c = fortPoint(k, along, FORT_APOTHEM - 1.3);
-      out.push(solid(barrel.rotateY(-fortSide(k) + Math.PI).translate(c.x, FORT_WALKWAY + 0.85, c.z), IRON));
+    for (const along of CURTAIN_GUNS) {
+      const at = fortPoint(k, along, FORT_APOTHEM);
+      out.push(...gun(at.x, at.z, fortSide(k), 0));
     }
+  }
+  // The bastions: the walkway's flags over each, coping, string course and plinth along its flanks and faces, a gun
+  // on each face over the parapet, and a sentry box on the salient.
+  for (let b = 0; b < FORT_SIDES; b++) {
+    const line = fortBastion(b);
+    const mid = bastionMiddle(line);
+    const top = new THREE.BufferGeometry();
+    top.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3, 0, 3, 4].flatMap((i) => [line[i]![0], FORT_WALKWAY + 0.12, line[i]![1]]), 3));
+    out.push(solid(upward(top), WALKWAY));
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [p, q] = [line[i]!, line[i + 1]!];
+      out.push(solid(slab(p, q, mid, FORT_HEIGHT, FORT_HEIGHT + 0.18, -0.15, FORT_PARAPET + 0.05), GRANITE));
+      out.push(solid(slab(p, q, mid, FORT_WALKWAY - 0.725, FORT_WALKWAY - 0.475, -0.25, 0.05), GRANITE));
+      out.push(solid(slab(p, q, mid, 0, 0.7, -0.22, 0.02), GRANITE_DARK));
+    }
+    // A gun on each face, a third of the way out from the flank, its barrel over the parapet.
+    for (const [p, q] of [[line[1]!, line[2]!], [line[3]!, line[2]!]] as const) {
+      const [x, z] = [p[0] + (q[0] - p[0]) * 0.4, p[1] + (q[1] - p[1]) * 0.4];
+      // The face's outward heading: square to it, away from the bastion's middle.
+      // (A heading h points along (sin h, -cos h): square to a line running along (cos t, sin t) when h = t.)
+      let heading = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      if (Math.sin(heading) * (x - mid[0]) - Math.cos(heading) * (z - mid[1]) < 0) heading += Math.PI;
+      out.push(...gun(x, z, heading, 0.35));
+    }
+    out.push(...sentryBox(line[2]!, mid));
   }
   // The gate: granite pilasters and an arched head over the opening, and its oak doors swung back against the passage.
   const g = FORT_GATE.width / 2;
@@ -258,17 +369,7 @@ export function fortTrim(): THREE.BufferGeometry[] {
   // Granite kerbs along the causeway's edges over the water.
   for (const s of [-1, 1]) out.push(solid(sideBox(k, 0.35, 0.45, FORT_MOAT.outer - FORT_MOAT.inner + 0.6, s * (c - 0.175), (FORT_MOAT.inner + FORT_MOAT.outer) / 2, 0.225), GRANITE));
   // The moat's floor, dark under the water.
-  const section = moatSection(FORT_MOAT);
-  for (let s = 0; s < FORT_SIDES; s++) {
-    const tan = Math.tan(Math.PI / FORT_SIDES);
-    const [s0, s1] = [section[1]![0], section[2]![0]];
-    const q = [fortPoint(s, -s0 * tan, s0), fortPoint(s, s0 * tan, s0), fortPoint(s, s1 * tan, s1), fortPoint(s, -s1 * tan, s1)];
-    const y = FORT_MOAT.floor + 0.01;
-    const pos = [q[0]!, q[2]!, q[1]!, q[0]!, q[3]!, q[2]!].flatMap((p) => [p.x, y, p.z]);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    out.push(solid(geo, MUD));
-  }
+  out.push(solid(flatRing(fortPolygon(FORT_MOAT.outer - BANK_RUN), offsetPolygon(basinInner(FORT_MOAT), BANK_RUN), FORT_MOAT.floor + 0.01), MUD));
   // The flagstaff in the parade ground, and its flag.
   const C = FORT_CENTRE;
   out.push(solid(new THREE.CylinderGeometry(0.09, 0.16, 15, 10).translate(C.x, 7.5, C.z + 4), POLE));
@@ -284,25 +385,9 @@ export function fortTrim(): THREE.BufferGeometry[] {
   });
 }
 
-/** The moat's water: the ring at its level, less the causeway. */
+/** The moat's water: the ring at its level, from the scarp out to the counterscarp (the causeway stands over it). */
 export function moatWater(): THREE.BufferGeometry {
-  const tan = Math.tan(Math.PI / FORT_SIDES);
-  const [s0, s1] = [FORT_MOAT.inner, FORT_MOAT.outer];
-  const y = FORT_MOAT.surface;
-  const pos: number[] = [];
-  const quad = (q: { x: number; z: number }[]) => pos.push(...[q[0]!, q[2]!, q[1]!, q[0]!, q[3]!, q[2]!].flatMap((p) => [p.x, y, p.z]));
-  const c = CAUSEWAY_WIDTH / 2;
-  for (let k = 0; k < FORT_SIDES; k++) {
-    if (k !== FORT_GATE_SIDE) quad([fortPoint(k, -s0 * tan, s0), fortPoint(k, s0 * tan, s0), fortPoint(k, s1 * tan, s1), fortPoint(k, -s1 * tan, s1)]);
-    else {
-      quad([fortPoint(k, -s0 * tan, s0), fortPoint(k, -c, s0), fortPoint(k, -c, s1), fortPoint(k, -s1 * tan, s1)]);
-      quad([fortPoint(k, c, s0), fortPoint(k, s0 * tan, s0), fortPoint(k, s1 * tan, s1), fortPoint(k, c, s1)]);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
+  return flatRing(fortPolygon(FORT_MOAT.outer), basinInner(FORT_MOAT), FORT_MOAT.surface);
 }
 
 /** Old red brick in running bond: each brick its own shade, the mortar's joints antialiased. */
