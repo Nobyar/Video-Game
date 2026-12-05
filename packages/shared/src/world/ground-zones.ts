@@ -1,4 +1,5 @@
 import { AIRPORT_LANDS } from './isla-larga';
+import { TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
 import { CASINO_GARDEN } from '../casino/geometry';
 import { MARE_LOT } from '../estates/palazzo-mare';
 import { PELICAN_PUMPS } from '../fuel';
@@ -63,7 +64,7 @@ const grids = new WeakMap<BlockLayout, Grid>();
 export function openGround(layout: BlockLayout): Grid {
   const cached = grids.get(layout);
   if (cached) return cached;
-  const lands = layout.lands.filter((l) => l.kind === 'land' && !DOCK_LANDS.includes(l) && l.name !== PALMA_QUAY.name && !BASE_LANDS.some((b) => b.name === l.name) && !AIRPORT_LANDS.includes(l));
+  const lands = layout.lands.filter((l) => l.kind === 'land' && !DOCK_LANDS.includes(l) && l.name !== PALMA_QUAY.name && !BASE_LANDS.some((b) => b.name === l.name) && !AIRPORT_LANDS.includes(l) && !TUNNEL_PORTAL_LANDS.includes(l));
   const x0 = Math.floor(Math.min(...lands.map((l) => l.west)));
   const z0 = Math.floor(Math.min(...lands.map((l) => l.north)));
   const cols = Math.ceil(Math.max(...lands.map((l) => l.east)) - x0) / CELL;

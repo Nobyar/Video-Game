@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gateShelterStatics, GATE_SHELTER, TERMINAL, TERMINAL_DESKS, TERMINAL_ENTRANCE_Z, TERMINAL_GATE_X, TERMINAL_SEATS, terminalShell } from '@game/shared';
 import { paint } from './rental-shack-view';
+import { boardCasings, boardSheet, terminalBoards } from './airport-terminal-boards';
 
 /**
  * The airport terminal (shared world/airport-terminal.ts has the plan and colliders): a white concrete hall with a
@@ -17,7 +18,6 @@ const DESK = 0x35506b;
 const DESK_TOP = 0xd9d9d4;
 const SEAT = 0x2f5d8a;
 const BOARD = 0x10161a;
-const AMBER = 0xe0a030;
 
 const solid = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => paint(g.index ? g.toNonIndexed() : g, color);
 const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: number): THREE.BufferGeometry =>
@@ -58,13 +58,12 @@ export function terminalParts(): THREE.BufferGeometry[] {
     for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 4) out.push(box(x - 0.07, x + 0.07, 1.0, 3.2, s, s + 0.12, FRAME));
   }
   out.push(box(gx0 - 0.2, gx0, 0, doorHead + 0.15, s, s + 0.15, FRAME), box(gx1, gx1 + 0.2, 0, doorHead + 0.15, s, s + 0.15, FRAME), box(gx0, gx1, doorHead, doorHead + 0.2, s, s + 0.15, FRAME));
-  // Inside: the check-in desks (a blue front under a pale top, a divider between positions), the board behind them,
-  // and the seat rows with their backs.
+  // Inside: the check-in desks (a blue front under a pale top, a divider between positions) and the seat rows with
+  // their backs, and the lit boards' casings (their faces are airport-terminal-boards.ts).
   const d = TERMINAL_DESKS;
   out.push(box(d.x0, d.x1, 0, d.top - 0.06, d.z0, d.z1, DESK), box(d.x0 - 0.05, d.x1 + 0.1, d.top - 0.06, d.top, d.z0 - 0.05, d.z1 + 0.05, DESK_TOP));
   for (let z = d.z0; z <= d.z1 + 0.01; z += 3) out.push(box(d.x0, d.x1, d.top, d.top + 0.35, z - 0.04, z + 0.04, TRIM));
-  out.push(box(w + TERMINAL.wall, w + TERMINAL.wall + 0.08, 3.2, 5.4, d.z0, d.z1, BOARD));
-  for (let i = 0; i < 6; i++) out.push(box(w + TERMINAL.wall + 0.08, w + TERMINAL.wall + 0.1, 5.0 - i * 0.32, 5.12 - i * 0.32, d.z0 + 0.5, d.z1 - 0.5 - (i % 3) * 1.4, AMBER));
+  for (const c of boardCasings()) out.push(solid(c, BOARD));
   const b = TERMINAL_SEATS;
   for (const z of b.rows) {
     out.push(box(b.x0, b.x1, b.top - 0.1, b.top, z - b.depth / 2, z + b.depth / 2, SEAT), box(b.x0, b.x1, b.top, b.top + 0.45, z - 0.05, z + 0.05, SEAT));
@@ -159,6 +158,19 @@ export class AirportTerminalView {
     signs.name = 'terminal-signs';
     this.group.add(signs);
     this.materials.push(face);
+
+    // The lit boards inside, glowing from their own sheet (their casings are in the hall's mesh).
+    const glow = new THREE.MeshStandardNodeMaterial({ color: 0x000000, roughness: 0.3, metalness: 0 });
+    const boards = boardSheet();
+    if (boards) {
+      glow.emissiveMap = boards;
+      glow.emissive.set(0xffffff);
+      this.textures.push(boards);
+    } else glow.emissive.set(BOARD);
+    const screens = new THREE.Mesh(terminalBoards(), glow);
+    screens.name = 'terminal-boards';
+    this.group.add(screens);
+    this.materials.push(glow);
   }
 
   update(camera: THREE.Vector3): void {
