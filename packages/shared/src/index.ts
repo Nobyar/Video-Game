@@ -42,6 +42,7 @@ export * from './world/fort-island';
 export * from './world/isla-highway';
 export * from './world/isla-districts';
 export * from './world/isla-homes';
+export * from './world/isla-businesses';
 export * from './world/isla-city';
 export * from './world/airport-interchange';
 export * from './world/airport-hangars';
