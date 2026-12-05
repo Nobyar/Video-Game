@@ -46,7 +46,7 @@ export const isLadderEdge = (e: ShoreEdge): boolean => {
   const len = e.to - e.from;
   // East-facing ends (the East Quay fingers' tips), north-facing ends 3.5 m or more across, and narrow west-facing tips
   // (Isla Larga's marina fingers, which run west from their spine).
-  return len <= 6 && ((e.axis === 'z' && e.out === 1) || (e.axis === 'x' && e.out === -1 && len >= 3.5) || (e.axis === 'z' && e.out === -1 && len <= 3));
+  return len <= 6 && ((e.axis === 'z' && e.out === 1) || (e.axis === 'x' && e.out === -1 && len >= 3.5) || (e.axis === 'z' && e.out === -1 && len >= 1.8 && len <= 3));
 };
 
 export const fixtureAt = (e: ShoreEdge, t: number): DockFixture => (e.axis === 'x' ? { x: t, z: e.at, axis: 'x', out: e.out } : { x: e.at, z: t, axis: 'z', out: e.out });
