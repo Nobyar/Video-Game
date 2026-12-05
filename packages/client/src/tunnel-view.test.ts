@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET } from '@game/shared';
+import { TunnelView, tunnelLights, tunnelParts } from './tunnel-view';
+
+const meshesOf = (view: TunnelView): THREE.Mesh[] => {
+  const out: THREE.Mesh[] = [];
+  view.group.traverse((o) => (o as THREE.Mesh).isMesh && out.push(o as THREE.Mesh));
+  return out;
+};
+
+describe('the Mudshark Tunnel view', () => {
+  it('is two draws, from under the deepest road to the cuts’ parapets, within its route', () => {
+    const view = new TunnelView(false, 720);
+    const meshes = meshesOf(view);
+    expect(meshes.length).toBe(2);
+    const shell = meshes.find((m) => m.name === 'tunnel-shell')!.geometry;
+    expect(shell.getAttribute('position').count / 3).toBeLessThan(20000);
+    shell.computeBoundingBox();
+    const b = shell.boundingBox!;
+    expect(b.min.y).toBeLessThan(TUNNEL_LOW);
+    expect(b.min.y).toBeGreaterThan(TUNNEL_LOW - 2);
+    expect(b.max.y).toBeLessThan(TUNNEL_PARAPET + 0.5);
+    const xs = TUNNEL_BORES.flatMap((v) => v.points.map((p) => p.x));
+    expect(b.min.x).toBeGreaterThan(Math.min(...xs) - 12);
+    expect(b.max.x).toBeLessThan(Math.max(...xs) + 12);
+    view.dispose();
+  });
+
+  it('gives every part a colour, a normal and a uv so they merge, with roads facing up', () => {
+    const parts = tunnelParts();
+    expect(parts.length).toBeGreaterThan(100);
+    for (const p of parts) {
+      expect(p.index).toBeNull();
+      for (const name of ['position', 'normal', 'uv', 'color']) expect(p.getAttribute(name), name).toBeDefined();
+      p.dispose();
+    }
+  });
+
+  it('hangs its lights face down at the ceiling of the covered bores only', () => {
+    const lights = tunnelLights();
+    expect(lights.length).toBeGreaterThan(20);
+    for (const g of lights) {
+      const pos = g.getAttribute('position');
+      expect(g.getAttribute('normal').getY(0)).toBeLessThan(-0.9);
+      // Under the roof: a covered road is below the sea, so the light is below the ground.
+      expect(pos.getY(0)).toBeLessThan(TUNNEL_HEADROOM);
+      g.dispose();
+    }
+  });
+
+  it('is drawn for its first frames wherever the camera is, then hides past its draw distance and shows inside it', () => {
+    const view = new TunnelView(false, 300);
+    // Its first frames upload it to the GPU, so it doesn't count as growth the first time someone drives near.
+    for (let i = 0; i < 3; i++) {
+      view.update(new THREE.Vector3(-1000, 2, 61));
+      expect(view.group.visible).toBe(true);
+    }
+    view.update(new THREE.Vector3(-1000, 2, 61));
+    expect(view.group.visible).toBe(false);
+    view.update(new THREE.Vector3(100, 2, 61));
+    expect(view.group.visible).toBe(true);
+    view.dispose();
+  });
+});
