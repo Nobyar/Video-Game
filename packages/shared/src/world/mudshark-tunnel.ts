@@ -1,6 +1,6 @@
 import { buildViaduct, planPath, verticalProfile, ViaductIndex, viaductRuns, type Viaduct, type ViaductPoint } from '../viaduct';
 import { runQuat } from '../viaduct-physics';
-import type { Land } from './block';
+import type { Land, Ramp } from './block';
 import { AIRPORT_ISLAND } from './isla-larga';
 
 const AIRPORT_NORTH_SHORE = AIRPORT_ISLAND.north;
@@ -282,4 +282,58 @@ export function tunnelSeawallGaps(): TunnelSeawallGap[] {
     }
     return { at: z, from: from - 0.5, to: to + 0.5, top: low + TUNNEL_COVER };
   });
+}
+
+/**
+ * Traffic's lanes through the tunnel, one per bore (lanes.ts joins each end to the street lane heading the same way:
+ * street 61 at the mainland, where the way in waits for avenue 32's lights, and the kerb road at the airport). They are the highway's network, like the interchange's
+ * ramps: the city's own cars stay in the city, and the tunnel's cars are its own (server traffic.ts).
+ */
+export const TUNNEL_RAMPS: readonly Ramp[] = TUNNEL_BORES.map((viaduct) => ({
+  viaduct,
+  laneFrom: 1,
+  laneTo: viaduct.s.at(-1)! - 1,
+  speed: TUNNEL_SPEED,
+  ...(viaduct === TUNNEL_TO_AIRPORT ? { signalled: true } : {}),
+}));
+
+/** A sign over a bore's mouth: its face's centre, which way it faces (unit, towards the traffic coming in) and size (m). */
+export interface TunnelSign {
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The green "Mudshark Tunnel" signs: one over the mouth of each bore where traffic goes in under the roof, on the
+ * portal's headwall (between the roof's underside and the parapet), facing down the cut at the cars coming in.
+ */
+export function tunnelSigns(): TunnelSign[] {
+  const out: TunnelSign[] = [];
+  for (const v of TUNNEL_BORES) {
+    for (let i = 0; i + 1 < v.points.length; i++) {
+      const [a, b] = [v.points[i]!, v.points[i + 1]!];
+      if (tunnelCutAt(a.x, a.z) < 0 || tunnelCutAt(b.x, b.z) >= 0 || b.h > -0.3) continue;
+      // Where the bore leaves the cut, between a (in it) and b (under the roof).
+      let [lo, hi] = [0, 1];
+      for (let k = 0; k < 30; k++) {
+        const t = (lo + hi) / 2;
+        if (tunnelCutAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) >= 0) lo = t;
+        else hi = t;
+      }
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const [dx, dz] = [(b.x - a.x) / len, (b.z - a.z) / len];
+      const [x, z, h] = [a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo, a.h + (b.h - a.h) * lo];
+      const [y0, y1] = [h + TUNNEL_HEADROOM, TUNNEL_PARAPET];
+      const size = Math.min(1.8, y1 - y0 - 0.2);
+      // On the headwall's face (it stands on the cut's end, TUNNEL_WALL thick), a hand's width proud of it.
+      const off = TUNNEL_WALL / 2 + 0.06;
+      out.push({ x: x - dx * off, y: (y0 + y1) / 2, z: z - dz * off, nx: -dx, nz: -dz, w: 6.4, h: size });
+    }
+  }
+  return out;
 }
