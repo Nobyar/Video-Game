@@ -1408,6 +1408,14 @@ The owner's brief (2026-12-04): a long fixed highway east from the mainland to a
 
 **Owner changes to the brief:** the crossing is 0.75 mi (1,207 m) shorter than the first drawing, so Isla Larga moves west by that much. The airport interchange in the first drawing is dropped and redesigned below. The work starts from `main`, not from the earlier local branch.
 
+**Owner change, 2026-12-05: the bridge cut to a tenth (built).** The crossing is now 455 m, not 4,550 m: Isla Larga moved another 4,095 m west (`ISLA_SHIFT` -5302 in `shared/world/isla-larga.ts`, west shore x 498), its east avenue on the airport drawbridge's line (x 680). What that changed, superseding the geometry below:
+
+- **One deck, no gaps.** Both carriageways ride one 30.1 m viaduct (`HIGHWAY_DECK`): a 2.5 m sidewalk each side behind a low barrier, a low jersey median, F-shape parapets with a rail at the edges. The median and sidewalk barriers are 0.8 m, under a jump (`Viaduct.dividers`, colliders in `viaduct-physics.ts`), so nobody falls between the lanes and anyone can hop across.
+- **Low girder bridge.** A rounded hump (+4.9 m, 4 km crest, 2.9 % grades) that the small boats pass under mid-span, on piers every 60 m with a 90 m span over the reef wall's dive site. The cable-stayed span, pylons, cruise channel and aviation lights are gone; the open sea east of the island is the deep water now (`BAY_BOUNDS` east 1070).
+- **No interchange.** The trumpet's ramps would have stood on the island. The airport is reached over the highway, down Isla Larga's east avenue and over the drawbridge, which lands on the island's south beach (`AIRPORT_BRIDGE` z 145..240; the old landing is gone). `airport-interchange.ts` became `airport-roads.ts` (the forecourt roads).
+- **Highway traffic** spawns 170 to 270 m from players (`HIGHWAY_SPAWN_AWAY`) on the short bridge.
+- **Fixed on the way:** standing on the deck where it passes over Boomer Key's beach shelf dropped people through into the water (`physics.slopeAt` now yields to a viaduct under the feet).
+
 #### What main has today (and what the brief assumed)
 
 - **No airport island exists on main.** The brief's "existing" airport (x 160..750, z 240..445) came from the earlier local branch. This plan builds it new, as a placeholder: made land, runway, apron road and the drawbridge. It sits past today's south sea wall (z 428).

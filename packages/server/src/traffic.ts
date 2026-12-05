@@ -132,8 +132,10 @@ export const HIGHWAY_CARS = 6;
 const HIGHWAY_NEAR = 450;
 /** Only players out on the crossing (this far from either end of it, m) bring its cars: round the towns at its ends they'd
  * only drive off it into the streets, to be retired and made again (churn the 0.5 CPU tick can't afford). */
-const HIGHWAY_SHORE = 150;
+const HIGHWAY_SHORE = 60;
 const HIGHWAY_FORGET = 700;
+/** How far from every player the highway's cars appear (m): out of sight round the hump of the 455 m bridge, or at its far end. */
+const HIGHWAY_SPAWN_AWAY = 170;
 /** A highway car that has driven off the highway into a town is retired once no player is this close (m): out of sight. */
 const HIGHWAY_OFF_FORGET = 120;
 /** Police patrol cars among the traffic when the police are on. */
@@ -313,12 +315,12 @@ export class Traffic {
       const along = (p.x - lane.ax) * lane.dx + (p.z - lane.az) * lane.dz;
       const off = Math.abs((p.x - lane.ax) * -lane.dz + (p.z - lane.az) * lane.dx);
       if (off > HIGHWAY_NEAR || along < -HIGHWAY_NEAR || along > lane.length + HIGHWAY_NEAR) continue;
-      const s = along + (this.highwayRng.next() < 0.5 ? -1 : 1) * (350 + this.highwayRng.next() * 200);
+      const s = along + (this.highwayRng.next() < 0.5 ? -1 : 1) * (HIGHWAY_SPAWN_AWAY + this.highwayRng.next() * 100);
       if (s < 20 || s > lane.length - 20) continue;
       const x = lane.ax + lane.dx * s;
       const z = lane.az + lane.dz * s;
-      if (this.nearestPlayer(x, z) < 300) continue;
-      if (this.spawn(lane, s, false, 300)) {
+      if (this.nearestPlayer(x, z) < HIGHWAY_SPAWN_AWAY) continue;
+      if (this.spawn(lane, s, false, HIGHWAY_SPAWN_AWAY)) {
         this.highwayCars++;
         return;
       }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { onLand } from './block';
 import { CITY } from './city';
+import { AIRPORT_SPUR_X } from './isla-larga';
 import { MAINLAND } from './mainland';
 import { mapPois, mapRoadGraph, PoiKind } from './map';
 import { CITY_WITH_BASE, MILITARY_ISLAND } from './military';
@@ -102,7 +103,7 @@ describe('routes', () => {
     }
   });
 
-  it('routes across the high bridge to Isla Larga, and up the ramps and over the drawbridge to the airport', () => {
+  it('routes over the bridge to Isla Larga, and on across the island and over the drawbridge to the airport', () => {
     const full = mapRoadGraph(CITY);
     const pois = mapPois(CITY);
     const isla = pois.find((p) => p.id === 'isla-larga')!;
@@ -110,13 +111,14 @@ describe('routes', () => {
     expect(isla && airport).toBeTruthy();
     const toIsla = routeAlongRoads(full, spawn, isla)!;
     expect(toIsla, 'a road route to Isla Larga').not.toBeNull();
-    // Along the highway: the route runs out past the channel on z -9.
-    expect(toIsla.points.some((p) => p.x > 2600 && p.z === -9)).toBe(true);
+    // Along the highway: the route runs out over the water on z -9.
+    expect(toIsla.points.some((p) => p.x > 300 && p.z === -9)).toBe(true);
     const toAirport = routeAlongRoads(full, spawn, airport)!;
     expect(toAirport, 'a road route to the airport').not.toBeNull();
-    // Out along the highway and down a ramp: points off the road strips, south of the highway, before the spur.
-    expect(toAirport.points.some((p) => p.z < -30 || (p.z > 0 && p.z < 120 && p.x > 600))).toBe(true);
-    expect(toAirport.length).toBeLessThan(2500);
+    // Over the highway, then south down Isla Larga's east avenue and over the drawbridge on x 680.
+    expect(toAirport.points.some((p) => p.x > 300 && p.z === -9)).toBe(true);
+    expect(toAirport.points.some((p) => p.x === AIRPORT_SPUR_X && p.z > 100)).toBe(true);
+    expect(toAirport.length).toBeLessThan(1500);
     // The street-only graph can't get there at all.
     expect(routeAlongRoads(g, spawn, airport)).toBeNull();
   });

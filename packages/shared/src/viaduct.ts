@@ -16,6 +16,18 @@ export const VIADUCT_STEP = 4;
  * at speed rises a fraction of this in a tick, and the lowest road over another clears it by several metres.
  */
 export const LEVEL_STEP = 1.5;
+/**
+ * A low barrier standing on a viaduct's deck between its edges: a median, or the one between a road and its sidewalk.
+ * It runs along the centreline `offset` metres to the right, `width` thick and `height` tall, from s0 to s1.
+ */
+export interface Divider {
+  offset: number;
+  width: number;
+  height: number;
+  s0: number;
+  s1: number;
+}
+
 /** Barrier height over the road (m): a concrete parapet with a rail, as on the bascule bridges. */
 export const VIADUCT_BARRIER = 1.1;
 /** A barrier's thickness (m), standing inside the road width's edge. */
@@ -51,6 +63,8 @@ export interface Viaduct {
   closed?: boolean;
   /** A tunnel's bore (world/mudshark-tunnel.ts): under the ground and the sea, with no piers and nothing to sail under. */
   tunnel?: true;
+  /** Low barriers on the deck between its edges (a median, a sidewalk's kerb barrier): solid, but low enough to jump. */
+  dividers?: readonly Divider[];
 }
 
 /** A road under the wheels: which viaduct, where along it, its height and the slope along it. */
@@ -166,6 +180,7 @@ export interface ViaductSpec {
   depth: number;
   gaps?: readonly BarrierGap[];
   closed?: boolean;
+  dividers?: readonly Divider[];
 }
 
 export function buildViaduct(spec: ViaductSpec): Viaduct {
@@ -176,7 +191,7 @@ export function buildViaduct(spec: ViaductSpec): Viaduct {
     s.push(run);
     return { x: p.x, z: p.z, h: spec.height(run, p.x, p.z) };
   });
-  return { id: spec.id, points, s, width: spec.width, depth: spec.depth, gaps: spec.gaps ?? [], ...(spec.closed ? { closed: true } : {}) };
+  return { id: spec.id, points, s, width: spec.width, depth: spec.depth, gaps: spec.gaps ?? [], ...(spec.closed ? { closed: true } : {}), ...(spec.dividers?.length ? { dividers: spec.dividers } : {}) };
 }
 
 /** The index's cell size (m). */

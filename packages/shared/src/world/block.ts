@@ -189,9 +189,9 @@ export interface ShoreEdge {
 /** Every land's edges, minus the stretches another land continues across (a causeway's ends, a beach's join). */
 /**
  * Where a road leaves the land onto a structure and the seawall stops for it: the Isla Larga highway's mouth on the
- * mainland's east shore (its two carriageways, z -21.1..3.1; isla-highway.ts checks it matches).
+ * mainland's east shore (its whole deck, sidewalks and all, z -24.05..6.05; isla-highway.test.ts checks it matches).
  */
-export const SEAWALL_OPENINGS: readonly { axis: 'x' | 'z'; at: number; from: number; to: number }[] = [{ axis: 'z', at: 43, from: -21.1, to: 3.1 }];
+export const SEAWALL_OPENINGS: readonly { axis: 'x' | 'z'; at: number; from: number; to: number }[] = [{ axis: 'z', at: 43, from: -24.05, to: 6.05 }];
 
 export function shoreEdges(lands: readonly Land[]): ShoreEdge[] {
   const edges: ShoreEdge[] = [];
