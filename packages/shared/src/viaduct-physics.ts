@@ -1,4 +1,4 @@
-import { beachProfile, BEACH_REACH, distanceOut } from './water';
+import { beachProfile, BEACH_REACH, distanceOut, LAND_REACH } from './water';
 import type { Land } from './world/block';
 import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductRuns, type Viaduct } from './viaduct';
 
@@ -141,10 +141,16 @@ function buildIsleField(l: Land): IsleField {
 /**
  * distanceOut for every point of the field's grid at once, the same numbers it gives (polygonDistance's own crossing
  * and edge arithmetic), without walking the whole coast for each point: inside the coast is 0 (crossings found once a
- * grid line), and outside only the edges bucketed in rings round the point, out to the nearest. NaN where no edge is
+ * grid line), and outside only the edges bucketed in rings round the point, out to the nearest (or, past FLAT_FLOOR, any
+ * distance past it: the same ground). NaN where no edge is
  * found at all, for distanceOut itself to answer.
  */
 const NONE: readonly number[] = [];
+/**
+ * How far out (m) beachProfile still changes: past both the shelf's reach and the beach's, it is the flat sea floor, so
+ * a grid point with no coast this near needs no nearer edge (Cayo Pilar's bays left points 150 m from any, 1.2 s cold).
+ */
+const FLAT_FLOOR = Math.max(LAND_REACH, BEACH_REACH) + 1;
 function coastDistances(poly: readonly (readonly [number, number])[], x0: number, z0: number, rows: number, cols: number): Float64Array {
   const step = ISLE_FIELD_STEP;
   const cell = 8;
@@ -198,6 +204,11 @@ function coastDistances(poly: readonly (readonly [number, number])[], x0: number
           }
         // Every edge within r cells of the point's own cell has been measured: anything nearer than r * cell is found.
         if (best <= r * cell) break;
+        // Nothing within FLAT_FLOOR: the ground there is the flat sea floor whatever the distance, so stop looking.
+        if (r * cell >= FLAT_FLOOR) {
+          best = FLAT_FLOOR + cell;
+          break;
+        }
       }
       out[ix * cols + jz] = best <= maxRing * cell ? best : NaN;
     }
