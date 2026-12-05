@@ -3,7 +3,7 @@ import { initPhysics, PhysicsWorld } from '../physics';
 import { CITY } from './city';
 import { BOARDWALK, BOARDWALK_FIXTURES, BOARDWALK_LENGTH, BOARDWALK_LINE, BOARDWALK_STEPS, inwardOf, islaBoardwalkStatics, promenadeEdgeX } from './isla-boardwalk';
 import { ISLA_EAST_SHORE, inland, roadBand } from './isla-districts';
-import { ISLA_AV_EAST, ISLA_ROADS } from './isla-larga';
+import { ISLA_AV_EAST, ISLA_ROADS, ISLA_X } from './isla-larga';
 import { ISLA_BEACH_SETS, LIFEGUARD_STANDS } from './isla-beach';
 import { islaStatics } from './isla-city';
 
@@ -34,7 +34,7 @@ describe("Isla Larga's boardwalk", () => {
 
   it('keeps the beach furniture and the stands off the deck, and has ways down to the sand', () => {
     expect(BOARDWALK_STEPS.length).toBeGreaterThanOrEqual(4);
-    for (const s of [...ISLA_BEACH_SETS, ...LIFEGUARD_STANDS]) if (s.x > 4800 && s.z > -78 && s.z < 62) expect(inland(s.x, s.z)).toBeLessThan(BOARDWALK.inland - 1.5);
+    for (const s of [...ISLA_BEACH_SETS, ...LIFEGUARD_STANDS]) if (s.x > ISLA_X + 207 && s.z > -78 && s.z < 62) expect(inland(s.x, s.z)).toBeLessThan(BOARDWALK.inland - 1.5);
   });
 
   it('makes the benches and lamp posts solid', () => {

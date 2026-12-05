@@ -1,6 +1,7 @@
 import type { StaticBox } from '../casino/geometry';
 import type { BeachSet } from '../leisure/beach';
-import { ISLA_LARGA, ISLA_OUTLINE } from './isla-larga';
+import { ISLA_LARGA, ISLA_OUTLINE, ISLA_X } from './isla-larga';
+import { ISLA_AIRPORT_ROAD_CLEAR } from './isla-sports';
 import { islaHash, inland } from './isla-districts';
 
 /**
@@ -18,9 +19,13 @@ export const ISLA_SETS_INLAND = 4.5;
 /** Spacing along the shore between sets (m). */
 export const ISLA_SETS_STEP = 7;
 
-/** The stretches of coast that get furniture: the east beach and the south beach (by the coast points' position). */
-const onEastBeach = (x: number, z: number): boolean => x > 4805 && z > -75 && z < 60;
-const onSouthBeach = (x: number, z: number): boolean => z > 115 && x > 4670 && x < 4800;
+/**
+ * The stretches of coast that get furniture: the east beach and the south beach (by the coast points' position). The
+ * south beach leaves the airport road's landing (ISLA_AIRPORT_ROAD_CLEAR, with 3 m for a set's spread) bare.
+ */
+const onEastBeach = (x: number, z: number): boolean => x > ISLA_X + 212 && z > -75 && z < 60;
+const onAirportRoad = (x: number): boolean => x > ISLA_AIRPORT_ROAD_CLEAR.west - 3 && x < ISLA_AIRPORT_ROAD_CLEAR.east + 3;
+const onSouthBeach = (x: number, z: number): boolean => z > 115 && x > ISLA_X + 77 && x < ISLA_X + 207 && !onAirportRoad(x);
 
 /** A point `d` m inland of the coast at outline index i, and the outward normal there. */
 function shorePoint(i: number, d: number): { x: number; z: number; nx: number; nz: number } {
@@ -76,7 +81,7 @@ export const LIFEGUARD_STANDS: readonly LifeguardStand[] = (() => {
   const wanted = [
     (x: number, z: number) => onEastBeach(x, z) && z < -40,
     (x: number, z: number) => onEastBeach(x, z) && z > 30,
-    (x: number, z: number) => onSouthBeach(x, z) && x > 4725,
+    (x: number, z: number) => onSouthBeach(x, z) && x > ISLA_X + 132,
   ];
   for (const want of wanted) {
     const i = ISLA_OUTLINE.findIndex(([x, z]) => want(x, z));

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
 import { CITY } from './city';
-import { ISLA_CLUBHOUSE, ISLA_COURTS, ISLA_FLOODLIGHTS, ISLA_GOAL, ISLA_GOALS, ISLA_PITCH, ISLA_SPORTS_BOUNDS, ISLA_STAND, ISLA_TENNIS, PITCH_RUNOFF, TENNIS_GATE_X, islaSportsStatics } from './isla-sports';
+import { ISLA_CLUBHOUSE, ISLA_COURTS, ISLA_FLOODLIGHTS, ISLA_GOAL, ISLA_GOALS, ISLA_PITCH, ISLA_SPORTS_BOUNDS, ISLA_STAND, ISLA_TENNIS, PITCH_RUNOFF, TENNIS_GATE_X, ISLA_AIRPORT_ROAD_CLEAR, islaSportsStatics } from './isla-sports';
 import { ISLA_SPORTS, inland, overlaps, roadBand, type Area } from './isla-districts';
 import { ISLA_ROADS } from './isla-larga';
 import { ISLA_HOMES } from './isla-homes';
@@ -14,8 +14,18 @@ beforeAll(() => initPhysics());
 const corners = (a: Area): [number, number][] => [[a.west, a.north], [a.east, a.north], [a.west, a.south], [a.east, a.south]];
 
 describe("Isla Larga's sports park", () => {
-  it('lays out a regulation-size pitch, two courts, a tennis court and a clubhouse in the sports district, on dry ground and apart', () => {
-    expect(ISLA_PITCH.east - ISLA_PITCH.west).toBeGreaterThanOrEqual(90);
+  it('keeps the east avenue\'s run south to the airport drawbridge clear: nets, run-off, masts and buildings stay out of it', () => {
+    const { west, east } = ISLA_AIRPORT_ROAD_CLEAR;
+    const clear = (x0: number, x1: number): boolean => x1 <= west || x0 >= east;
+    expect(clear(ISLA_PITCH.west, ISLA_PITCH.east + Math.max(PITCH_RUNOFF, ISLA_GOAL.depth))).toBe(true);
+    for (const m of ISLA_FLOODLIGHTS) expect(clear(m.x - 0.5, m.x + 0.5)).toBe(true);
+    for (const a of [ISLA_TENNIS, ISLA_CLUBHOUSE, ISLA_STAND, ...ISLA_COURTS]) expect(clear(a.west, a.east)).toBe(true);
+    for (const b of islaSportsStatics()) expect(clear(b.x - b.hx, b.x + b.hx)).toBe(true);
+  });
+
+
+  it('lays out a park-size pitch (82 by 46), two courts, a tennis court and a clubhouse in the sports district, on dry ground and apart', () => {
+    expect(ISLA_PITCH.east - ISLA_PITCH.west).toBeGreaterThanOrEqual(82);
     expect(ISLA_PITCH.south - ISLA_PITCH.north).toBeGreaterThanOrEqual(45);
     const parts: Area[] = [
       { west: ISLA_PITCH.west - PITCH_RUNOFF, east: ISLA_PITCH.east + PITCH_RUNOFF, north: ISLA_PITCH.north - PITCH_RUNOFF, south: ISLA_PITCH.south + PITCH_RUNOFF },

@@ -5,16 +5,24 @@ import { loungerAt } from '../leisure/beach';
 import { CITY } from './city';
 import { ISLA_BEACH_SETS, LIFEGUARD_STAND, LIFEGUARD_STANDS, islaBeachStatics, lifeguardBox } from './isla-beach';
 import { inland } from './isla-districts';
-import { ISLA_OUTLINE } from './isla-larga';
+import { ISLA_LARGA, ISLA_OUTLINE, ISLA_X } from './isla-larga';
+import { ISLA_AIRPORT_ROAD_CLEAR } from './isla-sports';
 import { polygonDistance } from './block';
 import { islaStatics } from './isla-city';
 
 beforeAll(() => initPhysics());
 
 describe("Isla Larga's beach furniture", () => {
+  it('leaves the airport road\'s landing on the south shore bare', () => {
+    const { west, east } = ISLA_AIRPORT_ROAD_CLEAR;
+    for (const s of ISLA_BEACH_SETS) for (const p of [s, loungerAt(s, 0), loungerAt(s, 1)]) expect(p.x < west - 1 || p.x > east + 1, `${p.x} ${p.z}`).toBe(true);
+    for (const l of LIFEGUARD_STANDS) expect(l.x < west - 2 || l.x > east + 2).toBe(true);
+  });
+
+
   it('lines the east and south beaches with umbrella sets on the dry sand, spaced apart', () => {
     expect(ISLA_BEACH_SETS.length).toBeGreaterThanOrEqual(18);
-    expect(ISLA_BEACH_SETS.some((s) => s.x > 4805)).toBe(true);
+    expect(ISLA_BEACH_SETS.some((s) => s.x > ISLA_X + 212)).toBe(true);
     expect(ISLA_BEACH_SETS.some((s) => s.z > 115)).toBe(true);
     for (const s of ISLA_BEACH_SETS) {
       for (const p of [s, loungerAt(s, 0), loungerAt(s, 1)]) {
@@ -36,7 +44,7 @@ describe("Isla Larga's beach furniture", () => {
   });
 
   it('makes the sets knockable props, after Harbor Key\'s and in set order', () => {
-    const props = knockableProps(CITY).filter((p) => (p.kind === PropKind.Lounger || p.kind === PropKind.Umbrella) && p.x > 4500);
+    const props = knockableProps(CITY).filter((p) => (p.kind === PropKind.Lounger || p.kind === PropKind.Umbrella) && p.x > ISLA_LARGA.west - 10);
     expect(props).toHaveLength(ISLA_BEACH_SETS.length * 3);
     ISLA_BEACH_SETS.forEach((s, i) => {
       const u = props[i * 3 + 2]!;
