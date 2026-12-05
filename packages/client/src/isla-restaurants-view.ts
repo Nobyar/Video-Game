@@ -30,13 +30,13 @@ const WHITE = 0xf5f3ee;
 export const RESTAURANT_SIGN = { height: 0.8, y: ISLA_RESTAURANT.height - 0.1 } as const;
 const SHEET = { width: 1024, row: 128 } as const;
 
-const solid = (w: number, h: number, d: number, x: number, y: number, z: number, color: number): THREE.BufferGeometry =>
+export const solid = (w: number, h: number, d: number, x: number, y: number, z: number, color: number): THREE.BufferGeometry =>
   paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed(), color);
-const disc = (r: number, h: number, x: number, y: number, z: number, color: number, sides = 12): THREE.BufferGeometry =>
+export const disc = (r: number, h: number, x: number, y: number, z: number, color: number, sides = 12): THREE.BufferGeometry =>
   paint(new THREE.CylinderGeometry(r, r, h, sides).translate(x, y, z).toNonIndexed(), color);
 
 /** A chair facing +x or -x (`facing`), seat 0.45 m up. */
-function chair(x: number, z: number, facing: 1 | -1, color: number): THREE.BufferGeometry[] {
+export function chair(x: number, z: number, facing: 1 | -1, color: number): THREE.BufferGeometry[] {
   return [
     solid(0.42, 0.05, 0.42, x, 0.45, z, color),
     solid(0.04, 0.45, 0.42, x - facing * 0.19, 0.7, z, color),
@@ -45,7 +45,7 @@ function chair(x: number, z: number, facing: 1 | -1, color: number): THREE.Buffe
 }
 
 /** A round table with its pedestal. */
-const table = (x: number, z: number, top: number): THREE.BufferGeometry[] => [
+export const table = (x: number, z: number, top: number): THREE.BufferGeometry[] => [
   disc(DINING_TABLE.radius, 0.04, x, DINING_TABLE.height - 0.02, z, top, 16),
   disc(0.05, DINING_TABLE.height - 0.04, x, (DINING_TABLE.height - 0.04) / 2, z, DARK, 6),
   disc(0.25, 0.03, x, 0.015, z, DARK, 10),
