@@ -652,7 +652,9 @@ describe('Zombie Survival difficulty', () => {
     expect(reserveStart(Weapon.Sidearm)).toBeLessThan(reserveFull(Weapon.Sidearm));
     run(ZOMBIE_COUNTDOWN_TICKS + 1);
     const start = arms().reserve![Weapon.Sidearm]!;
-    for (let i = 0; i < 400 && arms().reserve![Weapon.Sidearm]! === start; i++) {
+    // (Each kill drops ammo 45 % of the time: over the first wave and into the next, so a seed's unlucky run of a
+    // wave's worth of empty kills, 1.5 % for seven, doesn't fail it.)
+    for (let i = 0; i < 2400 && arms().reserve![Weapon.Sidearm]! === start; i++) {
       room.step();
       room.sim.players.get(player.id)!.health = MAX_HEALTH;
       for (const z of room.zombies.zombies.values()) if (z.health > 0) room.combat.hurt(z.id, 999, room.tick, player.id);

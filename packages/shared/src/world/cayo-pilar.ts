@@ -7,11 +7,11 @@ import { regionCoast, type FarRegion } from './regions';
  * inside the coast and a beach all round shelving into the bay. About 550 m east-west and 330 m north-south, its west
  * shore 290 m out from the mainland's bayfront and its east shore 300 m short of Isla Larga.
  *
- * The highway crosses it high (isla-highway.ts lifts the deck over the island), so the island's streets pass under it:
- * a frontage street along each side of the highway, where the ramps come down, four avenues across the island, and a
- * street along the north and the south shore. Every end is a T or a corner into another, so traffic loops with no dead
- * end. The airport's drawbridge leaves from the island's south shore on the third avenue (AIRPORT_SPUR_X), which
- * carries on south over it.
+ * The highway crosses it high (isla-highway.ts lifts the deck over the island): a frontage street along each side of
+ * it, end streets and a middle avenue passing under it (where the ramps come down, a diamond), two more avenues out to
+ * the shores, and a street along the north and the south shore. Every end is a T or a corner into another, so traffic
+ * loops with no dead end. The airport's drawbridge leaves from the island's south shore (AIRPORT_SPUR_X), from a T on
+ * its south street.
  *
  * Kept clear: the debris-field dive site off the plateau's edge (x 292, z -205; the north-west shore stays 50 m from
  * its furthest containers, so their seabed is the deep's as before), Boomer Key and the Mudshark Tunnel's
@@ -64,15 +64,21 @@ export const PILAR_ST_SOUTH = 105;
  */
 export const PILAR_FRONTAGE_NORTH = CROSSING - 38;
 export const PILAR_FRONTAGE_SOUTH = CROSSING + 38;
-/** The avenues across the island (x), west to east. The third is the airport's: it carries on over the drawbridge. */
-export const PILAR_AVENUES: readonly number[] = [425, 550, 680, 805];
-/** The short streets closing the frontage streets' ends, under the highway (x). */
+/**
+ * The streets that pass under the highway (x): the end streets closing the frontage streets' ends, and the middle
+ * avenue, where the ramps come down either side (the diamond: pilar-ramps.ts). Only these cross under; elsewhere the
+ * ramps run low beside the deck.
+ */
 export const PILAR_END_WEST = 362;
 export const PILAR_END_EAST = 852;
+export const PILAR_MIDDLE = 607;
+export const PILAR_UNDERPASSES: readonly number[] = [PILAR_END_WEST, PILAR_MIDDLE, PILAR_END_EAST];
+/** The avenues (x), west to east: the middle one runs shore to shore under the highway; the others stop at the frontage streets. */
+export const PILAR_AVENUES: readonly number[] = [485, PILAR_MIDDLE, 730];
 
 const W = PILAR_STREET_WIDTH;
 const H = W / 2;
-const [AV1, , , AV4] = PILAR_AVENUES as [number, number, number, number];
+const [AV1, , AV3] = PILAR_AVENUES as [number, number, number];
 export const CAYO_PILAR_ROADS: readonly Road[] = [
   // The frontage streets, the island's spine either side of the highway, from end street to end street.
   { axis: 'ew', at: PILAR_FRONTAGE_NORTH, width: W, from: PILAR_END_WEST - H, to: PILAR_END_EAST + H },
@@ -81,10 +87,15 @@ export const CAYO_PILAR_ROADS: readonly Road[] = [
   { axis: 'ns', at: PILAR_END_WEST, width: W, from: PILAR_FRONTAGE_NORTH - H, to: PILAR_FRONTAGE_SOUTH + H, underpass: true },
   { axis: 'ns', at: PILAR_END_EAST, width: W, from: PILAR_FRONTAGE_NORTH - H, to: PILAR_FRONTAGE_SOUTH + H, underpass: true },
   // The shore streets, between the outer avenues.
-  { axis: 'ew', at: PILAR_ST_NORTH, width: W, from: AV1 - H, to: AV4 + H },
-  { axis: 'ew', at: PILAR_ST_SOUTH, width: W, from: AV1 - H, to: AV4 + H },
-  // The avenues, shore street to shore street, under the highway.
-  ...PILAR_AVENUES.map((x): Road => ({ axis: 'ns', at: x, width: W, from: PILAR_ST_NORTH - H, to: PILAR_ST_SOUTH + H, underpass: true })),
+  { axis: 'ew', at: PILAR_ST_NORTH, width: W, from: AV1 - H, to: AV3 + H },
+  { axis: 'ew', at: PILAR_ST_SOUTH, width: W, from: AV1 - H, to: AV3 + H },
+  // The middle avenue, shore street to shore street, under the highway.
+  { axis: 'ns', at: PILAR_MIDDLE, width: W, from: PILAR_ST_NORTH - H, to: PILAR_ST_SOUTH + H, underpass: true },
+  // The outer avenues, each in two halves: shore street to frontage street, north and south.
+  ...[AV1, AV3].flatMap((x): Road[] => [
+    { axis: 'ns', at: x, width: W, from: PILAR_ST_NORTH - H, to: PILAR_FRONTAGE_NORTH + H },
+    { axis: 'ns', at: x, width: W, from: PILAR_FRONTAGE_SOUTH - H, to: PILAR_ST_SOUTH + H },
+  ]),
 ];
 
 /** The strip under the highway's deck (z), parapet to parapet: the streets cross it, and the camp lives in it. */

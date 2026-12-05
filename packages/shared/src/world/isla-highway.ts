@@ -2,7 +2,7 @@ import { buildViaduct, planPath, verticalProfile, VIADUCT_BARRIER_WIDTH, VIADUCT
 import { WATER_LEVEL } from '../water';
 import { insideLand, type Road } from './block';
 import { CROSSING_Z, ISLA_WEST_SHORE } from './isla-larga';
-import { CAYO_PILAR, PILAR_AVENUES, PILAR_END_EAST, PILAR_END_WEST } from './cayo-pilar';
+import { CAYO_PILAR, PILAR_UNDERPASSES } from './cayo-pilar';
 
 /**
  * The Isla Larga highway (docs/PLAN.md, "Isla Larga fixed highway"): a dual carriageway on a low girder bridge from the
@@ -82,7 +82,7 @@ export const HIGHWAY_PROFILE: (x: number) => number = ((profile) => (x: number) 
 export const PIER_STREET_CLEAR = 13;
 export const HIGHWAY_PIER_XS: readonly number[] = (() => {
   const xs = [100, 160, 220, 310];
-  const streets = [PILAR_END_WEST, ...PILAR_AVENUES, PILAR_END_EAST];
+  const streets = PILAR_UNDERPASSES;
   // Over the island: about 60 m apart, each nudged off any street it would stand on.
   for (let x = CAYO_PILAR.west + 45; x < CAYO_PILAR.east - 20; x += 58) {
     const hit = streets.find((st) => Math.abs(x - st) < PIER_STREET_CLEAR);
