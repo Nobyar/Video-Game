@@ -13,17 +13,21 @@ import { AIRPORT_RUNWAY } from './isla-larga';
  * - The lounge (the jet centre's terminal) at the apron's west end and a private hangar at its east end, both on its
  *   south half, are reserved here for the buildings that stand on them.
  */
+// Everything here is placed from the runway (its west end and south edge), so the jet centre moves with the airport.
+const RUNWAY_WEST = AIRPORT_RUNWAY.west;
+const RUNWAY_SOUTH = AIRPORT_RUNWAY.z + AIRPORT_RUNWAY.width / 2;
+
 export const JET_CENTER = {
   name: 'Bayside Jet Center',
-  west: 215,
-  east: 445,
-  north: AIRPORT_RUNWAY.z + AIRPORT_RUNWAY.width / 2 + 7.5,
+  west: RUNWAY_WEST + 30,
+  east: RUNWAY_WEST + 260,
+  north: RUNWAY_SOUTH + 7.5,
   /** Short of the south shore, which the Mudshark Tunnel's road cut and kerb road (z 425 on) keep for themselves. */
-  south: 420,
+  south: RUNWAY_SOUTH + 55.5,
 } as const;
 
 /** The taxiway link from the apron up onto the runway: its centre line (x) and width. */
-export const JET_LINK = { x: 330, width: 18 } as const;
+export const JET_LINK = { x: RUNWAY_WEST + 145, width: 18 } as const;
 
 export interface JetStand {
   /** The stand's centre: where a parked jet's origin (its main wheels' middle) sits. */
@@ -38,11 +42,11 @@ export const JET_STAND_HALF = { x: 9.5, z: 9.5 } as const;
 
 /** The stands, west to east, nose to the runway, leaving the link's mouth clear. */
 export const JET_STANDS: readonly JetStand[] = [
-  { x: 272, z: JET_CENTER.north + 13, yaw: 0 },
-  { x: 296, z: JET_CENTER.north + 13, yaw: 0 },
-  { x: 364, z: JET_CENTER.north + 13, yaw: 0 },
-  { x: 388, z: JET_CENTER.north + 13, yaw: 0 },
-  { x: 412, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: RUNWAY_WEST + 87, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: RUNWAY_WEST + 111, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: RUNWAY_WEST + 179, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: RUNWAY_WEST + 203, z: JET_CENTER.north + 13, yaw: 0 },
+  { x: RUNWAY_WEST + 227, z: JET_CENTER.north + 13, yaw: 0 },
 ];
 
 /** The lounge's plot at the apron's west end (the building itself comes with it). */
@@ -55,7 +59,7 @@ type Rect = readonly [west: number, east: number, north: number, south: number];
 
 /** The jet centre's paving: the apron and its link onto the runway (west, east, north, south). */
 export function jetCenterPavement(): Rect[] {
-  const runwaySouth = AIRPORT_RUNWAY.z + AIRPORT_RUNWAY.width / 2;
+  const runwaySouth = RUNWAY_SOUTH;
   return [
     [JET_CENTER.west, JET_CENTER.east, JET_CENTER.north, JET_CENTER.south],
     [JET_LINK.x - JET_LINK.width / 2, JET_LINK.x + JET_LINK.width / 2, runwaySouth, JET_CENTER.north],
