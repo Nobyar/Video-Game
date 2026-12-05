@@ -206,9 +206,9 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
   return [h.x + hw, h.x + hw + k, h.z - hd, h.z + hd];
 }
 
-/** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims and the garden. */
+/** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims, the garden and the main building. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics()];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -380,6 +380,89 @@ export function gardenStatics(): StaticBox[] {
 
 /** The garden's palms, between the gaps' walkways (halfway round from each), on the grass outside the hedge. */
 export const GARDEN_PALMS: readonly [x: number, z: number, scale: number][] = GAP_DEG.map((d, i) => [...at(d + 22.5, GARDEN.palms), 1.15 + (i % 3) * 0.1]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The main building
+
+/**
+ * The resort's main building, north of the garden across the ring: two white storeys with a glass front onto the
+ * garden, and a rooftop patio behind a parapet, reached by an open stair up its east side. Solid from outside (no
+ * walk-in yet); its roof, parapet, stair and the patio's pergola posts and bar are colliders.
+ */
+export const MAIN_BUILDING = { west: 386, east: 418, north: -512, south: -490, storey: 3.6, storeys: 2 } as const;
+/** The roof's height: where the patio's floor is. */
+export const MAIN_ROOF = MAIN_BUILDING.storey * MAIN_BUILDING.storeys;
+export const MAIN_PARAPET = { height: 1.1, thick: 0.25 } as const;
+/** The stair up the east side: its steps' rise and run, its width, and where it starts (its first step's south edge). */
+export const MAIN_STAIR = { rise: 0.18, run: 0.28, width: 1.6, start: MAIN_BUILDING.south - 1 } as const;
+const STAIR_STEPS = Math.round(MAIN_ROOF / MAIN_STAIR.rise);
+/** The landing at the stair's top, level with the roof, and the gap it opens in the east parapet. */
+export const MAIN_LANDING = { north: MAIN_STAIR.start - STAIR_STEPS * MAIN_STAIR.run - 1.8, south: MAIN_STAIR.start - STAIR_STEPS * MAIN_STAIR.run } as const;
+
+/** The stair's steps, each solid down to the ground, south to north, with a rail along the outer side of each. */
+export function mainStairStatics(): StaticBox[] {
+  const b = MAIN_BUILDING;
+  const s = MAIN_STAIR;
+  const x0 = b.east;
+  const x1 = b.east + s.width;
+  const out: StaticBox[] = [];
+  for (let i = 1; i <= STAIR_STEPS; i++) {
+    const top = i * s.rise;
+    const z = s.start - (i - 0.5) * s.run;
+    out.push({ x: (x0 + x1) / 2, y: top / 2, z, hx: s.width / 2, hy: top / 2, hz: s.run / 2 });
+    // The rail: a thin wall from the step up to a metre over it, on the outer edge.
+    out.push({ x: x1 + 0.06, y: top + 0.5, z, hx: 0.06, hy: 0.5, hz: s.run / 2 });
+  }
+  const l = MAIN_LANDING;
+  out.push({ x: (x0 + x1) / 2, y: MAIN_ROOF / 2, z: (l.north + l.south) / 2, hx: s.width / 2, hy: MAIN_ROOF / 2, hz: (l.south - l.north) / 2 });
+  out.push({ x: x1 + 0.06, y: MAIN_ROOF + 0.5, z: (l.north + l.south) / 2, hx: 0.06, hy: 0.5, hz: (l.south - l.north) / 2 });
+  out.push({ x: (x0 + x1) / 2 + 0.06, y: MAIN_ROOF + 0.5, z: l.north - 0.06, hx: s.width / 2 + 0.06, hy: 0.5, hz: 0.06 });
+  return out;
+}
+
+/** The parapet round the roof's edge: four walls, the east one broken where the landing meets it. */
+export function parapetStatics(): StaticBox[] {
+  const b = MAIN_BUILDING;
+  const t = MAIN_PARAPET.thick;
+  const y = MAIN_ROOF + MAIN_PARAPET.height / 2;
+  const hy = MAIN_PARAPET.height / 2;
+  const mx = (b.west + b.east) / 2;
+  const mz = (b.north + b.south) / 2;
+  const l = MAIN_LANDING;
+  const east = b.east - t / 2;
+  return [
+    { x: mx, y, z: b.north + t / 2, hx: (b.east - b.west) / 2, hy, hz: t / 2 },
+    { x: mx, y, z: b.south - t / 2, hx: (b.east - b.west) / 2, hy, hz: t / 2 },
+    { x: b.west + t / 2, y, z: mz, hx: t / 2, hy, hz: (b.south - b.north) / 2 },
+    // East, north of the gap and south of it.
+    { x: east, y, z: (b.north + l.north) / 2, hx: t / 2, hy, hz: (l.north - b.north) / 2 },
+    { x: east, y, z: (l.south + b.south) / 2, hx: t / 2, hy, hz: (b.south - l.south) / 2 },
+  ];
+}
+
+/**
+ * The patio on the roof: a pergola over its west half (four posts and a slatted top), a bar counter along the north
+ * parapet, and loungers along the south one looking over the garden.
+ */
+export const PATIO = {
+  pergola: { west: 389, east: 401, north: -508, south: -496, height: 2.6 },
+  bar: { west: 404, east: 412, north: -510.6, south: -509.6, height: 1.1 },
+  loungers: [392, 396, 400, 404, 408, 412].map((x) => ({ x, z: MAIN_BUILDING.south - 1.8, yaw: 0 })) as readonly Pose[],
+} as const;
+
+export function patioStatics(): StaticBox[] {
+  const p = PATIO.pergola;
+  const bar = PATIO.bar;
+  const posts = [p.west, p.east].flatMap((x) => [p.north, p.south].map((z): StaticBox => ({ x, y: MAIN_ROOF + p.height / 2, z, hx: 0.12, hy: p.height / 2, hz: 0.12 })));
+  return [...posts, { x: (bar.west + bar.east) / 2, y: MAIN_ROOF + bar.height / 2, z: (bar.north + bar.south) / 2, hx: (bar.east - bar.west) / 2, hy: bar.height / 2, hz: (bar.south - bar.north) / 2 }];
+}
+
+/** Every solid of the main building: its body (roof on top), the parapet, the stair and the patio's pergola and bar. */
+export function mainBuildingStatics(): StaticBox[] {
+  const b = MAIN_BUILDING;
+  const body: StaticBox = { x: (b.west + b.east) / 2, y: MAIN_ROOF / 2, z: (b.north + b.south) / 2, hx: (b.east - b.west) / 2, hy: MAIN_ROOF / 2, hz: (b.south - b.north) / 2 };
+  return [body, ...parapetStatics(), ...mainStairStatics(), ...patioStatics()];
+}
 
 /** The island as a land: an isle, its bounds the outline's box, with the houses' pools cut into its ground. */
 export const PRIVATE_ISLAND: Land = {

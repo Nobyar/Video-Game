@@ -62,7 +62,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 5. Beach houses. **Built**: six single-storey houses on the grass's edge, each with a glass front and a deck toward the sea (`BEACH_HOUSES`); solid from outside, no walk-in yet.
 6. Pools. **Built**: four 4 x 6 m swimming pools beside the houses with room for one (`HOUSE_POOLS`), cut into the isle's heightfield (`Land.pits`, on its grid so the walls are sheer), with treads, a stone rim, and water you wade and swim in (`SWIM_POOLS`).
 7. Central courtyard garden. **Built**: inside the cart ring, a paved round plaza with a two-tier stone fountain, a clipped hedge with a gap and walkway for every spoke, flower beds, four benches and eight royal palms (`GARDEN`, `gardenStatics`, `GARDEN_PALMS` in the city's palms).
-8. Main building with a rooftop patio.
+8. Main building with a rooftop patio. **Built**: two white storeys north of the garden with a glass front and an entrance canopy, an open stair up the east side to a teak roof patio behind a parapet, with a pergola, a bar and loungers looking over the garden (`MAIN_BUILDING`, `mainBuildingStatics`); solid from outside, no walk-in yet.
 9. Stage and dance floor with a DJ and house music.
 10. Dancing crowd, and the bar with its patrons.
 11. Casino building.

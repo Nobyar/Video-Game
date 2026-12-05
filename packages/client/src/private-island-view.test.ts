@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
 import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
-import { fountainWater, gardenParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
+import { fountainWater, gardenParts, mainBuildingParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
 import { isleParts } from './beach-shore';
 
 const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
@@ -108,5 +108,20 @@ describe('the private island view', () => {
       const pos = w.getAttribute('position');
       for (let i = 0; i < pos.count; i++) expect(Math.hypot(pos.getX(i) - COURTYARD.x, pos.getZ(i) - COURTYARD.z)).toBeLessThan(GARDEN.basin);
     }
+  });
+
+  it('draws the main building over its plan, the pergola standing over the patio', () => {
+    const b = new THREE.Box3();
+    for (const p of mainBuildingParts()) {
+      p.computeBoundingBox();
+      b.union(p.boundingBox!);
+    }
+    expect(b.min.x).toBeGreaterThan(MAIN_BUILDING.west - 0.3);
+    expect(b.max.x).toBeLessThan(MAIN_BUILDING.east + MAIN_STAIR.width + 0.3);
+    expect(b.min.z).toBeGreaterThan(MAIN_BUILDING.north - 0.3);
+    // The forecourt's paving reaches the ring.
+    expect(b.max.z).toBeGreaterThan(COURTYARD.z - CART_RING_RADIUS - 1.3);
+    expect(b.min.y).toBeGreaterThan(-0.01);
+    expect(b.max.y).toBeGreaterThan(MAIN_ROOF + 2.5);
   });
 });

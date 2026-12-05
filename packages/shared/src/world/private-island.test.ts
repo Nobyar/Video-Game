@@ -7,7 +7,7 @@ import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
 import { seabedOutcrops } from '../seabed-outcrops';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, PRIVATE_ISLAND_LANDS } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, PRIVATE_ISLAND_LANDS } from './private-island';
 import { palmTrees } from './trees';
 import { isleField, ISLE_FIELD_STEP } from '../viaduct-physics';
 import { poolAt } from '../pools';
@@ -325,5 +325,55 @@ describe('Cayo Sereno, the private island', () => {
     physics.removeCharacter(2);
     physics.addCharacter(3, COURTYARD.x, 4, COURTYARD.z + GARDEN.hedge);
     expect(4 - physics.groundBelow(3, 10)!).toBeLessThan(0.1);
+  });
+
+  it('stands the main building north of the garden on the grass, clear of the paths, the houses and the garden', () => {
+    const b = MAIN_BUILDING;
+    const coast = (x: number, z: number) => -polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z);
+    // Its footprint and stair, all on the grass.
+    const east = b.east + MAIN_STAIR.width + 0.2;
+    for (const [x, z] of [[b.west, b.north], [east, b.north], [b.west, b.south], [east, b.south]] as const) expect(coast(x, z)).toBeGreaterThan(9.5);
+    // North of the ring, and no path through it or its stair.
+    expect(b.south).toBeLessThan(COURTYARD.z - CART_RING_RADIUS - CART_PATH_WIDTH / 2);
+    for (const p of CART_PATHS) {
+      const pts = p.loop ? [...p.points, p.points[0]!] : p.points;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        for (let t = 0; t <= 1; t += 0.05) {
+          const x = pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t;
+          const z = pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t;
+          const pad = CART_PATH_WIDTH / 2;
+          expect(x > b.west - pad && x < east + pad && z > b.north - pad && z < b.south + 1 + pad, `path at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(false);
+        }
+      }
+    }
+    for (const h of BEACH_HOUSES) expect(h.x + h.w / 2 + 2 < b.west || h.x - h.w / 2 - 2 > east || h.z + h.d / 2 + 2 < b.north || h.z - h.d / 2 - 2 > b.south, h.id).toBe(true);
+    // Every solid stays within the footprint and stair.
+    for (const s of mainBuildingStatics()) {
+      expect(s.x - s.hx).toBeGreaterThan(b.west - 0.01);
+      expect(s.x + s.hx).toBeLessThan(east);
+      expect(s.z - s.hz).toBeGreaterThan(b.north - 0.2);
+      expect(s.z + s.hz).toBeLessThan(b.south + 1.01);
+    }
+  });
+
+  it('lets a walker climb the stair to the roof patio and step onto it through the parapet\'s gap', () => {
+    const physics = new PhysicsWorld({ ...world(), lands: [PRIVATE_ISLAND] });
+    const x = MAIN_BUILDING.east + MAIN_STAIR.width / 2;
+    physics.addCharacter(1, x, 0, MAIN_STAIR.start + 1.5);
+    let at = { x, y: 0, z: 0 };
+    for (let i = 0; i < 400 && at.z > (MAIN_LANDING.north + MAIN_LANDING.south) / 2; i++) at = physics.moveCharacter(1, 0, -0.08);
+    expect(at.z).toBeLessThan(MAIN_LANDING.south);
+    const landed = at.y;
+    for (let i = 0; i < 80; i++) at = physics.moveCharacter(1, -0.08, 0);
+    // Across the landing and onto the roof, at the landing's height.
+    expect(at.x).toBeLessThan(MAIN_BUILDING.east - 3);
+    expect(at.y).toBeCloseTo(landed, 1);
+    expect(at.y - MAIN_ROOF).toBeGreaterThan(-0.05);
+    expect(at.y - MAIN_ROOF).toBeLessThan(1.2);
+    physics.removeCharacter(1);
+    // Anywhere else along the east side, the parapet stops a walker on the roof.
+    physics.addCharacter(2, MAIN_BUILDING.east - 3, MAIN_ROOF, MAIN_BUILDING.south - 4);
+    for (let i = 0; i < 80; i++) at = physics.moveCharacter(2, 0.08, 0);
+    expect(at.x).toBeLessThan(MAIN_BUILDING.east);
   });
 });
