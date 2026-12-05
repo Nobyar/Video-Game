@@ -91,7 +91,7 @@ describe("Isla Larga's storm drain", () => {
   it('lets a walker go down the stair, along the sewer and round the corner to its dead end, dry all the way', () => {
     const s = new Simulation(CITY);
     // Walking east (yaw -π/2) from the grass at the top of the stair, between two bollards.
-    s.setPlayer(1, { x: SEWER_CUT.west - 1.5, y: 0, z: (SEWER_BOLLARDS[0]! + SEWER_BOLLARDS[1]!) / 2, vx: 0, vz: 0, yaw: -Math.PI / 2 });
+    s.setPlayer(1, { x: SEWER_CUT.west - 1.5, y: 0, z: (SEWER_BOLLARDS[0]! + SEWER_BOLLARDS[1]!) / 2, vx: 0, vz: 0, yaw: -Math.PI / 2, vehicle: 0 });
     let seq = 0;
     const walk = (yaw: number, ticks: number): void => {
       for (let i = 0; i < ticks; i++) s.applyInput(1, { seq: ++seq, moveX: 0, moveZ: -1, yaw, buttons: 0 }, TICK_DT);
