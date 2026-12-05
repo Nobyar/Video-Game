@@ -12,7 +12,8 @@ import {
   CasinoActionCode,
   CasinoNotice,
   distance2,
-  inCasinoRoom,
+  MAIN_CASINO_VENUE,
+  type CasinoVenue,
   MessageType,
   ROULETTE_CHIP,
   ROULETTE_REACH,
@@ -59,6 +60,8 @@ export interface CasinoOptions {
   makeDeck?: () => number[];
   /** Source of [0, 1) for the slot reels. Tests hand in a fixed one. */
   random?: () => number;
+  /** Which floor the games run on (default Palma de Sal's room, door and slots). */
+  venue?: CasinoVenue;
 }
 
 const NO_SPIN: SlotSpinWire = { seq: 0, machine: -1, reels: [0, 0, 0], stake: 0, payout: 0 };
@@ -86,12 +89,14 @@ export class Casino {
   private readonly spinAfter = new Map<number, number>();
   private readonly random: () => number;
   private sentRevision = -1;
+  readonly venue: CasinoVenue;
 
   constructor(
     private readonly sim: Simulation,
     private readonly wallet: Wallet,
     options: CasinoOptions = {},
   ) {
+    this.venue = options.venue ?? MAIN_CASINO_VENUE;
     this.random = options.random ?? secureRandom;
     this.roulette = new RouletteTable(this.random);
     this.table = new BlackjackTable(options.makeDeck ?? (() => shuffledDeck(secureRandom)));
@@ -110,15 +115,16 @@ export class Casino {
     const p = this.sim.players.get(id);
     if (!p || p.vehicle !== 0 || (p.health ?? 1) <= 0) return;
     if (!this.inside.has(id)) {
-      if (distance2(p.x, p.z, CASINO_DOOR.x, CASINO_DOOR.z) <= CASINO_DOOR.radius) this.enter(id);
+      if (!this.venue.walkIn && distance2(p.x, p.z, CASINO_DOOR.x, CASINO_DOOR.z) <= CASINO_DOOR.radius) this.enter(id);
       return;
     }
     if (this.table.seatOf(id) >= 0) return;
-    if (distance2(p.x, p.z, CASINO_EXIT_PAD.x, CASINO_EXIT_PAD.z) <= CASINO_EXIT_PAD.radius) return this.exit(id, tick, true);
+    if (!this.venue.walkIn && distance2(p.x, p.z, CASINO_EXIT_PAD.x, CASINO_EXIT_PAD.z) <= CASINO_EXIT_PAD.radius) return this.exit(id, tick, true);
+    const { x, z } = this.local(p);
     let best = -1;
     let bestDistance = SEAT_REACH;
     BLACKJACK_SEATS.forEach((seat, i) => {
-      const d = distance2(p.x, p.z, seat.x, seat.z);
+      const d = distance2(x, z, seat.x, seat.z);
       if (this.table.seats[i]!.player === 0 && d <= bestDistance) {
         best = i;
         bestDistance = d;
@@ -136,7 +142,8 @@ export class Casino {
       case CasinoActionCode.Sit: {
         const p = this.sim.players.get(id);
         if (!p || seat >= 0) return;
-        if (distance2(p.x, p.z, BLACKJACK_TABLE.x, BLACKJACK_TABLE.z) > TABLE_REACH) return this.notice(id, CasinoNotice.TooFar);
+        const at = this.local(p);
+        if (distance2(at.x, at.z, BLACKJACK_TABLE.x, BLACKJACK_TABLE.z) > TABLE_REACH) return this.notice(id, CasinoNotice.TooFar);
         if (!this.sit(id, arg)) this.notice(id, CasinoNotice.SeatTaken);
         return;
       }
@@ -188,7 +195,8 @@ export class Casino {
   private chip(id: number, spot: number, tick: number): void {
     const p = this.sim.players.get(id);
     if (!p || this.table.seatOf(id) >= 0) return this.notice(id, CasinoNotice.Busy);
-    if (distance2(p.x, p.z, ROULETTE_TABLE.x, ROULETTE_TABLE.z) > ROULETTE_REACH) return this.notice(id, CasinoNotice.TooFar);
+    const at = this.local(p);
+    if (distance2(at.x, at.z, ROULETTE_TABLE.x, ROULETTE_TABLE.z) > ROULETTE_REACH) return this.notice(id, CasinoNotice.TooFar);
     if (!this.roulette.canBet(id, spot)) return this.notice(id, CasinoNotice.Busy);
     if (!this.wallet.pay(id, ROULETTE_CHIP, 'Roulette chip')) return this.notice(id, CasinoNotice.NoFunds);
     this.roulette.bet(id, spot, tick);
@@ -198,7 +206,8 @@ export class Casino {
   private spin(id: number, stake: number, tick: number): void {
     const p = this.sim.players.get(id);
     if (!p || this.table.seatOf(id) >= 0) return this.notice(id, CasinoNotice.Busy);
-    const machine = slotMachineAt(p.x, p.z);
+    // A venue without slots has no machine to stand at.
+    const machine = this.venue.slots ? slotMachineAt(p.x, p.z) : -1;
     if (machine < 0) return this.notice(id, CasinoNotice.TooFar);
     // The salon's machines take the salon's stakes and the floor's take the floor's.
     if (!slotStakesFor(SLOT_MACHINES[machine]!.salon).includes(stake)) return this.notice(id, CasinoNotice.Busy);
@@ -222,22 +231,30 @@ export class Casino {
     for (const id of [...this.inside]) {
       const p = this.sim.players.get(id);
       // Respawned or removed: they are no longer in the room.
-      if (!p || !inCasinoRoom(p.x, p.z)) {
+      if (!p || !this.venue.inRoom(p.x, p.z)) {
         this.exit(id, tick, false);
         continue;
       }
       const seat = this.table.seatOf(id);
       if (seat >= 0) {
         const at = BLACKJACK_SEATS[seat]!;
-        if (distance2(p.x, p.z, at.x, at.z) > SEAT_DRIFT) this.place(id, at.x, at.z, p.yaw);
+        const { x, z } = this.local(p);
+        if (distance2(x, z, at.x, at.z) > SEAT_DRIFT) this.place(id, at.x, at.z, p.yaw);
       }
     }
   }
 
-  /** Doors that open on approach: walking into the street door goes in, walking into the lobby's doorway comes out. */
+  /**
+   * Doors that open on approach: walking into the street door goes in, walking into the lobby's doorway comes out. In a
+   * walk-in venue there is no door: stepping into the room is going in, and stepping out of it (step) is leaving.
+   */
   private walkThroughDoors(tick: number): void {
     for (const [id, p] of this.sim.players) {
       if (p.vehicle !== 0 || (p.health ?? 1) <= 0) continue;
+      if (this.venue.walkIn) {
+        if (!this.inside.has(id) && this.venue.inRoom(p.x, p.z)) this.enter(id);
+        continue;
+      }
       if (!this.inside.has(id)) {
         if (p.x <= CASINO_DOOR_WALK.x && p.x > CASINO_DOOR_WALK.x - 2 && Math.abs(p.z - CASINO_DOOR.z) <= CASINO_DOOR_WALK.halfWidth) this.enter(id);
       } else {
@@ -277,7 +294,7 @@ export class Casino {
   }
 
   private enter(id: number): void {
-    this.place(id, CASINO_ARRIVE.x, CASINO_ARRIVE.z, CASINO_ARRIVE.yaw);
+    if (!this.venue.walkIn) this.place(id, CASINO_ARRIVE.x, CASINO_ARRIVE.z, CASINO_ARRIVE.yaw);
     this.inside.add(id);
     this.pending.add(id);
   }
@@ -316,9 +333,17 @@ export class Casino {
     this.pending.add(id);
   }
 
-  private place(id: number, x: number, z: number, yaw: number): void {
+  /** A world position in the venue's layout frame (the frame casino/geometry.ts is drawn in). */
+  private local(p: { x: number; z: number }): { x: number; z: number } {
+    return { x: p.x - this.venue.dx, z: p.z - this.venue.dz };
+  }
+
+  /** Puts a player at a point given in the layout's frame. */
+  private place(id: number, lx: number, lz: number, yaw: number): void {
     const p = this.sim.players.get(id);
     if (!p) return;
+    const x = lx + this.venue.dx;
+    const z = lz + this.venue.dz;
     Object.assign(p, { x, y: 0, z, vx: 0, vz: 0, yaw });
     this.sim.physics.placeCharacter(id, x, 0, z);
   }

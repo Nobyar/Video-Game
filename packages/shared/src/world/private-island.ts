@@ -1,5 +1,5 @@
 import type { Land, Mooring, Pose } from './block';
-import type { StaticBox } from '../casino/geometry';
+import { BLACKJACK_TABLE, ROULETTE_TABLE, type CasinoVenue, type StaticBox } from '../casino/geometry';
 import { boatSpec, JET_SKI, VehicleModel } from '../boat';
 import { isleGridLine } from '../viaduct-physics';
 import { regionCoast, type FarRegion } from './regions';
@@ -208,7 +208,7 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
 
 /** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims, the garden, the main building and the stage. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics(), ...islandBarStatics(), ...islandCasinoStatics(), ...superyachtStatics(), ...gangwayStatics()];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics(), ...islandBarStatics(), ...islandCasinoStatics(), ...islandCasinoTableStatics(), ...superyachtStatics(), ...gangwayStatics()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -573,6 +573,24 @@ export function islandCasinoStatics(): StaticBox[] {
     { x: c.west + t / 2, y: (d.height + c.height) / 2, z: d.z, hx: t / 2, hy: (c.height - d.height) / 2, hz: d.halfWidth },
     { x: mx, y: c.height + c.roof / 2, z: mz, hx: (c.east - c.west) / 2, hy: c.roof / 2, hz: (c.south - c.north) / 2 },
   ];
+}
+
+/**
+ * The games in the hall (C12): Palma de Sal's blackjack table and roulette table, laid out as there (casino/geometry.ts)
+ * and moved into the hall's middle, with the same rules, stakes and wallet. No slot machines here.
+ */
+export const ISLAND_CASINO_VENUE: CasinoVenue = {
+  dx: 501,
+  dz: -618.6,
+  walkIn: true,
+  slots: false,
+  inRoom: (x, z) => inIslandCasino(x, z),
+};
+
+/** The two tables' solids in the hall, where the venue puts them. */
+export function islandCasinoTableStatics(): StaticBox[] {
+  const v = ISLAND_CASINO_VENUE;
+  return [BLACKJACK_TABLE, ROULETTE_TABLE].map((t) => ({ x: t.x + v.dx, y: t.height / 2, z: t.z + v.dz, hx: t.hx, hy: t.height / 2, hz: t.hz }));
 }
 
 /** Whether (x, z) is inside the casino's hall (inside its walls). */

@@ -2,7 +2,7 @@ import { compilePipelinesInBackground, withSyncPipelines } from './async-pipelin
 import { LoadScreen } from './load-screen';
 import * as THREE from 'three/webgpu';
 import { releaseClone } from './release';
-import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_BUILDING_ID, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankPersonIndex, bankRoomAt, type BankStateMessage, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth, ViaductIndex } from '@game/shared';
+import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_BUILDING_ID, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankPersonIndex, bankRoomAt, type BankStateMessage, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, type CasinoVenue, MAIN_CASINO_VENUE, ISLAND_CASINO, ISLAND_CASINO_VENUE, inIslandCasino, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth, ViaductIndex } from '@game/shared';
 import { isSwimming, swimDepth, UNDERWATER, type CritterKind, type JellyKind, type RayKind, cellOf, toppleBlock, toppleLandTicks, toppleObstacles, toppleStop, TOPPLE_SOFT, towerWalkIn, climbingLadder, climbProgress, DivePhase, dockLadders, type DockLadder, LADDER_STEP_IN } from '@game/shared';
 import { DEFAULT_LOOK, hasAirport, hasTunnel, lookToHex, normalizeLook, PRIVATE_ISLAND_NAME, TUNNEL_CUTS, TUNNEL_HEADROOM, tunnelCutAt, tunnelRoadAt, type Look } from '@game/shared';
 import { BUYER_LEVEL, BUYER_PED_ID, BUYER_REACH, SmugglePhase, ZONE_RADIUS, type SmuggleStateMessage } from '@game/shared';
@@ -1670,6 +1670,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** The casino table as the server last described it, while we are inside the gaming room. */
   let casino: CasinoStateMessage | null = null;
   let casinoRoom: CasinoRoom | null = null;
+  /**
+   * Which casino the games are in: Palma de Sal's pocket room, or the hall on Cayo Sereno (walked into, its tables laid
+   * out as Palma de Sal's moved by the venue's offset). Picked on the way in.
+   */
+  let casinoVenue: CasinoVenue = MAIN_CASINO_VENUE;
+  /** The walls and ceiling the orbit camera stays inside, for each venue. */
+  const venueBox = (): { west: number; east: number; north: number; south: number; height: number } => {
+    if (!casinoVenue.walkIn) return { ...CASINO_BOUNDS, height: CASINO_ROOM.height };
+    const c = ISLAND_CASINO;
+    return { west: c.west + c.wall, east: c.east - c.wall, north: c.north + c.wall, south: c.south - c.wall, height: c.height };
+  };
   /** The hero-tower room the local player is in, built on the way in and disposed on the way out. */
   let towerRoom: TowerRoomView | HotelFloorView | null = null;
   /** The views out of the current tower's windows, captured on the way in and freed on the way out. */
@@ -2094,7 +2105,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const rect = renderer.domElement.getBoundingClientRect();
     mortarNdc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     mortarRay.setFromCamera(mortarNdc, camera);
-    return mortarRay.ray.intersectPlane(feltPlane, mortarHit) ? spotAt(mortarHit.x, mortarHit.z) : -1;
+    return mortarRay.ray.intersectPlane(feltPlane, mortarHit) ? spotAt(mortarHit.x - casinoVenue.dx, mortarHit.z - casinoVenue.dz) : -1;
   };
   const onFeltMove = (e: PointerEvent): void => {
     if (casinoUi.playingRoulette && e.pointerType === 'mouse') casinoRoom?.roulette.hover(feltSpot(e));
@@ -2985,7 +2996,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
     },
     onCasino(state) {
-      if (state.inside !== (casino !== null)) {
+      if (state.inside && casino === null) {
+        const me = predictor?.state;
+        casinoVenue = me && inIslandCasino(me.x, me.z) ? ISLAND_CASINO_VENUE : MAIN_CASINO_VENUE;
+        casinoUi.venue = casinoVenue;
+      }
+      // The island's hall is walked into: no door, no fade, the view left where it was.
+      if (state.inside !== (casino !== null) && !casinoVenue.walkIn) {
         fade.flash();
         // Through a door: the view turns the way the server stood them (into the lobby, or out onto the forecourt), so a
         // key still held walks them on into the room instead of the way the camera looked outside.
@@ -2995,13 +3012,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       casinoUi.update(state);
       if (state.inside) {
         if (!casinoRoom) {
-          casinoRoom = new CasinoRoom(profile.tier !== 'low', haveAssets ? assets : null, profile.kitTextureSize);
+          const pocket = !casinoVenue.walkIn;
+          casinoRoom = new CasinoRoom(profile.tier !== 'low', haveAssets ? assets : null, profile.kitTextureSize, pocket);
+          casinoRoom.group.position.set(casinoVenue.dx, 0, casinoVenue.dz);
           world.scene.add(casinoRoom.group);
-          world.setIndoorFill(CASINO_ROOM_FILL);
-          world.setIndoors(true);
-          // Nothing outside the room can be seen from in it: pull the far plane in so the city isn't drawn behind the walls.
-          camera.far = 80;
-          camera.updateProjectionMatrix();
+          if (pocket) {
+            world.setIndoorFill(CASINO_ROOM_FILL);
+            world.setIndoors(true);
+            // Nothing outside the room can be seen from in it: pull the far plane in so the city isn't drawn behind the walls.
+            camera.far = 80;
+            camera.updateProjectionMatrix();
+          }
           void interiorLight.load('music-hall').then((env) => {
             if (casinoRoom && env) casinoRoom.setEnvironment(env, 0.55);
           });
@@ -3010,10 +3031,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       } else if (casinoRoom) {
         casinoRoom.dispose();
         casinoRoom = null;
-        world.setIndoors(false);
-        world.setIndoorFill(null);
-        camera.far = profile.drawDistance * 4;
-        camera.updateProjectionMatrix();
+        if (!casinoVenue.walkIn) {
+          world.setIndoors(false);
+          world.setIndoorFill(null);
+          camera.far = profile.drawDistance * 4;
+          camera.updateProjectionMatrix();
+        }
       }
     },
     onBank(state) {
@@ -3312,7 +3335,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const named: Record<string, number> = { '0': 0, '17': 17, '36': 36, red: 37, black: 38, odd: 39, dozen2: 44 };
       return Object.fromEntries(Object.entries(named).map(([k, spot]) => {
         const [x, z] = spotPoint(spot);
-        const v = new THREE.Vector3(x, ROULETTE_FELT_Y, z).project(camera);
+        const v = new THREE.Vector3(x + casinoVenue.dx, ROULETTE_FELT_Y, z + casinoVenue.dz).project(camera);
         return [k, [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height]];
       }));
     },
@@ -4347,7 +4370,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (casinoRoom) {
       casinoRoom.update(frameDt);
       const dealer = avatarFor(DEALER_ID);
-      dealer.position.set(BLACKJACK_DEALER.x, 0, BLACKJACK_DEALER.z);
+      dealer.position.set(BLACKJACK_DEALER.x + casinoVenue.dx, 0, BLACKJACK_DEALER.z + casinoVenue.dz);
       dealer.rotation.y = BLACKJACK_DEALER.yaw;
     } else if (avatars.has(DEALER_ID)) removeAvatar(DEALER_ID);
     // The gaming room, the bank and the tower rooms are pockets south of the map: only people on the same side of the walls are drawn.
@@ -4652,7 +4675,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
 
     // Third-person orbit camera, further back in a car.
     const atWheel = casinoUi.playingRoulette;
-    const stoolNow = casinoUi.seat >= 0 ? BLACKJACK_STOOLS[casinoUi.seat] : undefined;
+    const stoolAt = casinoUi.seat >= 0 ? BLACKJACK_STOOLS[casinoUi.seat] : undefined;
+    // The stool in the world: the layout's, moved to the venue.
+    const stoolNow = stoolAt && { ...stoolAt, x: stoolAt.x + casinoVenue.dx, z: stoolAt.z + casinoVenue.dz };
     // At the roulette rail the mouse is free too, so the felt can be clicked.
     const seatedNow = !!stoolNow || atWheel;
     if (atWheel && !wasSeated) document.exitPointerLock?.();
@@ -4835,7 +4860,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const lowest = tunnelCam ? tunnelRoad + 0.3 : caveCam || subCave ? -Infinity : swimmer || subUnder ? (inPool ? poolFloorAt(target.x, target.z) : swimFloor(layout.lands, target.x, target.z)) + 0.4 : 0.3;
     // Indoors the camera stays under the ceiling; it pulls in along the view (as it does over the ground) so the aim stays true.
     // Under the water in a sub the camera stays under the surface with it (looking up at the waves from below).
-    const ceiling = casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
+    const ceiling = casino ? venueBox().height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
     // At the helm the camera rides a few metres higher, looking down over the stern so the wake shows.
     // Shooting out of the window the helm camera drops its lift, so the crosshair is on the shot's line.
     const aimingOut = drivingBy();
@@ -4884,9 +4909,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     // Inside the gaming room the orbit camera stays within its walls and ceiling.
     if (casino) {
-      camera.position.x = Math.max(CASINO_BOUNDS.west + 0.4, Math.min(CASINO_BOUNDS.east - 0.4, camera.position.x));
-      camera.position.z = Math.max(CASINO_BOUNDS.north + 0.4, Math.min(CASINO_BOUNDS.south - 0.4, camera.position.z));
-      camera.position.y = Math.min(CASINO_ROOM.height - 0.4, camera.position.y);
+      const room = venueBox();
+      camera.position.x = Math.max(room.west + 0.4, Math.min(room.east - 0.4, camera.position.x));
+      camera.position.z = Math.max(room.north + 0.4, Math.min(room.south - 0.4, camera.position.z));
+      camera.position.y = Math.min(room.height - 0.4, camera.position.y);
     }
     camera.lookAt(camTarget);
     // With the camera that close, the player's own body would fill the screen.
@@ -4911,8 +4937,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (atWheel) {
       // At the roulette rail: leaning over the table, the wheel and the whole felt in view, our own body out of it.
       const pose = rouletteCamera(camera.aspect, camera.fov);
-      camera.position.set(pose.x, pose.y, pose.z);
-      camera.lookAt(pose.lookX, pose.lookY, pose.lookZ);
+      camera.position.set(pose.x + casinoVenue.dx, pose.y, pose.z + casinoVenue.dz);
+      camera.lookAt(pose.lookX + casinoVenue.dx, pose.lookY, pose.lookZ + casinoVenue.dz);
       if (body) body.visible = false;
     }
     if (stoolNow && casinoRoom) {
@@ -5104,7 +5130,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // In the club nothing outside can be seen past the vestibule, and nothing at all from the main room, where the
     // partition hides the door: the far plane comes in to the room's size so the city round it isn't drawn behind its walls.
     const clubFar = inClub ? (luceroPlan(camera.position).z > LUCERO_PARTITION.z ? CLUB_ROOM_FAR : CLUB_FAR) : 0;
-    const far = underwater.submerged ? underwater.sight : casinoRoom ? 80 : clubFar || profile.drawDistance * 4;
+    const far = underwater.submerged ? underwater.sight : casinoRoom && !casinoVenue.walkIn ? 80 : clubFar || profile.drawDistance * 4;
     if (Math.abs(camera.far - far) > 1) {
       camera.far = far;
       camera.updateProjectionMatrix();
@@ -5265,7 +5291,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // The jump clips: on the first jump anyone makes, or once the first download is well over.
     playSeconds += frameDt;
     // The street furniture's models, once the first download is well over (they'd push it over budget).
-    seatsView.inPocket = casinoRoom !== null;
+    seatsView.inPocket = casinoRoom !== null && !casinoVenue.walkIn;
     if (haveAssets) seatsView.update(assets, camera.position.x, camera.position.z, showSeats);
     if (haveAssets && playSeconds > JUMP_CLIPS_AFTER) void streetFurniture.load(assets, showFurniture).catch((e: unknown) => console.warn('street furniture failed to load', e));
     streetFurniture.update(camera.position.x, camera.position.z);
@@ -5925,7 +5951,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const avatar = avatars.get(id);
       if (!avatar) continue;
       const stool = st.stool !== undefined ? BLACKJACK_STOOLS[st.stool] : undefined;
-      const m = stool ? seatMatrix.makeRotationY(stool.yaw).setPosition(stool.x, 0, stool.z) : st.armor ? armorView.seatFrame(st.vid, seatMatrix) : st.car ? fleet.bodyMatrix(st.car, seatMatrix) : st.air ? aircraftView.matrixOf(st.vid, seatMatrix) : marine.matrixOf(st.vid, seatMatrix);
+      const m = stool ? seatMatrix.makeRotationY(stool.yaw).setPosition(stool.x + casinoVenue.dx, 0, stool.z + casinoVenue.dz) : st.armor ? armorView.seatFrame(st.vid, seatMatrix) : st.car ? fleet.bodyMatrix(st.car, seatMatrix) : st.air ? aircraftView.matrixOf(st.vid, seatMatrix) : marine.matrixOf(st.vid, seatMatrix);
       if (!m) continue;
       // A door gunner turns on the bench with their gun, about their hip, hands on its grips.
       const manning = st.gunner ? aircraftView.doorGunner(st.vid, st.gunner) : null;

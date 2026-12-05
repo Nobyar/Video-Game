@@ -28,6 +28,11 @@ describe('casinoPrompt', () => {
     expect(casinoPrompt({ x: front.x, z: front.z + 1.7, inside: true, seated: false, taken: free, touch: false })).toBeNull();
   });
 
+  it('offers no slots in a venue without machines (Cayo Sereno\'s hall)', () => {
+    const front = SLOT_MACHINES[0]!.front;
+    expect(casinoPrompt({ x: front.x, z: front.z, inside: true, seated: false, taken: free, touch: false, slots: false })).toBeNull();
+  });
+
   it('offers to play roulette beside the roulette table, not across the room, and goes quiet once playing', () => {
     const near = { x: ROULETTE_TABLE.x, z: ROULETTE_TABLE.z + ROULETTE_TABLE.hz + 1, inside: true, seated: false, taken: free, touch: false };
     expect(casinoPrompt(near)).toBe('Press E to play roulette');

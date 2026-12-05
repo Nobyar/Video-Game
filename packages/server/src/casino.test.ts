@@ -12,6 +12,9 @@ import {
   CasinoNotice,
   inCasinoRoom,
   initPhysics,
+  ISLAND_CASINO,
+  ISLAND_CASINO_DOOR,
+  ISLAND_CASINO_VENUE,
   type CasinoStateMessage,
   type InputCommand,
 } from '@game/shared';
@@ -541,5 +544,76 @@ describe('Casino', () => {
       run(ctx, ROULETTE_SPIN_TICKS);
       expect(ctx.room.wallet.cash(a)).toBe(490);
     });
+  });
+});
+
+describe('Cayo Sereno casino', () => {
+  const V = ISLAND_CASINO_VENUE;
+  function island(cards: number[] = [T, T, N9, N7]) {
+    const ctx = setup(cards);
+    const put = (id: number, x: number, z: number) => {
+      const p = ctx.room.sim.players.get(id)!;
+      Object.assign(p, { x, z });
+      ctx.room.sim.physics.placeCharacter(id, x, 0, z);
+      ctx.room.step();
+      return p;
+    };
+    return { ...ctx, put };
+  }
+
+  it('counts a player who walks in through the doorway as inside, with no teleport, and out again when they leave', () => {
+    const { room, join, put } = island();
+    const id = join();
+    // Outside the doorway: not inside either casino.
+    put(id, ISLAND_CASINO.west - 2, ISLAND_CASINO_DOOR.z);
+    expect(room.islandCasino.isInside(id)).toBe(false);
+    const p = put(id, ISLAND_CASINO.west + 1.5, ISLAND_CASINO_DOOR.z);
+    expect(room.islandCasino.isInside(id)).toBe(true);
+    expect(room.casino.isInside(id)).toBe(false);
+    // Where they walked to, not moved anywhere.
+    expect(p.x).toBeCloseTo(ISLAND_CASINO.west + 1.5, 1);
+    expect(p.z).toBeCloseTo(ISLAND_CASINO_DOOR.z, 1);
+    put(id, ISLAND_CASINO.west - 2, ISLAND_CASINO_DOOR.z);
+    expect(room.islandCasino.isInside(id)).toBe(false);
+  });
+
+  it('seats a player at the hall blackjack table, charges the wager and pays a win from the same wallet', () => {
+    const { room, join, put, press } = island();
+    const id = join();
+    const seat = BLACKJACK_SEATS[2]!;
+    const p = put(id, seat.x + V.dx + 0.2, seat.z + V.dz);
+    expect(room.islandCasino.isInside(id)).toBe(true);
+    press(id, 1);
+    expect(room.islandCasino.table.seatOf(id)).toBe(2);
+    expect(p).toMatchObject({ x: seat.x + V.dx, z: seat.z + V.dz });
+    expect(room.casino.table.seatOf(id)).toBe(-1);
+
+    room.islandCasino.action(id, Action.Bet, 20, room.tick);
+    expect(room.wallet.cash(id)).toBe(480);
+    room.islandCasino.action(id, Action.Stand, 0, room.tick);
+    for (let i = 0; i < 400 && room.islandCasino.table.phase !== 'result'; i++) room.step();
+    expect(room.islandCasino.table.phase).toBe('result');
+    expect(room.wallet.cash(id)).toBe(520);
+  });
+
+  it('takes roulette chips beside the hall wheel, has no slot machines, and is unarmed inside', () => {
+    const { room, join, put } = island();
+    const id = join();
+    put(id, ROULETTE_TABLE.x + V.dx, ROULETTE_TABLE.z + V.dz + 1.6);
+    room.islandCasino.action(id, Action.Chip, RouletteSpot.Red, room.tick);
+    expect(room.wallet.cash(id)).toBe(490);
+    room.islandCasino.action(id, Action.Spin, 10, room.tick);
+    expect(room.wallet.cash(id)).toBe(490);
+    // The table's solid stands in the hall, where the client draws it.
+    expect(V.inRoom(BLACKJACK_SEATS[0]!.x + V.dx, BLACKJACK_SEATS[0]!.z + V.dz)).toBe(true);
+    expect(V.inRoom(ROULETTE_TABLE.x + V.dx, ROULETTE_TABLE.z + V.dz)).toBe(true);
+  });
+
+  it('costs nothing at the main casino: its door still teleports and Palma de Sal is unaffected', () => {
+    const { room, join, press } = island();
+    const id = join();
+    press(id, 1);
+    expect(room.casino.isInside(id)).toBe(true);
+    expect(room.islandCasino.isInside(id)).toBe(false);
   });
 });
