@@ -93,6 +93,8 @@ export interface Land extends Bounds {
   outline?: readonly (readonly [number, number])[];
   /** A timber deck on piles (the marina's piers): walkable land, but the water runs under it, so no surf foams along it. */
   piled?: boolean;
+  /** Seen through the water with a shelf of its own, not merged with a land it touches (the Mudshark portal island). */
+  ownShelf?: boolean;
 }
 
 export interface Pose {
