@@ -81,6 +81,7 @@ import { IslaHomesView } from './isla-homes-view';
 import { IslaBusinessesView } from './isla-businesses-view';
 import { IslaSportsView } from './isla-sports-view';
 import { AirportTowerView } from './airport-tower-view';
+import { AirportTerminalView } from './airport-terminal-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
 import { PromptLine } from './prompt-line';
@@ -899,6 +900,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (towerView) {
     world.scene.add(towerView.group);
     disposers.push(() => towerView.dispose());
+  }
+  // ...and its terminal and gate shelter (shared world/airport-terminal.ts).
+  const terminalView = hasAirport(layout.lands) ? new AirportTerminalView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (terminalView) {
+    world.scene.add(terminalView.group);
+    disposers.push(() => terminalView.dispose());
   }
   const diveView = new DiveView(profile.tier !== 'low', profile.drawDistance);
   world.scene.add(diveView.group);
@@ -6118,6 +6125,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaSports?.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
+    terminalView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
