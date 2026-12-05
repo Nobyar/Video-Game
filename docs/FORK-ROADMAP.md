@@ -67,6 +67,14 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 13. Big-yacht docks and a yacht.
 14. A mouth of the Blackwater Caves on one side.
 
+### D. Naval port island (boat or air only)
+
+Cayo Hierro, out in the bay north of Isla Larga and east of Cayo Sereno (x 640..940, z -500..-340), with no bridge.
+
+1. The island and its port: quays, a dredged battleship berth, gantry cranes, warehouses, headquarters, a container yard and a helipad; map marker. **Built** (`shared/world/naval-port.ts`, `client/src/naval-port-view.ts`).
+2. A battleship moored at the south quay that players can walk aboard and explore: decks, turrets, the bridge and rooms below.
+3. Patrol gunboats at the east quay: a new boat with a bow-mounted .50 cal that a second player works while another drives.
+
 ### E. Fort Boomer (Boomer Key)
 
 1. Boomer Key, east of the mainland and north of the Isla Larga highway, joined by one road bridge (the Boomer Key Bridge) that carries the mainland's north street out to a turning circle. **Built** (`shared/world/fort-island.ts`).

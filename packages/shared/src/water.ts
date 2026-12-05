@@ -1,4 +1,5 @@
 import { edgeOf, insideLand, polygonDistance, shoreEdges, type Bounds, type Land } from './world/block';
+import { DREDGED_BERTH, dredgedFloorY } from './world/naval-port';
 
 /**
  * The bay: one flat water level (the swell is a few centimetres and stays visual), a seawall along
@@ -423,7 +424,9 @@ export function seabedY(lands: readonly Land[], x: number, z: number): number {
   const y = Math.max(shelfAt(d), beach);
   // On the bay floor, the open seabed takes over (the same floor on the plateau, deeper past its edge).
   // (A hair's tolerance: the shelf's own sum lands on the floor's height give or take a rounding.)
-  return y > WATER_LEVEL - FLOOR_DEPTH + 1e-9 ? y : deepSeabedY(x, z);
+  const bed = y > WATER_LEVEL - FLOOR_DEPTH + 1e-9 ? y : deepSeabedY(x, z);
+  // The naval port's battleship berth is dredged below the shelf (world/naval-port.ts).
+  return x > DREDGED_BERTH.west - 40 && x < DREDGED_BERTH.east + 40 && z > DREDGED_BERTH.north - 40 && z < DREDGED_BERTH.south + 40 ? Math.min(bed, dredgedFloorY(x, z)) : bed;
 }
 
 /** True when (x, z) is inside some land or its seawall (anywhere the bay isn't). */

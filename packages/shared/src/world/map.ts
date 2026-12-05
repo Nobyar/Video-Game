@@ -20,6 +20,7 @@ import { DEEP_WRECK_SITE } from '../water';
 import type { BlockLayout, Land } from './block';
 import { RENTAL_DESK } from './city';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './isla-larga';
+import { hasNavalPort, NAVAL_PORT_CENTRE, NAVAL_PORT_NAME } from './naval-port';
 import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -160,6 +161,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   // The crossing: the airport over its drawbridge, and Isla Larga across the high bridge.
   if (lands.some((l) => l.name === AIRPORT_ISLAND.name)) out.push({ id: 'airport', kind: PoiKind.Airport, name: 'Airport', note: 'Exit 1 off the highway, over the drawbridge', x: AIRPORT_SPUR_X, z: AIRPORT_APRON_Z - 14 });
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-larga', kind: PoiKind.Town, name: 'Isla Larga', note: 'across the high bridge', x: (ISLA_LARGA.west + ISLA_LARGA.east) / 2, z: (ISLA_LARGA.north + ISLA_LARGA.south) / 2 });
+  // Cayo Hierro (naval-port.ts): the naval port out in the crossing, no bridge.
+  if (hasNavalPort(lands)) out.push({ id: 'naval-port', kind: PoiKind.Base, name: `${NAVAL_PORT_NAME} Naval Port`, note: 'battleship and patrol boats: by boat or air', x: NAVAL_PORT_CENTRE.x, z: NAVAL_PORT_CENTRE.z });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
   return out;
