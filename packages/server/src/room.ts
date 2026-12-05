@@ -1,4 +1,5 @@
 import { ShopClerks } from './shop-clerks';
+import { IslaBeachPeople } from './isla-beach-people';
 import {
   severs,
   hasBase,
@@ -260,6 +261,7 @@ export class Room {
   readonly cafe: LanternCafe;
   readonly luceroCrowd: LuceroCrowd;
   readonly clerks: ShopClerks;
+  readonly islaBeach: IslaBeachPeople;
   /** Gear players own and wear (the scuba set). */
   readonly gear: Gear;
   /** Kills and deaths per player this session (tallyOf). */
@@ -587,6 +589,15 @@ export class Room {
     this.luceroCrowd = new LuceroCrowd(this.sim, {
       postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
       stage: (id, x, z, yaw, speed, act, y, stance) => this.peds.stage(id, x, z, yaw, speed, act, y, stance),
+      hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
+      fright: (id, tick) => this.peds.fright(id, tick),
+      where: (id) => this.peds.partierAt(id),
+      isAlive: (id) => this.peds.isAlive(id),
+      players: () => this.sim.players.values(),
+    });
+    this.islaBeach = new IslaBeachPeople(this.sim, {
+      postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
+      stage: (id, x, z, yaw, speed, act, y) => this.peds.stage(id, x, z, yaw, speed, act, y),
       hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
       fright: (id, tick) => this.peds.fright(id, tick),
       where: (id) => this.peds.partierAt(id),
@@ -969,6 +980,7 @@ export class Room {
     this.beachClub?.step(this.tick);
     this.luceroCrowd.step(this.tick);
     this.clerks.step(this.tick);
+    this.islaBeach.step(this.tick);
     this.skatePark?.step(this.tick);
     this.bank.step(this.tick);
     this.truck?.step(this.tick);
