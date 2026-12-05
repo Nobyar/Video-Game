@@ -1,7 +1,7 @@
 import { buildViaduct, planPath, verticalProfile, ViaductIndex, viaductRuns, type Viaduct, type ViaductPoint } from '../viaduct';
 import { runQuat } from '../viaduct-physics';
 import type { Land } from './block';
-import { AIRPORT_ISLAND } from './isla-larga';
+import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_UNDERPASS_EAST, AIRPORT_UNDERPASS_LOOP_X } from './isla-larga';
 
 const AIRPORT_NORTH_SHORE = AIRPORT_ISLAND.north;
 
@@ -106,7 +106,61 @@ function bore(id: string, side: 1 | -1): Viaduct {
 /** The bore to the airport (right-hand traffic: the south and west side going out), and the bore back. */
 export const TUNNEL_TO_AIRPORT = bore('tunnel-to-airport', 1);
 export const TUNNEL_TO_MAINLAND = bore('tunnel-to-mainland', -1);
-export const TUNNEL_BORES: readonly Viaduct[] = [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND];
+
+// ---------------------------------------------------------------------------------------------------------------
+// The apron road's underpass
+
+/**
+ * The airport's apron road, in front of the airline hangars, goes underground so aircraft taxi from the hangars to the
+ * runway over it (docs/FORK-ROADMAP.md). Built as the Mudshark Tunnel is (the same bores, walls, roof, cut and dry
+ * volume), as one one-way bore that is a loop: from the at-grade apron road (AIRPORT_UNDERPASS_EAST) the westbound bore
+ * goes down a 7 % open cut on the road's line, under its roof where it is 6 m down, west under the apron in front of
+ * the hangars, round a turning loop under the apron's west end, and back east in the eastbound bore beside it, up the
+ * same cut onto the road. Right-hand traffic: westbound on the north side, eastbound on the south, a median between.
+ *
+ * The loop is a light bulb: a right turn of APRON_LOOP_SWING at APRON_LOOP_EASE, a left turn all the way round at
+ * APRON_LOOP_RADIUS, and a right turn of APRON_LOOP_SWING again, which lands it in the eastbound bore's line. About
+ * 35 m long west of AIRPORT_UNDERPASS_LOOP_X and 28 m across, clear of the Mudshark Tunnel's run along x 182 below.
+ */
+export const APRON_LOOP_RADIUS = 14;
+const APRON_LOOP_EASE = 14;
+/** The swing that brings the loop out exactly in the other bore's line (solved for the radii above). */
+const APRON_LOOP_SWING = 0.84425;
+/** The underpass's road level under the apron: half a metre under a portal's depth, so the ramp is fully down by its roof. */
+const APRON_LOW = -TUNNEL_COVER - 0.5;
+
+const APRON_PATH = planPath(AIRPORT_UNDERPASS_EAST, AIRPORT_APRON_Z - TUNNEL_BORE_OFFSET, Math.PI, [
+  { to: [AIRPORT_UNDERPASS_LOOP_X, AIRPORT_APRON_Z - TUNNEL_BORE_OFFSET] },
+  { radius: APRON_LOOP_EASE, turn: APRON_LOOP_SWING },
+  { radius: APRON_LOOP_RADIUS, turn: -(Math.PI + 2 * APRON_LOOP_SWING) },
+  { radius: APRON_LOOP_EASE, turn: APRON_LOOP_SWING },
+  { to: [AIRPORT_UNDERPASS_EAST, AIRPORT_APRON_Z + TUNNEL_BORE_OFFSET] },
+]);
+
+/** The road's height along the loop: down the cut, level under the apron and round the loop, and up the cut again. */
+const APRON_RAMP = (ROAD_H - APRON_LOW) / TUNNEL_GRADE;
+const APRON_BASE = buildViaduct({ id: 'apron-underpass', path: APRON_PATH.map((p) => ({ x: p.x, z: p.z })), height: () => 0, width: TUNNEL_BORE_WIDTH, depth: BORE_DEPTH, closed: false });
+const APRON_LENGTH = APRON_BASE.s.at(-1)!;
+const APRON_PROFILE = verticalProfile(
+  [
+    [0, ROAD_H],
+    [APRON_RAMP, APRON_LOW],
+    [APRON_LENGTH - APRON_RAMP, APRON_LOW],
+    [APRON_LENGTH, ROAD_H],
+  ],
+  VERTICAL_CURVE,
+);
+export const APRON_UNDERPASS: Viaduct = { ...APRON_BASE, points: APRON_BASE.points.map((q, i): ViaductPoint => ({ x: q.x, z: q.z, h: APRON_PROFILE(APRON_BASE.s[i]!) })), tunnel: true };
+
+/** The underpass's cut: from the road's end down the ramp to where the road is a portal's depth down (under its roof from there). */
+export const APRON_CUT_LENGTH = ((): number => {
+  let s = 0;
+  while (APRON_PROFILE(s) > -TUNNEL_COVER) s += 0.25;
+  return s;
+})();
+
+/** Every bore: the Mudshark Tunnel's two, and the apron road's underpass loop. */
+export const TUNNEL_BORES: readonly Viaduct[] = [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND, APRON_UNDERPASS];
 
 /** Half the tunnel's width outside its walls. */
 export const TUNNEL_HALF = TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL;
@@ -132,6 +186,8 @@ export const hasTunnel = (lands: readonly { name: string }[]): boolean => lands.
 export const TUNNEL_CUTS: readonly { west: number; east: number; north: number; south: number }[] = [
   { west: TUNNEL_PORTAL_LANDS[0]!.west, east: FIRST_CURVE_X, north: START.z - TUNNEL_HALF, south: START.z + TUNNEL_HALF },
   { west: TUNNEL_RUN_X + CURVE, east: TUNNEL_SHORE_END, north: TUNNEL_SHORE_Z - TUNNEL_HALF, south: TUNNEL_SHORE_Z + TUNNEL_HALF },
+  // The apron road's underpass: its ramp down from the road's end.
+  { west: AIRPORT_UNDERPASS_EAST - APRON_CUT_LENGTH, east: AIRPORT_UNDERPASS_EAST, north: AIRPORT_APRON_Z - TUNNEL_HALF, south: AIRPORT_APRON_Z + TUNNEL_HALF },
 ];
 
 /**
