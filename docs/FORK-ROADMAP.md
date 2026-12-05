@@ -47,7 +47,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 3. Terminal building with gates out to the apron. **Built** (`shared/world/airport-terminal.ts`, `client/src/airport-terminal-view.ts`).
 4. Car park with parked cars and buses. **Built** (`shared/world/airport-car-park.ts`).
 5. Planting round the terminal and roads. **Built** with the car park: a hedged garden bed and the terminal's planters; the kerb palms come with the roads.
-6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal. The viaduct system (`shared/viaduct.ts`) already carries a road at any height, so the tunnel's road can be a viaduct that dips under the seabed; what it adds is a portal cut in the ground at each end, a dry volume the sea and swimming leave alone, and the tube itself. Split it: route and road, portals and dry volume, tube and signs.
+6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal. The viaduct system (`shared/viaduct.ts`) already carries a road at any height, so the tunnel's road can be a viaduct that dips under the seabed; what it adds is a portal cut in the ground at each end, a dry volume the sea and swimming leave alone, and the tube itself. Split it: route and road, portals and dry volume, tube and signs. **Built in the world:** `shared/world/mudshark-tunnel.ts` has the route (street 61 / avenue 32 east onto a portal island, down a 7 % cut, along the seabed under the airport's west edge, and up a cut on its south shore to a kerb road), the colliders and the dry volume; `client/src/tunnel-view.ts` draws it. Signs over the portals and traffic are still to do.
 7. Traffic through the tunnel.
 
 ### C. Private island (boat only)
@@ -66,6 +66,13 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 12. Casino games inside.
 13. Big-yacht docks and a yacht.
 14. A mouth of the Blackwater Caves on one side.
+
+### E. Fort Boomer (Boomer Key)
+
+1. Boomer Key, east of the mainland and north of the Isla Larga highway, joined by one road bridge (the Boomer Key Bridge) that carries the mainland's north street out to a turning circle. **Built** (`shared/world/fort-island.ts`).
+2. Fort Boomer: a five-sided brick fort with its moat, a bridge over the moat to its gate, and its parade ground.
+
+Boomer Key is the first natural island on the plateau, where sea life lives: `server/src/marine.ts` rolls sea life's homes against the lands without it, so every animal the same seed placed before stays put.
 
 ## Lessons from the first attempt (on `fork-before-rebase`)
 

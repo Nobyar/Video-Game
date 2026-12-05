@@ -73,7 +73,7 @@ function barrierRuns(xs: readonly number[], v: Viaduct, side: -1 | 1): number[][
 }
 
 /** Sweeps a strip (two cross-section points per station) along x at the carriageway's height: its own vertices, crisp edges. */
-function strip(xs: readonly number[], at: (x: number) => [[number, number], [number, number]], baseZ: number): Part {
+function strip(xs: readonly number[], at: (x: number) => [[number, number], [number, number]], baseZ: number, from: [number, number] = [0, -1]): Part {
   const pos: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
@@ -92,21 +92,23 @@ function strip(xs: readonly number[], at: (x: number) => [[number, number], [num
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
-  orientOut(g, at(xs[0]!));
+  orientOut(g, at(xs[0]!), from);
   g.computeVertexNormals();
   return g;
 }
 
-/** Winds a strip's faces to look away from its carriageway's girder axis (or up, for a level one). */
-function orientOut(g: Part, section: [[number, number], [number, number]]): void {
+/**
+ * Winds a strip's faces to look away from `from` (u, y in its section): by default a point under the carriageway's
+ * girder axis, which suits the road; a barrier passes its own section's middle, so each face looks out of it.
+ */
+function orientOut(g: Part, section: [[number, number], [number, number]], from: [number, number]): void {
   const [[u0, y0], [u1, y1]] = section;
-  // The face normal of the first quad, by the winding (x forward): (0, du, -dy)·sign... compare with the outward wanted.
   const [du, dy] = [u1 - u0, y1 - y0];
-  // With indices (a, a+2, a+1): edge1 = +x, edge2 = (0, dy, du): normal = edge1 × edge2 = (0, -du, dy).
+  // With indices (a, a+2, a+1): edge1 = +x, edge2 = (0, dy, du): normal = edge1 × edge2 = (0, -du, dy), as (y, u).
   const n = [-du, dy];
-  // Outward: away from the girder's centre (u 0, y -1), from the strip's midpoint.
+  // Outward: away from `from`, from the strip's midpoint, as (y, u).
   const [mu, my] = [(u0 + u1) / 2, (y0 + y1) / 2];
-  const out = [my + 1, mu];
+  const out = [my - from[1], mu - from[0]];
   if (n[0]! * out[0]! + n[1]! * out[1]! >= 0) return;
   const arr = g.getIndex()!.array as Uint16Array | Uint32Array;
   for (let k = 0; k < arr.length; k += 3) [arr[k + 1], arr[k + 2]] = [arr[k + 2]!, arr[k + 1]!];
@@ -209,7 +211,9 @@ export function deckParts(x0: number, x1: number): Part[] {
       const d = girderDepth(x);
       return [[-half, 0], [-half, -SLAB], [-half + CANTILEVER, -SLAB - 0.05], [-half + BOX_INSET, -d], [half - BOX_INSET, -d], [half - CANTILEVER, -SLAB - 0.05], [half, -SLAB], [half, 0]];
     };
-    for (let k = 0; k + 1 < 8; k++) parts.push(strip(xs, (x) => { const s = section(x); return [s[k]!, s[k + 1]!]; }, z));
+    // Looking away from a point just over the deck: down and out (the cantilevers' soffits too, which a point inside the
+    // box would turn up into the deck).
+    for (let k = 0; k + 1 < 8; k++) parts.push(strip(xs, (x) => { const s = section(x); return [s[k]!, s[k + 1]!]; }, z, [0, 0.5]));
     // Parapets (F-shape, 1.1 m) both sides while the road is up on structure, and a steel rail on the outer one.
     const px1 = Math.min(x1, PARAPET_END);
     if (px1 - x0 > 1) {
@@ -220,11 +224,13 @@ export function deckParts(x0: number, x1: number): Part[] {
         const f: [number, number][] = [[e - side * w, 0], [e - side * (w - 0.12), 0.33], [e - side * 0.18, VIADUCT_BARRIER], [e, VIADUCT_BARRIER], [e, 0]];
         // Open where a ramp runs alongside (the carriageway's barrier gaps; its points run west to east, so side is z's sign).
         for (const run of barrierRuns(pxs, viaduct, side)) {
-          for (let k = 0; k + 1 < f.length; k++) parts.push(strip(run, () => [f[k]!, f[k + 1]!], z));
+          // Each face looks out of the parapet's own section: wound from the girder's axis, the face towards the road
+          // looked away from it and was culled, so the parapets were see-through from the road.
+          for (let k = 0; k + 1 < f.length; k++) parts.push(strip(run, () => [f[k]!, f[k + 1]!], z, [e - (side * w) / 2, 0.5]));
           if (side === outer) {
             const r = e - side * 0.1;
             const rail: [number, number][] = [[r - 0.05, VIADUCT_BARRIER + 0.12], [r + 0.05, VIADUCT_BARRIER + 0.12], [r + 0.05, VIADUCT_BARRIER + 0.24], [r - 0.05, VIADUCT_BARRIER + 0.24]];
-            for (let k = 0; k < 4; k++) parts.push(strip(run, () => [rail[k]!, rail[(k + 1) % 4]!], z));
+            for (let k = 0; k < 4; k++) parts.push(strip(run, () => [rail[k]!, rail[(k + 1) % 4]!], z, [r, VIADUCT_BARRIER + 0.18]));
           }
         }
       }
