@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { BLACK_HAWK_COPILOT, carSeatHip, HUMVEE_REAR_ROW, seatPoint, SUB_DOME, SUB_PILOT_FLOOR, SUB_PILOT_HIP, SUB_PILOT_TOES, VehicleModel } from '@game/shared';
+import { BLACK_HAWK_COPILOT, carSeatHip, GUNBOAT_GUN, GUNBOAT_GUNNER, HUMVEE_REAR_ROW, seatPoint, SUB_DOME, SUB_PILOT_FLOOR, SUB_PILOT_HIP, SUB_PILOT_TOES, VehicleModel } from '@game/shared';
 import { reach, riderRig } from './ride-pose';
 import { aimBone, fitToRoof, leanSpine, seatedAnkle, type DriverFit } from './seated-pose';
 
@@ -75,6 +75,8 @@ const BOAT_SEATS: Record<number, Seat> = {
   // Standing at the centre console.
   [VehicleModel.Rib]: { kind: SeatKind.Stand, hip: v3(0, -0.1, 1.45), grip: v3(0, 0.75, 1.02), spread: 0.15, tilt: 0.9 },
   // The sub's pilot, seated in its bow dome with their feet on its floor, hands on the joystick console before them.
+  // Standing at the gunboat's console under the canopy (gunboat-model.ts: deck 0.45 m over the waterline, wheel 1.2 m over the deck).
+  [VehicleModel.Gunboat]: { kind: SeatKind.Stand, hip: v3(0, 0.45, 0.6), grip: v3(0, 1.62, 0.06), spread: 0.17, tilt: 0.9 },
   [VehicleModel.Sub]: { kind: SeatKind.Wheel, hip: v3(...SUB_PILOT_HIP), grip: v3(0, SUB_PILOT_HIP[1] + 0.3, SUB_PILOT_HIP[2] - 0.45), spread: 0.16, tilt: 0.35, footwell: { floor: SUB_PILOT_FLOOR, pedals: SUB_PILOT_TOES } },
 };
 
@@ -90,6 +92,18 @@ export function boatRoof(model: number | undefined): number {
  */
 const POLICE_SEAT: Seat = { kind: SeatKind.Stand, hip: v3(-0.29, 0.18, 1.85), grip: v3(-0.29, 1.28, 1.27), spread: 0.15, tilt: 0.9 };
 
+/**
+ * The gunboat's gunner, standing on the foredeck behind the .50 cal with both hands on its spade grips (gunboat-model.ts
+ * gunParts: 0.6 m behind the pintle, 0.12 m either side, just under it), leaning into the gun.
+ */
+const GUNBOAT_GUNNER_SEAT: Seat = (() => {
+  const hip = v3(...seatPoint({ id: 0, model: VehicleModel.Gunboat, police: false }, GUNBOAT_GUNNER).at);
+  const [px, py, pz] = [GUNBOAT_GUN.pivot.right, GUNBOAT_GUN.pivot.up - 0.05, -GUNBOAT_GUN.pivot.forward + 0.6];
+  const left = v3(px - 0.12, py, pz);
+  const right = v3(px + 0.12, py, pz);
+  return { kind: SeatKind.Stand, hip, grip: left.clone().add(right).multiplyScalar(0.5), spread: 0.12, tilt: 0.9, lean: 0.2, hands: { left, right } };
+})();
+
 /** Where a straddling pillion's feet go: the footwells, the helmsman's spacing, under their own hip. */
 const PILLION_FEET = { x: 0.27, y: 0.27, back: -0.15 };
 
@@ -101,6 +115,7 @@ export function boatSeat(model: number | undefined, police = false, seat = 0): S
   if (police) return POLICE_SEAT;
   const helm = BOAT_SEATS[model ?? VehicleModel.Paloma] ?? BOAT_SEATS[VehicleModel.Paloma]!;
   if (!seat) return helm;
+  if (model === VehicleModel.Gunboat && seat === GUNBOAT_GUNNER) return GUNBOAT_GUNNER_SEAT;
   const point = seatPoint({ id: 0, model: model ?? VehicleModel.Paloma, police: false }, seat);
   const hip = v3(...point.at);
   const kind = point.kind === 'straddle' ? SeatKind.Straddle : point.kind === 'stand' ? SeatKind.Stand : SeatKind.Wheel;

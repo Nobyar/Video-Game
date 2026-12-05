@@ -42,8 +42,7 @@ import { bailVelocity } from './bail';
 import { JACK_EJECT_TICKS, JACK_SPOTS, JACK_TICKS, jackSpot } from './carjack';
 import { WallField, wallBreak, type WallBreak } from './breakable-walls';
 import { houseWalls, housesIn } from './estates/houses';
-import { preferredSeat, seatCount, seatExit, seatKeys, seatWorld } from './seats';
-import { doorGun } from './door-guns';
+import { gunnerSeat, preferredSeat, seatCount, seatExit, seatKeys, seatWorld } from './seats';
 import { bodyHeight, clearStance, stanceBusy, stepStance } from './stance';
 import { knockPush, PROP_KINDS, PROP_MAX_LAUNCH, PROP_RESPAWN_VEHICLE_CLEAR, propColliders, PropField, type Knock, PropKind } from './props';
 import type { BlockLayout, Pose } from './world/block';
@@ -829,7 +828,7 @@ export class Simulation {
         const next = this.nextSeat(v, p.seat);
         if (next) p.seat = next;
       }
-      if (v) this.seatPassenger(p, v, doorGun(v, p.seat) ? input.yaw : undefined);
+      if (v) this.seatPassenger(p, v, gunnerSeat(v, p.seat) ? input.yaw : undefined);
       else this.unseat(p);
       return;
     }
@@ -1276,7 +1275,7 @@ export class Simulation {
     p.vx = -Math.sin(v.yaw) * v.speed + Math.cos(v.yaw) * v.lateral;
     p.vz = -Math.cos(v.yaw) * v.speed - Math.sin(v.yaw) * v.lateral;
     // A door gunner faces their aim (set from their input; carried along between inputs), everyone else the nose.
-    p.yaw = aim ?? (doorGun(v, p.seat) ? p.yaw : v.yaw);
+    p.yaw = aim ?? (gunnerSeat(v, p.seat) ? p.yaw : v.yaw);
   }
 
   /**
