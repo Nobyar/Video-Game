@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
 import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
-import { garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
+import { fountainWater, gardenParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
 import { isleParts } from './beach-shore';
 
 const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
@@ -93,6 +93,20 @@ describe('the private island view', () => {
       const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
       const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
       for (const p of HOUSE_POOLS) expect(x > p.west && x < p.east && z > p.north && z < p.south).toBe(false);
+    }
+  });
+  it('draws the garden inside the ring, its fountain\'s water inside the basin and the bowl', () => {
+    const b = new THREE.Box3();
+    for (const p of gardenParts()) {
+      p.computeBoundingBox();
+      b.union(p.boundingBox!);
+    }
+    // Walkways run out to the ring's inner edge and no further.
+    for (const [x, z] of [[b.min.x, b.min.z], [b.max.x, b.max.z]] as const) expect(Math.max(Math.abs(x - COURTYARD.x), Math.abs(z - COURTYARD.z))).toBeLessThan(CART_RING_RADIUS);
+    expect(b.min.y).toBeGreaterThan(-0.01);
+    for (const w of fountainWater()) {
+      const pos = w.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) expect(Math.hypot(pos.getX(i) - COURTYARD.x, pos.getZ(i) - COURTYARD.z)).toBeLessThan(GARDEN.basin);
     }
   });
 });

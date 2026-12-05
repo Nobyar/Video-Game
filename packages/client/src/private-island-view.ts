@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
+import { COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
@@ -12,6 +12,8 @@ const PATH = 0xd9d2c0;
 const PATH_EDGE = 0xb9b19c;
 /** Paving height over the grass (the isle's grass is at 0.015). */
 const PATH_Y = 0.03;
+/** The ring's inner edge, where the garden's walkways meet it. */
+const CART_RING_RADIUS_INNER = CART_RING_RADIUS - CART_PATH_WIDTH / 2;
 
 /** A flat ribbon along a cart path: its middle in the paving colour, a narrow darker edge each side. */
 export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y): THREE.BufferGeometry {
@@ -63,7 +65,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts)];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts()];
 }
 
 const BOARD = 0xf2efe6;
@@ -207,8 +209,86 @@ export function poolParts(p: HousePool): THREE.BufferGeometry[] {
 
 /** The pools' water surfaces as one geometry. */
 export function poolWater(): THREE.BufferGeometry {
-  const parts = HOUSE_POOLS.map((p) => new THREE.PlaneGeometry(p.east - p.west, p.south - p.north).rotateX(-Math.PI / 2).translate((p.west + p.east) / 2, HOUSE_POOL_SURFACE, (p.north + p.south) / 2));
+  const parts: THREE.BufferGeometry[] = HOUSE_POOLS.map((p) => new THREE.PlaneGeometry(p.east - p.west, p.south - p.north).rotateX(-Math.PI / 2).translate((p.west + p.east) / 2, HOUSE_POOL_SURFACE, (p.north + p.south) / 2).deleteAttribute('uv'));
+  // The fountain's basin and its upper bowl.
+  parts.push(...fountainWater());
   const g = mergeGeometries(parts, false)!;
   for (const p of parts) p.dispose();
   return g;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The courtyard garden
+
+const PLAZA = 0xe4dccb;
+const STONE = 0xd7d0c0;
+const HEDGE = 0x3f6b3a;
+const SOIL = 0x5a4632;
+const FLOWERS = [0xd8475f, 0xf2c14e, 0xf4f1ea, 0xb565a7, 0xef8a3c] as const;
+const WOOD = 0x8a6141;
+const IRON = 0x2c2f31;
+/** The fountain's water heights: the basin's and the upper bowl's. */
+const BASIN_WATER = 0.42;
+
+/** A box turned `ry` about +Y round its own middle (the statics' convention). */
+const turned = (b: { x: number; y: number; z: number; hx: number; hy: number; hz: number; ry?: number }, color: number): THREE.BufferGeometry =>
+  paint(new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2).rotateY(b.ry ?? 0).translate(b.x, b.y, b.z), color);
+
+const flat = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+  const n = g.index ? g.toNonIndexed() : g;
+  n.deleteAttribute('uv');
+  return n;
+};
+
+/** A bench: a slatted seat on iron legs with a backrest on the side away from the fountain. */
+function benchParts(b: Pose): THREE.BufferGeometry[] {
+  const c = GARDEN_BENCH;
+  const at = (lx: number, y: number, lz: number, w: number, h: number, d: number, color: number) => {
+    // Local x along the bench, local z outward (away from the fountain).
+    const ox = Math.cos(b.yaw) * lx + Math.sin(b.yaw) * lz;
+    const oz = -Math.sin(b.yaw) * lx + Math.cos(b.yaw) * lz;
+    return turned({ x: b.x + ox, y, z: b.z + oz, hx: w / 2, hy: h / 2, hz: d / 2, ry: b.yaw }, color);
+  };
+  const out = [at(0, c.seat - 0.04, 0, c.length, 0.08, c.depth, WOOD), at(0, c.seat + 0.25, c.depth / 2 - 0.04, c.length, 0.32, 0.06, WOOD)];
+  for (const lx of [-c.length / 2 + 0.12, c.length / 2 - 0.12]) out.push(at(lx, (c.seat - 0.08) / 2, 0, 0.06, c.seat - 0.08, c.depth - 0.06, IRON));
+  return out;
+}
+
+/** The garden: the plaza and walkways, the hedge, the beds, the fountain and the benches. */
+export function gardenParts(): THREE.BufferGeometry[] {
+  const g = GARDEN;
+  const out: THREE.BufferGeometry[] = [];
+  // The plaza, a pale stone disc inside the hedge, and a walkway out through each gap to the ring.
+  out.push(paint(new THREE.CircleGeometry(g.hedge + g.hedgeThick / 2, 48).rotateX(-Math.PI / 2).translate(COURTYARD.x, PATH_Y - 0.001, COURTYARD.z), PLAZA));
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const r0 = g.hedge;
+    const r1 = CART_RING_RADIUS_INNER;
+    const mid = (r0 + r1) / 2;
+    out.push(turned({ x: COURTYARD.x + Math.sin(a) * mid, y: PATH_Y - 0.001, z: COURTYARD.z + Math.cos(a) * mid, hx: g.hedgeGap / 2, hy: 0.001, hz: (r1 - r0) / 2 + 0.3, ry: a }, PLAZA));
+  }
+  for (const b of gardenHedges()) out.push(turned(b, HEDGE));
+  gardenBeds().forEach((b, i) => {
+    out.push(turned({ ...b, hy: 0.09, y: 0.09 }, SOIL));
+    // The flowers: a lower, narrower band of colour on the soil.
+    out.push(turned({ ...b, hx: b.hx - 0.05, hz: b.hz - 0.2, hy: 0.06, y: 0.2 }, FLOWERS[i % FLOWERS.length]!));
+  });
+  // The fountain: the basin's wall, the pedestal and the bowl on it, a finial over the bowl.
+  for (const b of fountainStatics().slice(0, -1)) out.push(turned(b, STONE));
+  out.push(paint(new THREE.CylinderGeometry(g.basin - g.basinWall, g.basin - g.basinWall, 0.1, 24).translate(COURTYARD.x, 0.05, COURTYARD.z), STONE));
+  out.push(paint(new THREE.CylinderGeometry(g.pedestal * 0.8, g.pedestal, g.pedestalTop, 16).translate(COURTYARD.x, g.pedestalTop / 2, COURTYARD.z), STONE));
+  out.push(paint(new THREE.CylinderGeometry(g.bowl, g.bowl * 0.55, 0.3, 24).translate(COURTYARD.x, g.pedestalTop + 0.1, COURTYARD.z), STONE));
+  out.push(paint(new THREE.CylinderGeometry(0.08, 0.14, 0.7, 10).translate(COURTYARD.x, g.pedestalTop + 0.6, COURTYARD.z), STONE));
+  out.push(paint(new THREE.SphereGeometry(0.16, 10, 8).translate(COURTYARD.x, g.pedestalTop + 1.0, COURTYARD.z), STONE));
+  for (const b of GARDEN_BENCHES) out.push(...benchParts(b));
+  return out.map(flat);
+}
+
+/** The fountain's water: a disc in the basin and one in the bowl. */
+export function fountainWater(): THREE.BufferGeometry[] {
+  const g = GARDEN;
+  return [
+    new THREE.CircleGeometry(g.basin - g.basinWall, 32).rotateX(-Math.PI / 2).translate(COURTYARD.x, BASIN_WATER, COURTYARD.z).deleteAttribute('uv'),
+    new THREE.CircleGeometry(g.bowl - 0.06, 24).rotateX(-Math.PI / 2).translate(COURTYARD.x, g.pedestalTop + 0.22, COURTYARD.z).deleteAttribute('uv'),
+  ];
 }

@@ -6,7 +6,8 @@ import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../in
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges } from './private-island';
+import { palmTrees } from './trees';
 import { isleField, ISLE_FIELD_STEP } from '../viaduct-physics';
 import { poolAt } from '../pools';
 import { shoreEdges } from './block';
@@ -247,5 +248,65 @@ describe('Cayo Sereno, the private island', () => {
     physics.removeCharacter(1);
     physics.addCharacter(2, p.west - HOUSE_POOL_RIM / 2, 3, (p.north + p.south) / 2);
     expect(3 - physics.groundBelow(2, 10)!).toBeCloseTo(0.06, 1);
+  });
+  it('lays a garden in the ring: a fountain, benches and a hedge with a gap for every spoke, palms on the grass round it', () => {
+    const fromCentre = (x: number, z: number) => Math.hypot(x - COURTYARD.x, z - COURTYARD.z);
+    // Everything solid stays inside the courtyard, well clear of the ring's paving.
+    for (const b of gardenStatics()) expect(fromCentre(b.x, b.z) + Math.hypot(b.hx, b.hz)).toBeLessThan(COURTYARD.r);
+    // Every spoke that leaves the ring inward lines up with a hedge gap: walk it to the fountain without touching a hedge.
+    const hedges = gardenHedges();
+    const inHedge = (x: number, z: number, pad: number) =>
+      hedges.some((b) => {
+        const c = Math.cos(b.ry ?? 0);
+        const s = Math.sin(b.ry ?? 0);
+        const lx = (x - b.x) * c - (z - b.z) * s;
+        const lz = (x - b.x) * s + (z - b.z) * c;
+        return Math.abs(lx) < b.hx + pad && Math.abs(lz) < b.hz + pad;
+      });
+    for (const p of CART_PATHS.slice(1)) {
+      const [x0, z0] = p.points[0]!;
+      if (Math.abs(fromCentre(x0, z0) - CART_RING_RADIUS) > 0.01) continue;
+      for (let r = CART_RING_RADIUS; r > GARDEN.basin + 0.5; r -= 0.25) {
+        const x = COURTYARD.x + ((x0 - COURTYARD.x) * r) / CART_RING_RADIUS;
+        const z = COURTYARD.z + ((z0 - COURTYARD.z) * r) / CART_RING_RADIUS;
+        expect(inHedge(x, z, 0.4), `spoke from ${x0.toFixed(1)}, ${z0.toFixed(1)} at r ${r}`).toBe(false);
+      }
+    }
+    // But the hedge does close the garden in between the gaps.
+    expect(inHedge(...([COURTYARD.x + Math.sin(Math.PI / 8) * GARDEN.hedge, COURTYARD.z + Math.cos(Math.PI / 8) * GARDEN.hedge] as const), 0)).toBe(true);
+    // The benches face the fountain.
+    for (const b of GARDEN_BENCHES) expect(fromCentre(b.x, b.z)).toBeCloseTo(GARDEN.benches, 6);
+    // The palms stand on the grass between the hedge and the ring, off every path, and are in the city's palms.
+    const onPath = (x: number, z: number, pad: number) =>
+      CART_PATHS.some((p) => {
+        const pts = p.loop ? [...p.points, p.points[0]!] : p.points;
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const [ax, az] = pts[i]!;
+          const [bx, bz] = pts[i + 1]!;
+          const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+          if (Math.hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)) < CART_PATH_WIDTH / 2 + pad) return true;
+        }
+        return false;
+      });
+    for (const [x, z] of GARDEN_PALMS) {
+      expect(fromCentre(x, z)).toBeGreaterThan(GARDEN.hedge + 2);
+      expect(onPath(x, z, 1.5), `palm ${x}, ${z}`).toBe(false);
+      expect(-polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z)).toBeGreaterThan(10);
+    }
+    const palms = palmTrees(CITY);
+    for (const [x, z] of GARDEN_PALMS) expect(palms.some((p) => p.x === x && p.z === z)).toBe(true);
+  });
+
+  it('stands a walker on the fountain\'s pedestal and a hedge top, and on the grass in a gap, in the collider', () => {
+    const physics = new PhysicsWorld({ ...world(), lands: [PRIVATE_ISLAND] });
+    physics.addCharacter(1, COURTYARD.x, 4, COURTYARD.z);
+    expect(4 - physics.groundBelow(1, 10)!).toBeCloseTo(GARDEN.pedestalTop, 1);
+    physics.removeCharacter(1);
+    const a = Math.PI / 8;
+    physics.addCharacter(2, COURTYARD.x + Math.sin(a) * GARDEN.hedge, 4, COURTYARD.z + Math.cos(a) * GARDEN.hedge);
+    expect(4 - physics.groundBelow(2, 10)!).toBeCloseTo(GARDEN.hedgeHeight, 1);
+    physics.removeCharacter(2);
+    physics.addCharacter(3, COURTYARD.x, 4, COURTYARD.z + GARDEN.hedge);
+    expect(4 - physics.groundBelow(3, 10)!).toBeLessThan(0.1);
   });
 });

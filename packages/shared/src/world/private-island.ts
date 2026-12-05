@@ -206,9 +206,9 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
   return [h.x + hw, h.x + hw + k, h.z - hd, h.z + hd];
 }
 
-/** Every solid on the island, for physics: the cart garage and the beach houses. */
+/** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims and the garden. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim)];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -288,6 +288,98 @@ export function housePoolRim(p: HousePool): StaticBox[] {
     { x: p.east + r / 2, y, z: mz, hx: r / 2, hy, hz: (p.south - p.north) / 2 },
   ];
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The courtyard garden
+
+/**
+ * The garden in the ring's middle: a paved round plaza with a two-tier fountain at its centre, a clipped hedge round
+ * its edge broken by eight gaps (one every 45 degrees, so every spoke off the ring walks straight in), flower beds
+ * inside the hedge, four benches facing the fountain, and royal palms on the grass between the hedge and the ring.
+ * The fountain's basin, the hedges and the benches are colliders; the beds are low enough to step over.
+ */
+export const GARDEN = {
+  /** The fountain basin's outer radius, its wall's thickness and its rim's height (m). */
+  basin: 2.6,
+  basinWall: 0.3,
+  basinRim: 0.55,
+  /** The fountain's pedestal (radius, height) and its upper bowl (radius, at the pedestal's top). */
+  pedestal: 0.45,
+  pedestalTop: 1.5,
+  bowl: 1.1,
+  /** The hedge's centre-line radius, its thickness and height, and the width of each gap in it. */
+  hedge: 11,
+  hedgeThick: 0.9,
+  hedgeHeight: 1.1,
+  hedgeGap: 2.8,
+  /** The flower beds' centre-line radius and their width. */
+  beds: 9.2,
+  bedWidth: 1.4,
+  /** The benches' radius from the fountain (on the diagonals, facing in). */
+  benches: 6,
+  /** The palms' radius (between the hedge and the ring). */
+  palms: 15.5,
+} as const;
+
+/** Angles round the garden, from south (+z) turning toward +x like the ring's: the gaps, every 45 degrees. */
+const GAP_DEG = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+const at = (deg: number, r: number): [number, number] => {
+  const a = (deg * Math.PI) / 180;
+  return [COURTYARD.x + Math.sin(a) * r, COURTYARD.z + Math.cos(a) * r];
+};
+
+/** A run of straight pieces along an arc of radius r from deg a0 to a1, `n` of them, `w` wide and `h` high. */
+function arcBoxes(r: number, a0: number, a1: number, n: number, w: number, h: number): StaticBox[] {
+  const step = (a1 - a0) / n;
+  const len = 2 * r * Math.sin(((step / 2) * Math.PI) / 180);
+  return Array.from({ length: n }, (_, i) => {
+    const mid = a0 + step * (i + 0.5);
+    const [x, z] = at(mid, r);
+    // A piece along the arc runs at right angles to the radius: its length on local x, turned by the angle.
+    return { x, y: h / 2, z, hx: len / 2 + 0.02, hy: h / 2, hz: w / 2, ry: (mid * Math.PI) / 180 };
+  });
+}
+
+/** The hedge's arcs, each from one gap to the next. */
+export function gardenHedges(): StaticBox[] {
+  const g = GARDEN;
+  const gapDeg = ((g.hedgeGap / 2 / g.hedge) * 180) / Math.PI;
+  return GAP_DEG.flatMap((d) => arcBoxes(g.hedge, d + gapDeg, d + 45 - gapDeg, 4, g.hedgeThick, g.hedgeHeight));
+}
+
+/** The flower beds' arcs (drawn only: no colliders), in the same runs as the hedge. */
+export function gardenBeds(): StaticBox[] {
+  const g = GARDEN;
+  const gapDeg = ((g.hedgeGap / 2 / g.beds) * 180) / Math.PI;
+  return GAP_DEG.flatMap((d) => arcBoxes(g.beds, d + gapDeg, d + 45 - gapDeg, 4, g.bedWidth, 0.25));
+}
+
+/** The fountain's solids: the basin's wall in eight straight pieces round it, and the pedestal. */
+export function fountainStatics(): StaticBox[] {
+  const g = GARDEN;
+  return [
+    ...arcBoxes(g.basin - g.basinWall / 2, 0, 360, 8, g.basinWall, g.basinRim),
+    { x: COURTYARD.x, y: g.pedestalTop / 2, z: COURTYARD.z, hx: g.pedestal, hy: g.pedestalTop / 2, hz: g.pedestal },
+  ];
+}
+
+/** The benches: on the diagonals, each turned to face the fountain (its long side across the radius). */
+export const GARDEN_BENCHES: readonly Pose[] = [45, 135, 225, 315].map((d) => {
+  const [x, z] = at(d, GARDEN.benches);
+  return { x, z, yaw: (d * Math.PI) / 180 };
+});
+export const GARDEN_BENCH = { length: 1.8, depth: 0.55, seat: 0.45, back: 0.9 } as const;
+export function benchStatics(b: Pose): StaticBox[] {
+  return [{ x: b.x, y: GARDEN_BENCH.seat / 2, z: b.z, hx: GARDEN_BENCH.length / 2, hy: GARDEN_BENCH.seat / 2, hz: GARDEN_BENCH.depth / 2, ry: b.yaw }];
+}
+
+/** Every solid in the garden. */
+export function gardenStatics(): StaticBox[] {
+  return [...fountainStatics(), ...gardenHedges(), ...GARDEN_BENCHES.flatMap(benchStatics)];
+}
+
+/** The garden's palms, between the gaps' walkways (halfway round from each), on the grass outside the hedge. */
+export const GARDEN_PALMS: readonly [x: number, z: number, scale: number][] = GAP_DEG.map((d, i) => [...at(d + 22.5, GARDEN.palms), 1.15 + (i % 3) * 0.1]);
 
 /** The island as a land: an isle, its bounds the outline's box, with the houses' pools cut into its ground. */
 export const PRIVATE_ISLAND: Land = {
