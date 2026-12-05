@@ -6,7 +6,9 @@ import { deepSeabedY, WATER_LEVEL } from './water';
  * the shipwreck. Two mouths open in the wall's face (about 19 m and 33 m down); a main passage runs about 120 m back
  * under the plateau, sloping down, past two air pockets (domes of trapped air a diver can come up into and breathe)
  * to a chamber at the back, about 40 m down, where a smuggler's stash lies. Off it: a dead end with a find, a
- * squeeze that cuts the corner (with another find) and a loop.
+ * squeeze that cuts the corner (with another find) and a loop. And from the loop a long east passage climbs about
+ * 140 m under the plateau to a third mouth in the reef wall's east face, about 16 m down, looking across the deep
+ * toward Cayo Sereno's north-west shore (private-island.ts).
  *
  * The cave is a graph: nodes (position and bore radius) joined by tubes, plus the pockets' domes and the stash
  * chamber. Its stone is everything under the seabed that isn't in a bore (caveStone: negative inside the stone), so the
@@ -37,10 +39,19 @@ function faceZ(x: number, y: number): number {
   return z;
 }
 
+/** The x (east) at which the wall's east face at z comes down to height y: where a bore at that height opens. */
+function faceX(z: number, y: number): number {
+  let x = 270;
+  while (x < 330 && deepSeabedY(x, z) > y) x += 0.25;
+  return x;
+}
+
 const MOUTH_A = { x: 150, y: WATER_LEVEL - 19 };
 const MOUTH_B = { x: 137, y: WATER_LEVEL - 33 };
 const FACE_A = faceZ(MOUTH_A.x, MOUTH_A.y);
 const FACE_B = faceZ(MOUTH_B.x, MOUTH_B.y);
+const MOUTH_E = { z: -525, y: WATER_LEVEL - 16 };
+const FACE_E = faceX(MOUTH_E.z, MOUTH_E.y);
 
 /** The graph's nodes, by name. A mouth node stands a few metres out from the face, so its bore opens cleanly. */
 export const CAVE_NODES = {
@@ -70,6 +81,13 @@ export const CAVE_NODES = {
   l1: { x: 165, y: WATER_LEVEL - 32, z: -522, r: 2.2 },
   l2: { x: 163, y: WATER_LEVEL - 34.5, z: -507, r: 2.2 },
   l3: { x: 155, y: WATER_LEVEL - 36, z: -498, r: 2.3 },
+  // The east passage, off the loop: a long climb under the plateau to the east mouth.
+  e1: { x: 180, y: WATER_LEVEL - 33, z: -512, r: 2.4 },
+  e2: { x: 205, y: WATER_LEVEL - 29, z: -518, r: 2.4 },
+  e3: { x: 232, y: WATER_LEVEL - 24.5, z: -522, r: 2.5 },
+  e4: { x: 258, y: WATER_LEVEL - 20.5, z: -525, r: 2.6 },
+  e5: { x: FACE_E - 7, y: MOUTH_E.y - 1, z: MOUTH_E.z + 0.5, r: 3 },
+  mouthE: { x: FACE_E + 6, y: MOUTH_E.y + 0.5, z: MOUTH_E.z, r: 3.4 },
   // Up from the passage into each air pocket (the shafts' tops, just under the pockets' water).
   p1: { x: 150, y: WATER_LEVEL - 23.6, z: -546, r: 1.7 },
   p2: { x: 146, y: WATER_LEVEL - 31.6, z: -500, r: 1.7 },
@@ -84,6 +102,7 @@ export const CAVE_EDGES: readonly (readonly [CaveNodeName, CaveNodeName])[] = [
   ['a2', 's1'], ['s1', 's2'], ['s2', 's3'], ['s3', 's4'], ['s4', 'a6'],
   ['a5', 'l1'], ['l1', 'l2'], ['l2', 'l3'], ['l3', 'a7'],
   ['a4', 'p1'], ['a7', 'p2'],
+  ['l2', 'e1'], ['e1', 'e2'], ['e2', 'e3'], ['e3', 'e4'], ['e4', 'e5'], ['e5', 'mouthE'],
 ];
 
 /** An air pocket: a dome of trapped air over a still water surface (`surface`, world y), `radius` across. */
@@ -112,12 +131,37 @@ export const CAVE_FIND_SPOTS: readonly { x: number; z: number; near: CaveNodeNam
 ];
 
 /** The nodes a breathless diver is carried to: the mouths (out in the open sea) and the pockets. */
-const CAVE_AIR: readonly CaveNodeName[] = ['mouthA', 'mouthB', 'p1', 'p2'];
+const CAVE_AIR: readonly CaveNodeName[] = ['mouthA', 'mouthB', 'mouthE', 'p1', 'p2'];
 /** The mouths: what "how far in" is measured from. */
-export const CAVE_MOUTHS: readonly CaveNodeName[] = ['mouthA', 'mouthB'];
+export const CAVE_MOUTHS: readonly CaveNodeName[] = ['mouthA', 'mouthB', 'mouthE'];
 
-/** The box everything is inside (meshing, quick rejection). */
-export const CAVE_BOUNDS = { x0: 125, x1: 190, y0: WATER_LEVEL - 46, y1: WATER_LEVEL - 12, z0: -628, z1: -470 } as const;
+/** A box of the cave (world): meshed on its own, on the same lattice as the others (origins 12 m apart, every cell size divides that). */
+export interface CaveRegion {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  z0: number;
+  z1: number;
+}
+const CAVE_Y = { y0: WATER_LEVEL - 46, y1: WATER_LEVEL - 12 } as const;
+/**
+ * The boxes the cave is in: the main system under the north wall, and the east passage's strip out to its mouth. They
+ * overlap a few metres where the passage leaves the main box, so the meshes meet without a seam (on one lattice, the
+ * overlap's faces coincide). Meshing two snug boxes keeps the grid a fraction of one box round both.
+ */
+export const CAVE_REGIONS: readonly CaveRegion[] = [
+  { x0: 125, x1: 190, ...CAVE_Y, z0: -628, z1: -470 },
+  { x0: 185, x1: Math.ceil(FACE_E + 14), ...CAVE_Y, z0: -544, z1: -500 },
+];
+/** The box everything is inside (quick rejection, the floor search). */
+export const CAVE_BOUNDS = {
+  x0: Math.min(...CAVE_REGIONS.map((r) => r.x0)),
+  x1: Math.max(...CAVE_REGIONS.map((r) => r.x1)),
+  ...CAVE_Y,
+  z0: Math.min(...CAVE_REGIONS.map((r) => r.z0)),
+  z1: Math.max(...CAVE_REGIONS.map((r) => r.z1)),
+} as const;
 
 /** Beyond this (m) past a bore's wall the mesh isn't built: the shell round the tunnels. */
 const SHELL = 2.4;
@@ -142,8 +186,8 @@ function segmentDistance(px: number, py: number, pz: number, a: CaveNode, b: Cav
 
 /** Whether (x, z) is anywhere near the cave (quick rejection). */
 export function nearCaves(x: number, z: number, pad = 0): boolean {
-  const b = CAVE_BOUNDS;
-  return x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad;
+  for (const b of CAVE_REGIONS) if (x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) return true;
+  return false;
 }
 
 /**
@@ -326,7 +370,19 @@ const BLOCK = 3;
 export function* caveMeshSteps(cell: number): Generator<void, CaveMesh> {
   const cached = meshes.get(cell);
   if (cached) return cached;
-  const b = CAVE_BOUNDS;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const region of CAVE_REGIONS) yield* regionMeshSteps(cell, region, pos, idx);
+  const done = meshes.get(cell);
+  if (done) return done;
+  const mesh = { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
+  meshes.set(cell, mesh);
+  return mesh;
+}
+
+/** One region's surface nets, appended to `pos` and `idx` (its indices offset past what's there). */
+function* regionMeshSteps(cell: number, b: CaveRegion, pos: number[], idx: number[]): Generator<void, void> {
+  const base = pos.length / 3;
   const nx = Math.ceil((b.x1 - b.x0) / cell) + 1;
   const ny = Math.ceil((b.y1 - b.y0) / cell) + 1;
   const nz = Math.ceil((b.z1 - b.z0) / cell) + 1;
@@ -366,7 +422,6 @@ export function* caveMeshSteps(cell: number): Generator<void, CaveMesh> {
   }
   const vertexOf = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
   const cellAt = (i: number, j: number, k: number): number => (k * (ny - 1) + j) * (nx - 1) + i;
-  const pos: number[] = [];
   const corner = [
     [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
   ] as const;
@@ -406,17 +461,16 @@ export function* caveMeshSteps(cell: number): Generator<void, CaveMesh> {
           sz += ak + (ck - ak) * t;
           n++;
         }
-        vertexOf[cellAt(i, j, k)] = pos.length / 3;
+        vertexOf[cellAt(i, j, k)] = pos.length / 3 - base;
         pos.push(b.x0 + (i + sx / n) * cell, b.y0 + (j + sy / n) * cell, b.z0 + (k + sz / n) * cell);
       }
     }
     yield;
   }
-  const idx: number[] = [];
   const quad = (a: number, b2: number, c: number, d: number, flip: boolean) => {
     if (a < 0 || b2 < 0 || c < 0 || d < 0) return;
-    if (flip) idx.push(a, b2, c, a, c, d);
-    else idx.push(a, c, b2, a, d, c);
+    if (flip) idx.push(base + a, base + b2, base + c, base + a, base + c, base + d);
+    else idx.push(base + a, base + c, base + b2, base + a, base + d, base + c);
   };
   const solid = (v: number): boolean => v < 0;
   for (let k = 1; k < nz - 1; k++) {
@@ -435,17 +489,13 @@ export function* caveMeshSteps(cell: number): Generator<void, CaveMesh> {
     }
     yield;
   }
-  const done = meshes.get(cell);
-  if (done) return done;
-  const mesh = { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
-  meshes.set(cell, mesh);
-  return mesh;
 }
 
 /** The mouths in the wall's face (world centre and radius), where the reef wall's own mesh is cut away. */
 export const CAVE_OPENINGS: readonly { x: number; y: number; z: number; r: number }[] = [
   { x: MOUTH_A.x, y: MOUTH_A.y, z: FACE_A, r: CAVE_NODES.mouthA.r + 0.6 },
   { x: MOUTH_B.x, y: MOUTH_B.y, z: FACE_B, r: CAVE_NODES.mouthB.r + 0.6 },
+  { x: FACE_E, y: MOUTH_E.y, z: MOUTH_E.z, r: CAVE_NODES.mouthE.r + 0.6 },
 ];
 
 /** A diver's body this close (m) to the stash or a find takes it. */
