@@ -4,13 +4,18 @@ import { AIRLINER_SHAPE as S } from '@game/shared';
 
 /**
  * The airliner's model, built in code (a generic narrow-body twinjet the size of a 737-700, not any maker's or
- * airline's): a yellow fuselage, fin and engine nacelles with no name or marks, grey wings and tailplane, a row of
+ * airline's): its fuselage, fin and engine nacelles in one colour (AIRLINER_LIVERIES, by hangar) with no name or marks, grey wings and tailplane, a row of
  * cabin windows each side, the flight deck's windscreen, two engines under the wings, and tricycle gear. In the frame
  * aircraft-view.ts draws it in (metres, nose on -Z, wheels on y = 0), from shared AIRLINER_SHAPE, so it matches the
  * collision hulls. One mesh per material (five draws), about 5,000 triangles; aircraft-view cuts the gear legs out of
  * it by box like any other airframe's.
  */
 export const AIRLINER_COLORS = { paint: 0xf6c81a, wing: 0xb9bdc1, glass: 0x18222b, metal: 0x8c9196, tyre: 0x1b1b1b } as const;
+/**
+ * The fuselage, fin and nacelles in each airline's colour, by hangar (AIRPORT_HANGARS order): Shiett Airlines yellow,
+ * Deport Air teal, Divided Airlines purple, Unamerican Airlines olive, as on their hangars.
+ */
+export const AIRLINER_LIVERIES: readonly number[] = [AIRLINER_COLORS.paint, 0x1f6f86, 0x6b4a9c, 0x75803a];
 
 /** Along the fuselage (z): its radius, nose tip to tail tip. */
 const PROFILE: readonly (readonly [z: number, r: number])[] = [
@@ -155,6 +160,7 @@ export function buildAirliner(): THREE.Group {
     for (const g of flat) g.dispose();
     const mesh = new THREE.Mesh(merged, material);
     mesh.name = `airliner-${name}`;
+    material.name = `airliner-${name}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);

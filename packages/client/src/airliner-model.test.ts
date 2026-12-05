@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { AIRLINER, AIRLINER_SHAPE as S, VehicleModel } from '@game/shared';
+import { AIRCRAFT_ID_BASE, AIRLINER, AIRLINER_SHAPE as S, AIRPORT_HANGARS, CITY_WITH_BASE, hangarAt, VehicleModel } from '@game/shared';
 import { AIRFRAMES } from './aircraft-view';
 import { labelTriangles } from './airframe-cut';
-import { AIRLINER_COLORS, buildAirliner } from './airliner-model';
+import { AIRLINER_COLORS, AIRLINER_LIVERIES, buildAirliner } from './airliner-model';
 import { aircraftSeatShown, pilotSeat } from './vehicle-seat';
 
 /** Every triangle of the built airliner, flattened into its frame, and the mesh each came from. */
@@ -81,5 +81,20 @@ describe('the airliner model', () => {
     expect(hsl.h * 360).toBeGreaterThan(40);
     expect(hsl.h * 360).toBeLessThan(60);
     expect(hsl.s).toBeGreaterThan(0.7);
+  });
+
+  it('wears its hangar\'s airline colours: yellow for Shiett Airlines, its own colour for each of the others', () => {
+    expect(AIRLINER_LIVERIES.length).toBe(AIRPORT_HANGARS.length);
+    expect(AIRLINER_LIVERIES[0]).toBe(AIRLINER_COLORS.paint);
+    expect(new Set(AIRLINER_LIVERIES).size).toBe(AIRLINER_LIVERIES.length);
+    const hsl = { h: 0, s: 0, l: 0 };
+    for (const c of AIRLINER_LIVERIES.slice(1)) {
+      new THREE.Color(c).getHSL(hsl, THREE.SRGBColorSpace);
+      const yellow = hsl.h * 360 > 40 && hsl.h * 360 < 60;
+      expect(yellow).toBe(false);
+    }
+    // Each parked airliner is in its own hangar, so it takes that hangar's livery.
+    const parked = (CITY_WITH_BASE.aircraft ?? []).map((a, i) => ({ ...a, id: AIRCRAFT_ID_BASE + i })).filter((a) => a.model === VehicleModel.Airliner);
+    expect(parked.map((a) => hangarAt(a.x))).toEqual(AIRPORT_HANGARS.map((_, i) => i));
   });
 });

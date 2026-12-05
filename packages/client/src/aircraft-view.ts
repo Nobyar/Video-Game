@@ -7,11 +7,13 @@ import { JetExhaust, type Exhaust } from './jet-exhaust';
 import { launchPiece, newFlight, stepPiece, sunk, flatAttitude, type PieceFlight, type StepEvent } from './aircraft-breakup';
 import { DoorGunKit, type DoorGunAim, type DoorGunParts } from './door-gun-view';
 import { buildPrivateJet, MAIN_BAY, NOSE_BAY } from './private-jet-model';
-import { buildAirliner, MAIN_BAY as AIRLINER_MAIN_BAY, NOSE_BAY as AIRLINER_NOSE_BAY } from './airliner-model';
+import { AIRLINER_LIVERIES, buildAirliner, MAIN_BAY as AIRLINER_MAIN_BAY, NOSE_BAY as AIRLINER_NOSE_BAY } from './airliner-model';
 
 /** How to cut and animate one airframe. Positions are the built model's metres: nose on -Z, wheels at y = 0. */
 interface Airframe {
   asset: string;
+  /** The paint (a material named `airliner-paint`) in each livery's colour, picked per aircraft by AircraftView.liveryOf. */
+  liveries?: readonly number[];
   /** A model built in code instead of the asset (the private jet): its own geometries and materials, freed once cut. */
   build?: () => THREE.Object3D;
   /** Where the main wheels touch (built-model metres along z): a jet rotates nose up about them, not about its middle. */
@@ -149,6 +151,7 @@ export const AIRFRAMES: Record<number, Airframe> = {
   },  [VehicleModel.Airliner]: {
     asset: 'airliner',
     build: buildAirliner,
+    liveries: AIRLINER_LIVERIES,
     mainGearZ: AIRLINER_SHAPE.gear.mainZ,
     rotors: [],
     // The nose leg, and the main legs under the wing roots, each folding up into its bay (no doors drawn).
@@ -248,6 +251,8 @@ export interface AircraftBlast {
 
 interface Drawn {
   root: THREE.Group;
+  /** The aircraft's vehicle id. */
+  id: number;
   model: number;
   rotors: { group: THREE.Group; axis: 'x' | 'y' | 'z'; rev: number; disc: THREE.Mesh | null }[];
   gear: THREE.Group[];
@@ -301,6 +306,10 @@ export class AircraftView {
   private pivot = new THREE.Vector3();
   private lift = new THREE.Vector3();
   private glass = new Map<THREE.Material, THREE.Material>();
+  /** Livery copies of a model's paint, by material and colour. */
+  private liveried = new Map<THREE.Material, Map<number, THREE.Material>>();
+  /** Which livery (Airframe.liveries index) aircraft `id` wears, or undefined for the model's own paint. Set by the game. */
+  liveryOf: (id: number) => number | undefined = () => undefined;
   private box = new THREE.Box3();
   private v3 = new THREE.Vector3();
   private v4 = new THREE.Vector3();
@@ -582,7 +591,7 @@ export class AircraftView {
     const root = new THREE.Group();
     root.name = `aircraft-${id}`;
     const d: Drawn = {
-      root, model, rotors: [], gear: [], doors: [], guns: [], exhaust: null, body: [], spin: [], stow: 0, built: false, charred: false,
+      root, id, model, rotors: [], gear: [], doors: [], guns: [], exhaust: null, body: [], spin: [], stow: 0, built: false, charred: false,
       whole: [], pieces: [], broken: false, seenWhole: false, vel: new THREE.Vector3(), last: null, falling: false, warm: [], warmFrames: 0,
     };
     if (!this.has(model)) {
@@ -603,7 +612,7 @@ export class AircraftView {
     const breakup = frame.breakup ?? [];
     // The body as broken only draws once it has broken up; until then the whole one does, pieces and all.
     for (const part of b.parts[0]!) {
-      const mesh = new THREE.Mesh(part.geometry, this.see(part.material));
+      const mesh = new THREE.Mesh(part.geometry, this.wear(d, part.material));
       mesh.castShadow = true;
       mesh.visible = !breakup.length;
       d.body.push(mesh);
@@ -611,7 +620,7 @@ export class AircraftView {
     }
     if (breakup.length) {
       for (const part of b.whole) {
-        const mesh = new THREE.Mesh(part.geometry, this.see(part.material));
+        const mesh = new THREE.Mesh(part.geometry, this.wear(d, part.material));
         mesh.castShadow = true;
         d.whole.push(mesh);
         fit.add(mesh);
@@ -626,7 +635,7 @@ export class AircraftView {
       group.position.copy(home);
       const meshes: THREE.Mesh[] = [];
       for (const part of b.parts[pieceBase + k] ?? []) {
-        const mesh = new THREE.Mesh(part.geometry, this.see(part.material));
+        const mesh = new THREE.Mesh(part.geometry, this.wear(d, part.material));
         mesh.castShadow = true;
         mesh.visible = false;
         meshes.push(mesh);
@@ -759,6 +768,23 @@ export class AircraftView {
   }
 
   /** Glass the pilot should show through: the Apache's canopy is painted opaque in its model, so it's drawn tinted see-through. */
+  /** `m` as aircraft `d` wears it: its paint in its livery's colour, glass see-through. */
+  private wear(d: Drawn, m: THREE.Material): THREE.Material {
+    const liveries = AIRFRAMES[d.model]?.liveries;
+    const k = liveries && /-paint$/.test(m.name) ? this.liveryOf(d.id) : undefined;
+    const color = k === undefined ? undefined : liveries![k % liveries!.length];
+    if (color === undefined) return this.see(m);
+    let byColor = this.liveried.get(m);
+    if (!byColor) this.liveried.set(m, (byColor = new Map()));
+    let out = byColor.get(color);
+    if (!out) {
+      out = m.clone();
+      (out as THREE.MeshStandardNodeMaterial).color.setHex(color);
+      byColor.set(color, out);
+    }
+    return out;
+  }
+
   private see(m: THREE.Material): THREE.Material {
     if (!/glass/i.test(m.name) || m.transparent) return m;
     let glass = this.glass.get(m);
@@ -871,6 +897,8 @@ export class AircraftView {
     for (const m of this.charred.values()) m.dispose();
     this.charred.clear();
     for (const g of this.glass.values()) g.dispose();
+    for (const byColor of this.liveried.values()) for (const m of byColor.values()) m.dispose();
+    this.liveried.clear();
     this.glass.clear();
     for (const m of this.owned) m.dispose();
     this.owned.clear();

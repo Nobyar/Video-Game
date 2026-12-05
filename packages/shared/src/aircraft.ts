@@ -230,7 +230,7 @@ export const PRIVATE_JET: AircraftSpec = {
 };
 
 /**
- * The airliner (airliner.ts): a yellow narrow-body twinjet the size of a 737-700, 33.6 m long with a 34.3 m span, two
+ * The airliner (airliner.ts): a narrow-body twinjet the size of a 737-700, 33.6 m long with a 34.3 m span, two
  * pilots and seven aboard. No hover, no weapons, no flares. Heavy and slow to answer: it rotates at 56 m/s after about
  * 300 m of runway (the airport's is 540 m), cruises at up to 110 m/s (kept to the bay's size like the others), pulls
  * at most 2.5 g and rolls gently. It taxis out of its hangar and down the apron like the private jet.

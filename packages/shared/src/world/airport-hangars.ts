@@ -93,6 +93,14 @@ export const AIRLINE_HANGAR_APRON_SOUTH = AIRPORT_APRON_Z - 5;
  * taxis straight out south over the apron to the runway.
  */
 export const HANGAR_AIRLINER_NOSE_OUT = 0.6;
+/** The hangar (AIRPORT_HANGARS index) nearest x: whose airliner one parked at x is, for its airline's colours. */
+export const hangarAt = (x: number): number => {
+  let best = 0;
+  AIRPORT_HANGARS.forEach((h, i) => {
+    if (Math.abs(h.x - x) < Math.abs(AIRPORT_HANGARS[best]!.x - x)) best = i;
+  });
+  return best;
+};
 export const HANGAR_AIRLINERS: readonly { x: number; z: number; yaw: number; model: number }[] = AIRPORT_HANGARS.map((h) => ({
   x: h.x,
   z: AIRLINE_HANGAR.south + HANGAR_AIRLINER_NOSE_OUT - AIRLINER_ENVELOPE.length / 2,
