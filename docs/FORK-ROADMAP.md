@@ -32,7 +32,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 5. Beach furniture: chairs, umbrellas, lifeguard stands. **Built**: 24 umbrella sets on the east and south beaches, knockable like Harbor Key's, and three lifeguard stands (`shared/world/isla-beach.ts`, `client/src/isla-beach-view.ts`).
 6. Beachgoers and lifeguards. **Built**: beachgoers chatting in twos or standing with a drink by every third umbrella set, and a lifeguard on each stand's deck. They're posted pedestrians who can be shot, run over or scared, and anyone killed is replaced a minute later (`shared/world/isla-beach-people.ts`, `server/src/isla-beach-people.ts`).
 7. Boardwalk deck and promenade. **Built**: a 141 m timber deck along the top of the east beach with a rail and gaps down to the sand, and a paved promenade with benches and lamp posts (`shared/world/isla-boardwalk.ts`, `client/src/isla-boardwalk-view.ts`).
-8. Boardwalk casinos (one walk-in on the existing casino floor, the rest facades).
+8. Boardwalk casinos (one walk-in on the existing casino floor, the rest facades). **Built** (`shared/world/isla-casinos.ts`, `client/isla-casinos-view.ts`): Golden Tide Casino, Lucky Pelican and Coral Crown Casino, art deco fronts facing the promenade with marquees, bulbs, neon name signs and blade signs, solid to walk and drive into. All three are facades for now: the casino floor and its games are tied to the mainland building, so a walk-in here waits until they can run in more than one place.
 9. Resorts.
 10. Restaurants (one walk-in).
 11. Under the highway interchange: tents and the people who live there.
