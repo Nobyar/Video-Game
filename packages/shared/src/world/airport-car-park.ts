@@ -24,9 +24,14 @@ export const CAR_PARK = {
 export const CAR_BAY = { width: 2.7, depth: 5.2, count: 8 } as const;
 export const carBayCentre = (i: number): { x: number; z: number } => ({ x: CAR_PARK.west + 1 + CAR_BAY.width * (i + 0.5), z: CAR_PARK.north + 0.3 + CAR_BAY.depth / 2 });
 
-/** The parked cars: which bays have one (the rest are free for a player's own). Nose to the forecourt road. */
+/**
+ * The parked cars: which bays have one (the rest are free for a player's own). Nose to the forecourt road. They have
+ * vehicle ids of their own (sim.ts spawnVehicles), below the showroom's and the boats', so the layout's cars and any
+ * car a server parks after them (parkVehicle: the next free id from 1) keep the ids they had before the car park.
+ */
 const TAKEN_BAYS = [0, 1, 3, 4, 6] as const;
-export const AIRPORT_PARKED_CARS: readonly (Pose & { model?: number })[] = TAKEN_BAYS.map((i) => ({ ...carBayCentre(i), yaw: 0 }));
+export const AIRPORT_CAR_ID_BASE = 30;
+export const AIRPORT_PARKED_CARS: readonly (Pose & { id: number })[] = TAKEN_BAYS.map((bay, i) => ({ id: AIRPORT_CAR_ID_BASE + i, ...carBayCentre(bay), yaw: 0 }));
 
 /** A shuttle bus: 11 m long, 2.55 m wide and 3.2 m high, parked along x (nose east). */
 export const SHUTTLE_BUS = { length: 11, width: 2.55, height: 3.2 } as const;

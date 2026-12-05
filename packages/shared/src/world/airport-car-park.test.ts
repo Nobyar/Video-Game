@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
-import { CITY, CITY_WITH_BASE, MOTOR_POOL_VEHICLES, palmTrees } from '../index';
+import { CITY, CITY_WITH_BASE, MOTOR_POOL_VEHICLES, palmTrees, Simulation } from '../index';
 import { TERMINAL } from './airport-terminal';
 import { AIRPORT_BUSES, AIRPORT_PARKED_CARS, airportCarParkStatics, CAR_BAY, CAR_PARK, carBayCentre, GARDEN_BED, gardenHedge, SHUTTLE_BUS, shuttleBusStatics, TERMINAL_PLANTERS } from './airport-car-park';
 
@@ -25,10 +25,20 @@ describe('the airport car park', () => {
     }
   });
 
-  it('parks its cars in bays, after the city and motor pool cars so their ids stand', () => {
-    expect(layout.vehicles.slice(0, CITY.vehicles.length + MOTOR_POOL_VEHICLES.length)).toEqual([...CITY.vehicles, ...MOTOR_POOL_VEHICLES]);
-    expect(layout.vehicles.slice(-AIRPORT_PARKED_CARS.length)).toEqual([...AIRPORT_PARKED_CARS]);
-    expect(CITY.vehicles.length).toBe(3);
+  it('parks its cars in bays with ids of their own, so every other vehicle keeps the id it had', () => {
+    // The layout's own list is untouched: the city's three, then the motor pool's.
+    expect(layout.vehicles).toEqual([...CITY.vehicles, ...MOTOR_POOL_VEHICLES]);
+    const sim = new Simulation(layout);
+    sim.spawnVehicles();
+    for (const c of AIRPORT_PARKED_CARS) {
+      expect(c.id).toBeGreaterThan(layout.vehicles.length);
+      expect(c.id).toBeLessThan(40);
+      const v = sim.vehicles.get(c.id)!;
+      expect([v.x, v.z]).toEqual([c.x, c.z]);
+      expect(sim.respawnVehicle(c.id)).toBeDefined();
+    }
+    // A car a server parks next (an e2e room's CAR_AT) still gets the first id after the layout's.
+    expect(sim.parkVehicle({ x: 0, z: 0, yaw: 0 })).toBe(layout.vehicles.length + 1);
     const bays = Array.from({ length: CAR_BAY.count }, (_, i) => carBayCentre(i));
     expect(bays.at(-1)!.x + CAR_BAY.width / 2).toBeLessThan(GARDEN_BED.west - 1);
     for (const c of AIRPORT_PARKED_CARS) {

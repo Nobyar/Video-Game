@@ -1,5 +1,4 @@
 import { CROSSING_ROADS } from './isla-larga';
-import { AIRPORT_PARKED_CARS } from './airport-car-park';
 import type { StaticBox } from '../casino/geometry';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Road } from './block';
 import { VehicleModel } from '../boat';
@@ -383,8 +382,7 @@ export const CITY_WITH_BASE: BlockLayout = {
   roads: ROADS,
   buildings: BUILDINGS,
   // The city's cars keep their ids (1 up); the motor pool's follow.
-  // The airport car park's cars come last, so the city's and the motor pool's keep their ids.
-  vehicles: [...CITY.vehicles, ...MOTOR_POOL_VEHICLES, ...AIRPORT_PARKED_CARS],
+  vehicles: [...CITY.vehicles, ...MOTOR_POOL_VEHICLES],
   aircraft: [...BASE_AIRCRAFT],
   // The city's lamps, and the street lamps along the base road's new length and the spine road (curbLamps keeps
   // them off the bridges and building fronts).

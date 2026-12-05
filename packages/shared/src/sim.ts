@@ -32,6 +32,8 @@ import { dismountRide, isRiding, mountRide, resetRide, rideInReach, stepRide, ty
 import { skateParkFloor } from './leisure/skate-park';
 import { SHOWROOM_CARS, TURNTABLE, turnOnTable, turntableAt } from './casino/terrace';
 import { PALMA_QUAY } from './world/resort';
+import { hasAirport } from './world/airport-hangars';
+import { AIRPORT_PARKED_CARS } from './world/airport-car-park';
 import { isArmor, isTank } from './armor';
 import { himarsElevation, isHimars, podUp, stepPod } from './himars';
 import { stepTank } from './tank';
@@ -581,6 +583,14 @@ export class Simulation {
       this.spawns.set(id, { ...pose, model: pose.model ?? 0 });
       this.setVehicle(createAircraft(id, pose.x, pose.z, pose.yaw, pose.model ?? 0, this.physics.carGround(pose.x, pose.z).y, pose.runway));
     });
+    // The airport car park's cars, where the layout has the airport (ids of their own: world/airport-car-park.ts).
+    if (hasAirport(this.layout.lands)) {
+      for (const c of AIRPORT_PARKED_CARS) {
+        const pose = { x: c.x, z: c.z, yaw: c.yaw };
+        this.spawns.set(c.id, pose);
+        this.setVehicle(createLand(c.id, pose));
+      }
+    }
     // The casino terrace's turntable supercars, where the layout has the resort quay.
     if (this.layout.lands.some((l) => l.name === PALMA_QUAY.name)) {
       for (const c of SHOWROOM_CARS) {
