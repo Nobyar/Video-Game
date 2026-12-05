@@ -7,6 +7,7 @@ import { CITY } from './city';
 import { HIGHWAY_PROFILE, HIGHWAY_VIADUCTS, RAMP_JOINS, WB_Z, EB_Z } from './isla-highway';
 import { AIRPORT_LANDING, AIRPORT_BRIDGE, AIRPORT_ISLAND } from './isla-larga';
 import { buildLanes, routableLanes, type Lane } from './lanes';
+import { TUNNEL_RAMPS } from './mudshark-tunnel';
 
 const ALL: readonly Viaduct[] = [...HIGHWAY_VIADUCTS, ...AIRPORT_RAMP_VIADUCTS];
 /** Clear height under a road over another (m): 16 ft, the usual minimum over a highway. */
@@ -15,7 +16,9 @@ const CLEARANCE = 4.9;
 describe('the airport interchange', () => {
   it('is in the world: its ramps are viaducts for the cars and ramps for the traffic', () => {
     for (const v of AIRPORT_RAMP_VIADUCTS) expect(CITY.viaducts).toContain(v);
-    expect(CITY.ramps?.length).toBe(4);
+    // Its four, and the Mudshark Tunnel's two bores (mudshark-tunnel.ts).
+    expect(CITY.ramps?.length).toBe(AIRPORT_RAMPS.length + TUNNEL_RAMPS.length);
+    for (const r of AIRPORT_RAMPS) expect(CITY.ramps).toContain(r);
   });
 
   it('climbs no ramp steeper than 6 %, with no step anywhere along it', () => {
@@ -169,7 +172,8 @@ describe('traffic through the interchange', () => {
 
   it('has a ramp\'s ends joined to its roads by short, gentle joins', () => {
     const joins = lanes.flatMap((l) => l.turns.map((t) => ({ l, t, to: lanes[t.to]! }))).filter(({ l, to }) => (l.ya === undefined) !== (to.ya === undefined));
-    expect(joins.length).toBe(2 * AIRPORT_RAMPS.length);
+    // Each ramp's two ends, the Mudshark Tunnel's bores' included.
+    expect(joins.length).toBe(2 * (AIRPORT_RAMPS.length + TUNNEL_RAMPS.length));
     for (const { t } of joins) {
       expect(t.kind).toBe('straight');
       expect(t.length).toBeLessThan(45);

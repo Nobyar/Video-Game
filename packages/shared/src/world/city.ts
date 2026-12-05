@@ -3,7 +3,7 @@ import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
 import { AIRPORT_FORECOURT_ROADS, AIRPORT_RAMP_VIADUCTS, AIRPORT_RAMPS } from './airport-interchange';
-import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
+import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS, TUNNEL_RAMPS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Mooring, type Pose, type Road } from './block';
 import { MARE_DOCK } from '../estates/palazzo-mare';
@@ -220,7 +220,7 @@ export const CITY: BlockLayout = {
   // ...and the Mudshark Tunnel's two bores, under the bay to the airport (mudshark-tunnel.ts).
   viaducts: [...HIGHWAY_VIADUCTS, ...AIRPORT_RAMP_VIADUCTS, ...TUNNEL_BORES],
   highways: [HIGHWAY_ROAD],
-  ramps: [...AIRPORT_RAMPS],
+  ramps: [...AIRPORT_RAMPS, ...TUNNEL_RAMPS],
   sidewalk: SIDEWALK,
   buildings: BUILDINGS,
   spawn: MAINLAND.spawn,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET } from '@game/shared';
-import { TunnelView, tunnelLights, tunnelParts } from './tunnel-view';
+import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_RAMPS, tunnelRoadAt, tunnelSigns, viaductPose } from '@game/shared';
+import { TunnelView, tunnelLights, tunnelParts, tunnelSignFaces } from './tunnel-view';
 
 const meshesOf = (view: TunnelView): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -10,10 +10,10 @@ const meshesOf = (view: TunnelView): THREE.Mesh[] => {
 };
 
 describe('the Mudshark Tunnel view', () => {
-  it('is two draws, from under the deepest road to the cuts’ parapets, within its route', () => {
+  it('is three draws, from under the deepest road to the cuts’ parapets, within its route', () => {
     const view = new TunnelView(false, 720);
     const meshes = meshesOf(view);
-    expect(meshes.length).toBe(2);
+    expect(meshes.length).toBe(3);
     const shell = meshes.find((m) => m.name === 'tunnel-shell')!.geometry;
     expect(shell.getAttribute('position').count / 3).toBeLessThan(20000);
     shell.computeBoundingBox();
@@ -46,6 +46,25 @@ describe('the Mudshark Tunnel view', () => {
       // Under the roof: a covered road is below the sea, so the light is below the ground.
       expect(pos.getY(0)).toBeLessThan(TUNNEL_HEADROOM);
       g.dispose();
+    }
+  });
+
+  it('puts a sign over each way in, on its headwall and facing the cars coming in', () => {
+    const signs = tunnelSigns();
+    expect(signs.length).toBe(2);
+    for (const [i, r] of TUNNEL_RAMPS.entries()) {
+      // Each bore's sign faces back along its lane, at the mouth it goes in by.
+      const sign = signs[i]!;
+      const road = tunnelRoadAt(sign.x, sign.z, 0)!;
+      expect(road).toBeLessThan(-4);
+      expect(sign.y - sign.h / 2).toBeGreaterThan(road + TUNNEL_HEADROOM);
+      expect(sign.y + sign.h / 2).toBeLessThan(TUNNEL_PARAPET);
+      const start = viaductPose(r.viaduct, r.laneFrom);
+      expect(Math.hypot(sign.x + sign.nx * 50 - start.x, sign.z + sign.nz * 50 - start.z)).toBeLessThan(Math.hypot(sign.x - start.x, sign.z - start.z));
+    }
+    for (const f of tunnelSignFaces()) {
+      expect(f.getAttribute('position').count).toBe(4);
+      f.dispose();
     }
   });
 
