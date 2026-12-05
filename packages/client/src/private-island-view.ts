@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type CartPath } from '@game/shared';
+import { BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
  * Cayo Sereno's built parts (shared world/private-island.ts has the plan): its cart paths, pale crushed-shell paving
- * laid just over the grass, and the cart garage by the dock path. One vertex-coloured mesh (one draw), hidden past the draw distance from the
+ * laid just over the grass, the cart garage by the dock path, and the beach houses. One vertex-coloured mesh (one draw), hidden past the draw distance from the
  * island's edge, so nothing of it is drawn from the city.
  */
 const PATH = 0xd9d2c0;
@@ -63,7 +63,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts()];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i))];
 }
 
 const BOARD = 0xf2efe6;
@@ -115,4 +115,58 @@ export class PrivateIslandView {
     this.material.dispose();
     this.group.removeFromParent();
   }
+}
+
+const STUCCO = 0xf3f0e8;
+/** Each house's shutters and door in its own seaside colour. */
+const ACCENTS = [0x5f9ea0, 0xd98b6a, 0x7fa37a, 0x6b8fc2, 0xe0b85a, 0xb07aa1];
+const GLASS = 0x2a4651;
+const FASCIA = 0x3b3f42;
+const DECK = 0xa27a52;
+
+/**
+ * A beach house: a white stucco box on a low plinth, a full-width glass front (in frames) toward the sea with a door
+ * in it, a window either side, a flat roof slab oversailing the walls with a dark fascia, and a timber deck out front.
+ */
+export function houseParts(h: BeachHouse, index: number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const accent = ACCENTS[index % ACCENTS.length]!;
+  const H = BEACH_HOUSE_WALL;
+  out.push(box(h.w, H, h.d, h.x, H / 2, h.z, STUCCO));
+  out.push(box(h.w + 0.12, 0.25, h.d + 0.12, h.x, 0.125, h.z, 0xcfc8b8));
+  out.push(box(h.w + BEACH_HOUSE_EAVE * 2, BEACH_HOUSE_ROOF - H - 0.08, h.d + BEACH_HOUSE_EAVE * 2, h.x, (H + BEACH_HOUSE_ROOF - 0.08) / 2, h.z, STUCCO));
+  out.push(box(h.w + BEACH_HOUSE_EAVE * 2 + 0.04, 0.12, h.d + BEACH_HOUSE_EAVE * 2 + 0.04, h.x, BEACH_HOUSE_ROOF - 0.06, h.z, FASCIA));
+  // Along the front (u runs along the face, the face's outward normal is n).
+  const alongX = h.face === 'n' || h.face === 's';
+  const sign = h.face === 's' || h.face === 'e' ? 1 : -1;
+  const len = alongX ? h.w : h.d;
+  const half = (alongX ? h.d : h.w) / 2;
+  const panel = (u: number, y: number, width: number, height: number, out0: number, color: number) =>
+    alongX ? box(width, height, 0.06, h.x + u, y, h.z + sign * (half + out0), color) : box(0.06, height, width, h.x + sign * (half + out0), y, h.z + u, color);
+  // The glass front: four panes between frames, the second a door in the house's colour.
+  const panes = 4;
+  const pw = (len - 2) / panes;
+  for (let i = 0; i < panes; i++) {
+    const u = -len / 2 + 1 + pw * (i + 0.5);
+    out.push(panel(u, 1.45, pw - 0.12, 2.5, 0.03, i === 1 ? accent : GLASS));
+    out.push(panel(u - pw / 2, 1.45, 0.1, 2.6, 0.05, FASCIA));
+  }
+  out.push(panel(len / 2 - 1, 1.45, 0.1, 2.6, 0.05, FASCIA));
+  // A window with shutters on each side wall.
+  for (const side of [-1, 1]) {
+    const across = (alongX ? h.w : h.d) / 2 + 0.03;
+    const at = (w: number, color: number, du = 0) =>
+      alongX ? box(0.06, 1.2, w, h.x + side * across, 1.7, h.z + du, color) : box(w, 1.2, 0.06, h.x + du, 1.7, h.z + side * across, color);
+    out.push(at(1.4, GLASS));
+    out.push(at(0.6, accent, -1.05));
+    out.push(at(0.6, accent, 1.05));
+  }
+  // The deck: boards on a frame, just proud of the grass.
+  const [x0, x1, z0, z1] = beachHouseDeck(h);
+  out.push(box(x1 - x0, 0.08, z1 - z0, (x0 + x1) / 2, 0.04, (z0 + z1) / 2, DECK));
+  return out.map((p) => {
+    const n = p.index ? p.toNonIndexed() : p;
+    n.deleteAttribute('uv');
+    return n;
+  });
 }

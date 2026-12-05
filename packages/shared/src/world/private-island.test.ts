@@ -7,7 +7,7 @@ import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
 import { seabedOutcrops } from '../seabed-outcrops';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, PRIVATE_ISLAND_LANDS } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, PRIVATE_ISLAND_LANDS } from './private-island';
 import { shoreEdges } from './block';
 import { DOCK_LANDS } from './city';
 import { dockLadders } from './dock-ladders';
@@ -72,6 +72,8 @@ describe('Cayo Sereno, the private island', () => {
       const [nx, nz] = [(bz - az) / len, -(bx - ax) / len];
       for (const o of [-15, 3, 8, 14]) {
         const [x, z] = [(ax + bx) / 2 + nx * o, (az + bz) / 2 + nz * o];
+        // (Not under one of the island's buildings, whose roof would catch the walker.)
+        if (privateIslandStatics().some((b) => Math.abs(x - b.x) < b.hx + 0.5 && Math.abs(z - b.z) < b.hz + 0.5)) continue;
         const want = o < 0 ? 0 : beachProfile(Math.max(0, polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z)));
         expect(o < 0 ? carGround(lands, x, z).y : seabedY(lands, x, z)).toBeCloseTo(want, 6);
         physics.addCharacter(id, x, 4, z);
@@ -177,5 +179,39 @@ describe('Cayo Sereno, the private island', () => {
     const end = CART_PATHS[1]!.points.at(-1)!;
     expect(end[0]).toBeGreaterThan(RESIDENTS_DOCK.walkWest);
     expect(end[0]).toBeLessThan(RESIDENTS_DOCK.walkEast);
+  });
+
+  it('stands its beach houses on the grass, facing the sea, clear of the paths, the garage and each other', () => {
+    const coast = (x: number, z: number) => -polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z);
+    const corners = (x0: number, x1: number, z0: number, z1: number) => [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const;
+    const boxes = BEACH_HOUSES.map((h) => {
+      const [dx0, dx1, dz0, dz1] = beachHouseDeck(h);
+      const e = BEACH_HOUSE_EAVE;
+      return { h, x0: Math.min(h.x - h.w / 2 - e, dx0), x1: Math.max(h.x + h.w / 2 + e, dx1), z0: Math.min(h.z - h.d / 2 - e, dz0), z1: Math.max(h.z + h.d / 2 + e, dz1) };
+    });
+    for (const { h, x0, x1, z0, z1 } of boxes) {
+      // The house itself on the grass (the dry sand is 9 m wide); its deck may run onto the sand but stays ashore.
+      for (const [x, z] of corners(h.x - h.w / 2, h.x + h.w / 2, h.z - h.d / 2, h.z + h.d / 2)) expect(coast(x, z), h.id).toBeGreaterThan(9.5);
+      for (const [x, z] of corners(x0, x1, z0, z1)) expect(coast(x, z), h.id).toBeGreaterThan(5);
+      // Its front is the side nearest the sea.
+      const [dx0, dx1, dz0, dz1] = beachHouseDeck(h);
+      const back = { x: 2 * h.x - (dx0 + dx1) / 2, z: 2 * h.z - (dz0 + dz1) / 2 };
+      expect(coast((dx0 + dx1) / 2, (dz0 + dz1) / 2), h.id).toBeLessThan(coast(back.x, back.z));
+      // No path runs through it or its deck.
+      for (const p of CART_PATHS) {
+        const pts = p.loop ? [...p.points, p.points[0]!] : p.points;
+        for (let i = 0; i + 1 < pts.length; i++) {
+          for (let t = 0; t <= 1; t += 0.05) {
+            const x = pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t;
+            const z = pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t;
+            const inside = x > x0 - CART_PATH_WIDTH / 2 && x < x1 + CART_PATH_WIDTH / 2 && z > z0 - CART_PATH_WIDTH / 2 && z < z1 + CART_PATH_WIDTH / 2;
+            expect(inside, `${h.id} path`).toBe(false);
+          }
+        }
+      }
+      const g = CART_GARAGE;
+      expect(x1 < g.west - 2 || x0 > g.east + 2 || z1 < g.north - 2 || z0 > g.south + 2, `${h.id} garage`).toBe(true);
+    }
+    for (const a of boxes) for (const b of boxes) if (a !== b) expect(a.x1 < b.x0 || b.x1 < a.x0 || a.z1 < b.z0 || b.z1 < a.z0, `${a.h.id} ${b.h.id}`).toBe(true);
   });
 });
