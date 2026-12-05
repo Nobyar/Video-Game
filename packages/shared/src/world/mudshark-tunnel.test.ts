@@ -15,8 +15,7 @@ import {
 
 beforeAll(() => initPhysics());
 
-/** The city with the tunnel in it (the world gets it with its drawing, in the next step). */
-const WITH_TUNNEL: BlockLayout = { ...CITY, lands: [...CITY.lands, ...TUNNEL_PORTAL_LANDS], viaducts: [...(CITY.viaducts ?? []), ...TUNNEL_BORES] };
+const WITH_TUNNEL: BlockLayout = CITY;
 const lands = WITH_TUNNEL.lands;
 
 describe('the Mudshark Tunnel route', () => {
@@ -82,6 +81,8 @@ describe('the Mudshark Tunnel route', () => {
     expect(TUNNEL_RUN_X + TUNNEL_HALF).toBeLessThan(AIRPORT_RUNWAY.west + 10);
     expect(TUNNEL_RUN_X - TUNNEL_HALF).toBeGreaterThan(AIRPORT_ISLAND.west);
     expect(TUNNEL_SHORE_Z + TUNNEL_HALF).toBeLessThan(AIRPORT_ISLAND.south);
+    expect(CITY.viaducts).toEqual(expect.arrayContaining([...TUNNEL_BORES]));
+    for (const l of TUNNEL_PORTAL_LANDS) expect(CITY.lands).toContain(l);
     for (const b of CITY.boats ?? []) {
       for (const l of TUNNEL_PORTAL_LANDS) {
         const dx = Math.max(l.west - b.x, 0, b.x - l.east);
@@ -92,7 +93,6 @@ describe('the Mudshark Tunnel route', () => {
     // The portal island joins the mainland, so street 61 runs straight onto it.
     expect(onLand(WITH_TUNNEL, 44, 61, 2)).toBe(true);
     expect(hasTunnel(WITH_TUNNEL.lands)).toBe(true);
-    expect(hasTunnel(CITY.lands)).toBe(false);
   });
 
   it('keeps every lamp, road and building of the city out of its trough and off its mainland end', () => {

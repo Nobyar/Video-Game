@@ -72,3 +72,44 @@ describe('highway view', () => {
     view.dispose();
   });
 });
+
+describe('the highway\'s faces', () => {
+  it('all look outward, so no parapet is see-through from the road and the girder faces down and out', async () => {
+    const { CARRIAGEWAY, EB_Z, WB_Z, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH } = await import('@game/shared');
+    const { deckParts } = await import('./highway-view');
+    const half = CARRIAGEWAY / 2;
+    const w = VIADUCT_BARRIER_WIDTH;
+    const parapets = [EB_Z, WB_Z].flatMap((z) => [z - half + w / 2, z + half - w / 2]);
+    const rails = [EB_Z + half - 0.1, WB_Z - half + 0.1];
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    let barrier = 0;
+    let girder = 0;
+    for (const g of deckParts(1000, 1300)) {
+      const p = g.getAttribute('position');
+      const ix = g.getIndex()!;
+      for (let t = 0; t < ix.count; t += 3) {
+        a.fromBufferAttribute(p, ix.getX(t));
+        b.fromBufferAttribute(p, ix.getX(t + 1));
+        c.fromBufferAttribute(p, ix.getX(t + 2));
+        const n = b.clone().sub(a).cross(c.clone().sub(a));
+        if (n.lengthSq() < 1e-12) continue;
+        const m = a.clone().add(b).add(c).divideScalar(3);
+        const road = HIGHWAY_PROFILE(m.x);
+        const nearest = (zs: number[]) => zs.reduce((q, z) => (Math.abs(z - m.z) < Math.abs(q - m.z) ? z : q));
+        if (m.y > road + VIADUCT_BARRIER + 0.05) {
+          expect(n.dot(new THREE.Vector3(0, m.y - (road + VIADUCT_BARRIER + 0.18), m.z - nearest(rails))), `rail at z ${m.z.toFixed(2)}`).toBeGreaterThan(0);
+          barrier++;
+        } else if (m.y > road + 0.05) {
+          expect(n.dot(new THREE.Vector3(0, m.y - (road + 0.5), m.z - nearest(parapets))), `parapet at z ${m.z.toFixed(2)}`).toBeGreaterThan(0);
+          barrier++;
+        } else if (m.y < road - 0.05) {
+          const axis = Math.abs(m.z - EB_Z) < Math.abs(m.z - WB_Z) ? EB_Z : WB_Z;
+          expect(n.dot(new THREE.Vector3(0, m.y - (road + 0.5), m.z - axis)), `girder at z ${m.z.toFixed(2)}`).toBeGreaterThan(0);
+          girder++;
+        }
+      }
+    }
+    expect(barrier).toBeGreaterThan(100);
+    expect(girder).toBeGreaterThan(50);
+  });
+});
