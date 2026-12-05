@@ -22,6 +22,7 @@ import { RENTAL_DESK } from './city';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './isla-larga';
 import { ISLA_PITCH } from './isla-sports';
 import { WALK_IN } from './isla-restaurants';
+import { COURTYARD_CENTRE, COURTYARD_NAME } from './isla-courtyard';
 import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -166,6 +167,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-sports', kind: PoiKind.Park, name: 'Isla Sports Park', note: 'football, basketball, tennis', x: (ISLA_PITCH.west + ISLA_PITCH.east) / 2, z: (ISLA_PITCH.north + ISLA_PITCH.south) / 2 });
   // Its beachfront restaurants below the park; Casa Marea is the one to walk into (isla-restaurants.ts).
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'casa-marea', kind: PoiKind.Club, name: 'Casa Marea', note: 'beachfront restaurant, open to walk in', x: (WALK_IN.west + WALK_IN.east) / 2, z: WALK_IN.south });
+  // Downtown's courtyard, behind the shops south of the boulevard (isla-courtyard.ts).
+  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'plaza-del-sol', kind: PoiKind.Park, name: COURTYARD_NAME, note: 'courtyard and fountain, through the alleys between the shops', x: COURTYARD_CENTRE.x, z: COURTYARD_CENTRE.z });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
   return out;
