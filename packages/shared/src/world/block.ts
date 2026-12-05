@@ -95,6 +95,8 @@ export interface Land extends Bounds {
   piled?: boolean;
   /** Seen through the water with a shelf of its own, not merged with a land it touches (the Mudshark portal island). */
   ownShelf?: boolean;
+  /** A piled pier standing out over deep water on long piles: the seabed runs on under it unchanged (no shelf round it). */
+  overDeep?: boolean;
   /**
    * An isle's sunken pits (its pools), cut into its ground: the heightfield drops to each pit's floor inside it (its
    * edges on the field's grid, isleGridLine), and the pit's own rim and floor colliders do the rest.
@@ -193,10 +195,14 @@ export interface ShoreEdge {
 
 /** Every land's edges, minus the stretches another land continues across (a causeway's ends, a beach's join). */
 /**
- * Where a road leaves the land onto a structure and the seawall stops for it: the Isla Larga highway's mouth on the
- * mainland's east shore (its two carriageways, z -21.1..3.1; isla-highway.ts checks it matches).
+ * Where a way leaves the land onto a structure and the seawall stops for it: the Isla Larga highway's mouth on the
+ * mainland's east shore (its two carriageways, z -21.1..3.1; isla-highway.ts checks it matches), and the gangway off
+ * Cayo Sereno's yacht pier onto the superyacht (private-island.ts YACHT_GANGWAY; its test checks it matches).
  */
-export const SEAWALL_OPENINGS: readonly { axis: 'x' | 'z'; at: number; from: number; to: number }[] = [{ axis: 'z', at: 43, from: -21.1, to: 3.1 }];
+export const SEAWALL_OPENINGS: readonly { axis: 'x' | 'z'; at: number; from: number; to: number }[] = [
+  { axis: 'z', at: 43, from: -21.1, to: 3.1 },
+  { axis: 'x', at: -478, from: 520.7, to: 523.3 },
+];
 
 export function shoreEdges(lands: readonly Land[]): ShoreEdge[] {
   const edges: ShoreEdge[] = [];

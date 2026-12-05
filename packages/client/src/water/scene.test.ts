@@ -185,11 +185,12 @@ describe('bay lands', () => {
   it('foams against solid land, not along the bridge, and gives touching lands one shelf', () => {
     const { lands, shelves } = bayLands(CITY.lands, 0.5);
     // Mainland, Harbor Key and its beach; the causeway is left to its piers, and the marina's piers to the water under them.
-    expect(lands.length).toBe(CITY.lands.filter((l) => l.kind !== 'bridge' && !l.piled && !l.outline).length);
+    expect(lands.length).toBe(CITY.lands.filter((l) => l.kind !== 'bridge' && !l.piled && !l.outline && !l.overDeep).length);
     // Harbor Key and the beach share an edge, so one shelf; Lantern Point and East Quay another; the mainland has its own;
     // the airport island and the drawbridge's landing each have theirs; and so do the Mudshark Tunnel's portal islands
     // (one shelf for the two, which touch), kept off the mainland's so the cut's water mask stays its own; and Cayo
-    // Sereno's residents' dock has its own (it stands off the isle's beach, which shelves by its own terrain).
+    // Sereno's residents' dock has its own (it stands off the isle's beach, which shelves by its own terrain). Its yacht
+    // pier, out over the deep, has none.
     expect(shelves.length).toBe(7);
     // The channel under the causeway stays open water.
     expect(lands.some((r) => r.x0 < 0 && r.x1 > 0 && r.z0 < -100 && r.z1 > -100)).toBe(false);

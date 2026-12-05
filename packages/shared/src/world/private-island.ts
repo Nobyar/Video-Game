@@ -208,7 +208,7 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
 
 /** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims, the garden, the main building and the stage. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics(), ...islandBarStatics(), ...islandCasinoStatics()];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics(), ...islandBarStatics(), ...islandCasinoStatics(), ...superyachtStatics(), ...gangwayStatics()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -581,6 +581,113 @@ export function inIslandCasino(x: number, z: number): boolean {
   return x > c.west + c.wall && x < c.east - c.wall && z > c.north + c.wall && z < c.south - c.wall;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The yacht pier and the superyacht
+
+/**
+ * The yacht pier off the east shore: a long timber pier on piles from the grass out past where the beach falls away,
+ * its outer half over water deep enough for a big yacht. A 40 m superyacht lies moored along its north face, and its
+ * south face is left free for a visitor's boat. The yacht lies past the island's beach (BEACH_REACH), where people
+ * aboard stand on its decks rather than wading on the beach's slope under it. The superyacht is moored for good (scenery you can board, not a
+ * vehicle): a gangway's steps on the pier lead up to its main deck, and a stair at the stern climbs to the upper deck.
+ */
+export const YACHT_PIER = { landward: 468, seaward: 562, north: -478, south: -474 } as const;
+export const YACHT_PIER_LANDS: readonly Land[] = [
+  { name: 'Cayo Sereno yacht pier', kind: 'land', piled: true, overDeep: true, west: YACHT_PIER.landward, east: YACHT_PIER.seaward, north: YACHT_PIER.north, south: YACHT_PIER.south },
+];
+
+/**
+ * The superyacht: bow east, port side to the pier. Its hull runs from the keel to the main deck; the superstructure
+ * stands on the deck amidships, and the upper deck is its roof. Lengths along x, from the stern (west).
+ */
+export const SUPERYACHT = {
+  stern: 518,
+  bow: 558,
+  /** Where the hull's sides start to close in toward the bow. */
+  shoulder: 549,
+  beam: 8.4,
+  keel: -3.4,
+  deck: 1.4,
+  /** The bulwark round the main deck: its height over the deck and its thickness. */
+  rail: 1.0,
+  railThick: 0.15,
+  /** The superstructure, from its aft face to its forward face, inset from the sides, and the upper deck's height. */
+  houseAft: 526,
+  houseFore: 544,
+  houseInset: 1.2,
+  upper: 4.4,
+} as const;
+/** The hull's middle line: BERTH_GAP off the pier's north face. */
+export const SUPERYACHT_Z = YACHT_PIER.north - BERTH_GAP - SUPERYACHT.beam / 2;
+/** The gangway: steps on the pier from its deck up to the main deck's height, against the yacht's side. */
+export const YACHT_GANGWAY = { x: 522, halfWidth: 1.3, rise: 0.2, run: 0.3 } as const;
+/** The stair from the main deck at the stern up to the upper deck, against the superstructure's aft face on the starboard side (clear of the gangway). */
+export const YACHT_STAIR = { halfWidth: 0.6, rise: 0.2, run: 0.3, z: SUPERYACHT_Z - 1.4 } as const;
+
+export function superyachtStatics(): StaticBox[] {
+  const y = SUPERYACHT;
+  const z = SUPERYACHT_Z;
+  const hb = y.beam / 2;
+  const out: StaticBox[] = [];
+  // The hull: a box from the stern to the shoulder, and two angled sides closing to the bow with a box between.
+  out.push({ x: (y.stern + y.shoulder) / 2, y: (y.keel + y.deck) / 2, z, hx: (y.shoulder - y.stern) / 2, hy: (y.deck - y.keel) / 2, hz: hb });
+  const run = y.bow - y.shoulder;
+  const side = Math.hypot(run, hb);
+  const angle = Math.atan2(hb, run);
+  for (const k of [-1, 1]) {
+    // Each bow side: a thin wall from the shoulder's corner to the stem, turned in toward the middle line.
+    out.push({ x: (y.shoulder + y.bow) / 2, y: (y.keel + y.deck) / 2, z: z + (k * hb) / 2, hx: side / 2, hy: (y.deck - y.keel) / 2, hz: 0.2, ry: k * angle });
+  }
+  // The foredeck between the bow sides: boxes stepping in toward the stem, so the deck is walkable to the point.
+  for (let i = 0; i < 4; i++) {
+    const x0 = y.shoulder + (run * i) / 4;
+    const x1 = y.shoulder + (run * (i + 1)) / 4;
+    const w = hb * (1 - (i + 1) / 4) + 0.05;
+    out.push({ x: (x0 + x1) / 2, y: (y.keel + y.deck) / 2, z, hx: (x1 - x0) / 2, hy: (y.deck - y.keel) / 2, hz: Math.max(0.2, w) });
+  }
+  // The bulwark: along each side to the shoulder and across the stern, a gap on the port side for the gangway.
+  const ry = y.deck + y.rail / 2;
+  const gw0 = YACHT_GANGWAY.x - YACHT_GANGWAY.halfWidth - 0.1;
+  const gw1 = YACHT_GANGWAY.x + YACHT_GANGWAY.halfWidth + 0.1;
+  out.push({ x: (y.stern + y.shoulder) / 2, y: ry, z: z - hb + y.railThick / 2, hx: (y.shoulder - y.stern) / 2, hy: y.rail / 2, hz: y.railThick / 2 });
+  out.push({ x: (y.stern + gw0) / 2, y: ry, z: z + hb - y.railThick / 2, hx: (gw0 - y.stern) / 2, hy: y.rail / 2, hz: y.railThick / 2 });
+  out.push({ x: (gw1 + y.shoulder) / 2, y: ry, z: z + hb - y.railThick / 2, hx: (y.shoulder - gw1) / 2, hy: y.rail / 2, hz: y.railThick / 2 });
+  out.push({ x: y.stern + y.railThick / 2, y: ry, z, hx: y.railThick / 2, hy: y.rail / 2, hz: hb });
+  for (const k of [-1, 1]) out.push({ x: (y.shoulder + y.bow) / 2, y: ry, z: z + (k * hb) / 2, hx: side / 2, hy: y.rail / 2, hz: y.railThick / 2, ry: k * angle });
+  // The superstructure: its walls and roof as one block (no walk-in), the upper deck on top behind a rail.
+  const hz = hb - y.houseInset;
+  out.push({ x: (y.houseAft + y.houseFore) / 2, y: (y.deck + y.upper) / 2, z, hx: (y.houseFore - y.houseAft) / 2, hy: (y.upper - y.deck) / 2, hz });
+  for (const k of [-1, 1]) out.push({ x: (y.houseAft + y.houseFore) / 2, y: y.upper + 0.5, z: z + k * (hz - 0.075), hx: (y.houseFore - y.houseAft) / 2, hy: 0.5, hz: 0.075 });
+  out.push({ x: y.houseFore - 0.075, y: y.upper + 0.5, z, hx: 0.075, hy: 0.5, hz });
+  // The stair at the stern, rising forward (east) to the upper deck against the superstructure's aft face.
+  const s = YACHT_STAIR;
+  const steps = Math.round((y.upper - y.deck) / s.rise);
+  for (let i = 1; i <= steps; i++) {
+    const top = y.deck + i * s.rise;
+    const x = y.houseAft - (steps - i + 0.5) * s.run;
+    out.push({ x, y: (y.deck + top) / 2, z: s.z, hx: s.run / 2, hy: (top - y.deck) / 2, hz: s.halfWidth });
+  }
+  return out;
+}
+
+/**
+ * The gangway: steps on the pier rising north from its deck, the last one a landing over the gap to the hull at the
+ * main deck's height.
+ */
+export function gangwayStatics(): StaticBox[] {
+  const g = YACHT_GANGWAY;
+  const steps = Math.round(SUPERYACHT.deck / g.rise) - 1;
+  const out: StaticBox[] = [];
+  for (let i = 1; i <= steps; i++) {
+    const top = i * g.rise;
+    const z = YACHT_PIER.north + (steps - i + 0.5) * g.run;
+    out.push({ x: g.x, y: top / 2, z, hx: g.halfWidth, hy: top / 2, hz: g.run / 2 });
+  }
+  // The landing: at the deck's height, from the pier's edge across the water to the hull.
+  out.push({ x: g.x, y: SUPERYACHT.deck / 2, z: YACHT_PIER.north - BERTH_GAP / 2, hx: g.halfWidth, hy: SUPERYACHT.deck / 2, hz: BERTH_GAP / 2 + 0.02 });
+  return out;
+}
+
 /** The island as a land: an isle, its bounds the outline's box, with the houses' pools cut into its ground. */
 export const PRIVATE_ISLAND: Land = {
   name: PRIVATE_ISLAND_NAME,
@@ -591,4 +698,4 @@ export const PRIVATE_ISLAND: Land = {
 };
 
 /** Every land the private island adds (after the crossing's, so nothing earlier moves its index). */
-export const PRIVATE_ISLAND_LANDS: readonly Land[] = [PRIVATE_ISLAND, ...RESIDENTS_DOCK_LANDS];
+export const PRIVATE_ISLAND_LANDS: readonly Land[] = [PRIVATE_ISLAND, ...RESIDENTS_DOCK_LANDS, ...YACHT_PIER_LANDS];

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, ISLAND_DANCE_FLOOR, ISLAND_STAGE, ISLAND_TEMPO, ISLAND_CASINO, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, ISLAND_DANCE_FLOOR, ISLAND_STAGE, ISLAND_TEMPO, ISLAND_CASINO, YACHT_PIER, SUPERYACHT, SUPERYACHT_Z, WATER_LEVEL, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
 import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
-import { casinoParts, danceTiles, fountainWater, gardenParts, mainBuildingParts, stageParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
+import { yachtParts, casinoParts, danceTiles, fountainWater, gardenParts, mainBuildingParts, stageParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
 import { isleParts } from './beach-shore';
 
 const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
@@ -19,7 +19,8 @@ describe('the private island view', () => {
     const pos = meshes[0]!.geometry.getAttribute('position');
     // The whole resort in one draw, under 12k triangles, and none of it drawn from the city (hidden past the draw distance).
     expect(pos.count / 3).toBeLessThan(12000);
-    for (let i = 0; i < pos.count; i++) expect(insideLand(PRIVATE_ISLAND, pos.getX(i), pos.getZ(i))).toBe(true);
+    // Everything on the island, but the superyacht and its gangway out along the yacht pier.
+    for (let i = 0; i < pos.count; i++) expect(insideLand(PRIVATE_ISLAND, pos.getX(i), pos.getZ(i)) || (pos.getX(i) >= YACHT_PIER.landward && pos.getX(i) <= YACHT_PIER.seaward && pos.getZ(i) <= YACHT_PIER.south)).toBe(true);
     view.dispose();
   });
 
@@ -170,5 +171,22 @@ describe('the private island view', () => {
     expect(b.min.z).toBeGreaterThan(c.north - 0.3);
     expect(b.max.z).toBeLessThan(c.south + 0.3);
     expect(b.min.y).toBeGreaterThan(-0.01);
+  });
+
+  it('draws the superyacht to its plan: navy below the boot line, white above, up to its cabin roof', () => {
+    const b = new THREE.Box3();
+    for (const p of yachtParts()) {
+      p.computeBoundingBox();
+      b.union(p.boundingBox!);
+    }
+    const y = SUPERYACHT;
+    expect(b.min.x).toBeGreaterThan(y.stern - 5);
+    expect(b.max.x).toBeLessThan(y.bow + 0.1);
+    expect(b.min.y).toBeCloseTo(y.keel, 3);
+    expect(b.max.y).toBeGreaterThan(y.upper + 4);
+    expect(b.min.z).toBeGreaterThan(SUPERYACHT_Z - y.beam / 2 - 0.1);
+    // The gangway reaches back onto the pier.
+    expect(b.max.z).toBeGreaterThan(YACHT_PIER.north + 1);
+    expect(WATER_LEVEL).toBeGreaterThan(y.keel);
   });
 });

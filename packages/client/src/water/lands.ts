@@ -10,7 +10,8 @@ import type { LandRect } from './shore';
  */
 export function bayLands(world: readonly Land[], seawall: number, structures: readonly LandRect[] = []): { lands: LandRect[]; shelves: LandRect[] } {
   // An isle's irregular beach (isle-view.ts) shelves into the water by its own terrain: no box hides the sea round it.
-  const ground = world.filter((l) => l.kind !== 'bridge' && !l.outline);
+  // A deep-water pier (`overDeep`) stands on long piles over the open sea, which runs on under it: no shelf either.
+  const ground = world.filter((l) => l.kind !== 'bridge' && !l.outline && !l.overDeep);
   const solid = ground.map((l) => {
     const pad = l.kind === 'sand' ? Math.max(seawall, BEACH_WATERLINE) : seawall;
     return { x0: l.west - pad, x1: l.east + pad, z0: l.north - pad, z1: l.south + pad };
