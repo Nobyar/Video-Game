@@ -1,0 +1,72 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { initPhysics, PhysicsWorld } from '../physics';
+import { CITY, CITY_WITH_BASE, MOTOR_POOL_VEHICLES, palmTrees } from '../index';
+import { TERMINAL } from './airport-terminal';
+import { AIRPORT_BUSES, AIRPORT_PARKED_CARS, airportCarParkStatics, CAR_BAY, CAR_PARK, carBayCentre, GARDEN_BED, gardenHedge, SHUTTLE_BUS, shuttleBusStatics, TERMINAL_PLANTERS } from './airport-car-park';
+
+beforeAll(() => initPhysics());
+
+const layout = CITY_WITH_BASE;
+const P = CAR_PARK;
+
+describe('the airport car park', () => {
+  it('fills the block inside the forecourt loop, clear of every road, lamp and palm', () => {
+    for (const r of layout.roads) {
+      const [w, e, n, s] = r.axis === 'ew' ? [r.from, r.to, r.at - r.width / 2, r.at + r.width / 2] : [r.at - r.width / 2, r.at + r.width / 2, r.from, r.to];
+      expect(e < P.west - 2.5 || w > P.east + 2.5 || s < P.north - 2.5 || n > P.south + 2.5, `road at ${r.at}`).toBe(true);
+    }
+    const inPark = (x: number, z: number, pad: number) => x > P.west - pad && x < P.east + pad && z > P.north - pad && z < P.south + pad;
+    for (const l of layout.lamps) expect(inPark(l.x, l.z, 0.8), `lamp ${l.x},${l.z}`).toBe(false);
+    for (const p of palmTrees(layout)) expect(inPark(p.x, p.z, 0.8), `palm ${p.x},${p.z}`).toBe(false);
+    for (const p of TERMINAL_PLANTERS) {
+      expect(p.x0).toBeGreaterThan(TERMINAL.east);
+      for (const l of layout.lamps) expect(l.x > p.x0 - 0.5 && l.x < p.x1 + 0.5 && l.z > p.z0 - 0.5 && l.z < p.z1 + 0.5).toBe(false);
+      for (const t of palmTrees(layout)) expect(t.x > p.x0 - 0.8 && t.x < p.x1 + 0.8 && t.z > p.z0 - 0.8 && t.z < p.z1 + 0.8).toBe(false);
+    }
+  });
+
+  it('parks its cars in bays, after the city and motor pool cars so their ids stand', () => {
+    expect(layout.vehicles.slice(0, CITY.vehicles.length + MOTOR_POOL_VEHICLES.length)).toEqual([...CITY.vehicles, ...MOTOR_POOL_VEHICLES]);
+    expect(layout.vehicles.slice(-AIRPORT_PARKED_CARS.length)).toEqual([...AIRPORT_PARKED_CARS]);
+    expect(CITY.vehicles.length).toBe(3);
+    const bays = Array.from({ length: CAR_BAY.count }, (_, i) => carBayCentre(i));
+    expect(bays.at(-1)!.x + CAR_BAY.width / 2).toBeLessThan(GARDEN_BED.west - 1);
+    for (const c of AIRPORT_PARKED_CARS) {
+      expect(bays.some((b) => b.x === c.x && b.z === c.z)).toBe(true);
+      // Clear of every solid by more than a car's half-size (2.4 x 1.0 m).
+      for (const s of airportCarParkStatics()) expect(Math.abs(c.x - s.x) < s.hx + 1.1 && Math.abs(c.z - s.z) < s.hz + 2.5, `car ${c.x} against ${s.x},${s.z}`).toBe(false);
+    }
+  });
+
+  it('has two shuttle buses nose to tail in the bus lane, inside the block and apart', () => {
+    expect(AIRPORT_BUSES.length).toBe(2);
+    const [a, b] = shuttleBusStatics();
+    expect(b!.x - b!.hx - (a!.x + a!.hx)).toBeGreaterThan(1);
+    for (const s of shuttleBusStatics()) {
+      expect(s.x - s.hx).toBeGreaterThan(P.west);
+      expect(s.x + s.hx).toBeLessThan(GARDEN_BED.west - 0.5);
+      expect(s.z + s.hz).toBeLessThan(P.south);
+      expect(s.z - s.hz).toBeGreaterThan(P.north + CAR_BAY.depth + 2.5);
+      expect(s.hy * 2).toBe(SHUTTLE_BUS.height);
+    }
+  });
+
+  it('is solid where it should be: a bus stops a walker and holds one on its roof; the hedge has a gate', () => {
+    const physics = new PhysicsWorld(layout);
+    const bus = shuttleBusStatics()[0]!;
+    physics.addCharacter(1, bus.x, 1, bus.z - bus.hz - 2);
+    let at = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 60; i++) at = physics.moveCharacter(1, 0, 0.1);
+    expect(at.z).toBeLessThan(bus.z - bus.hz);
+    physics.removeCharacter(1);
+    physics.addCharacter(2, bus.x, 8, bus.z);
+    expect(8 - physics.groundBelow(2, 20)!).toBeCloseTo(SHUTTLE_BUS.height, 0);
+    physics.removeCharacter(2);
+    expect(gardenHedge().length).toBe(5);
+    // In by the gate from the west to the middle of the bed.
+    const mid = (GARDEN_BED.north + GARDEN_BED.south) / 2;
+    physics.addCharacter(3, GARDEN_BED.west - 2, 1, mid);
+    for (let i = 0; i < 60; i++) at = physics.moveCharacter(3, 0.1, 0);
+    expect(at.x).toBeGreaterThan(GARDEN_BED.west + 3);
+  });
+});
