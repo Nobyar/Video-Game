@@ -1053,7 +1053,12 @@ export class Marine {
     let shyD = HAMMERHEAD_SHY;
     let awake = false;
     for (const p of this.sim.players.values()) {
-      if (Math.hypot(p.x - site.x, p.z - site.z) < HAMMERHEAD_WAKE) awake = true;
+      // Math.hypot is never below either leg, so a leg past the wake radius rules a player out without it.
+      if (!awake) {
+        const dx = p.x - site.x;
+        const dz = p.z - site.z;
+        if (Math.abs(dx) < HAMMERHEAD_WAKE && Math.abs(dz) < HAMMERHEAD_WAKE && Math.hypot(dx, dz) < HAMMERHEAD_WAKE) awake = true;
+      }
       if (!isSwimming(p) || isDead(p)) continue;
       const d = Math.hypot(p.x - h.x, p.y - h.y, p.z - h.z);
       if (d < shyD) {
