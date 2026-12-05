@@ -93,7 +93,85 @@ export interface Land extends Bounds {
   outline?: readonly (readonly [number, number])[];
   /** A timber deck on piles (the marina's piers): walkable land, but the water runs under it, so no surf foams along it. */
   piled?: boolean;
+  /** Water let into an isle's ground: Fort Boomer's moat (basinGround). */
+  basin?: Basin;
 }
+
+/**
+ * A moat: a ring between two regular polygons round the same centre, its banks sloping down from street level to a flat
+ * floor, held at `surface` by its own water (pools.ts). Pure data, so the ground, the colliders and the drawing all
+ * read the same shape.
+ */
+export interface Basin {
+  x: number;
+  z: number;
+  sides: number;
+  /** The first side's outward normal, as a heading from north (-z) toward east (+x), rad. */
+  turn: number;
+  /** The ring's inner and outer edges: their distance from the centre to the middle of a side (apothem), m. */
+  inner: number;
+  outer: number;
+  /** The water's level, the floor's, and how steeply the banks fall from either edge (drop per metre). */
+  surface: number;
+  floor: number;
+  bank: number;
+  /** Strips left at street level across the ring (causeways to a gate). */
+  dry?: readonly Bounds[];
+}
+
+/** How far (x, z) lies out from a basin's centre, measured square to its sides (an apothem for a point on an edge). */
+export function basinReach(b: Basin, x: number, z: number): number {
+  const dx = x - b.x;
+  const dz = z - b.z;
+  let s = -Infinity;
+  for (let k = 0; k < b.sides; k++) {
+    const a = b.turn + (k * 2 * Math.PI) / b.sides;
+    s = Math.max(s, dx * Math.sin(a) - dz * Math.cos(a));
+  }
+  return s;
+}
+
+/** The ground's height in a basin at (x, z), or undefined outside its ring (or on a causeway across it). */
+export function basinGround(b: Basin, x: number, z: number): number | undefined {
+  // Cheap reject first: past the ring's corners (outer / cos(pi / sides)) nothing is in it. Callers ask everywhere.
+  const dx = x - b.x;
+  const dz = z - b.z;
+  const corner = b.outer / Math.cos(Math.PI / b.sides);
+  if (dx * dx + dz * dz >= corner * corner) return undefined;
+  const s = basinReach(b, x, z);
+  if (s <= b.inner || s >= b.outer) return undefined;
+  if (b.dry?.some((r) => x >= r.west && x <= r.east && z >= r.north && z <= r.south)) return undefined;
+  return Math.max(b.floor, -Math.min(s - b.inner, b.outer - s) * b.bank);
+}
+
+/** The box round a basin's ring. */
+export function basinBox(b: Basin): Bounds {
+  const xs = basinPolygon(b, b.outer).map((p) => p[0]);
+  const zs = basinPolygon(b, b.outer).map((p) => p[1]);
+  return { west: Math.min(...xs), east: Math.max(...xs), north: Math.min(...zs), south: Math.max(...zs) };
+}
+
+/** A regular polygon's corners, `apothem` from its centre, in the basin's frame (counter-clockwise in x/z). */
+export function basinPolygon(b: Pick<Basin, 'x' | 'z' | 'sides' | 'turn'>, apothem: number): [number, number][] {
+  const r = apothem / Math.cos(Math.PI / b.sides);
+  const out: [number, number][] = [];
+  for (let k = 0; k < b.sides; k++) {
+    // Corners sit half a side's turn either side of each side's normal.
+    const a = b.turn - Math.PI / b.sides + (k * 2 * Math.PI) / b.sides;
+    out.push([b.x + r * Math.sin(a), b.z - r * Math.cos(a)]);
+  }
+  return signedAreaOf(out) < 0 ? out.reverse() : out;
+}
+
+const signedAreaOf = (poly: readonly (readonly [number, number])[]): number => {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i]!;
+    const [x1, z1] = poly[(i + 1) % poly.length]!;
+    a += x0 * z1 - x1 * z0;
+  }
+  return a;
+};
 
 export interface Pose {
   x: number;
@@ -239,18 +317,27 @@ export function landBounds(lands: readonly Land[]): Bounds {
 
 /** Signed distance from (x, z) to a closed polygon's boundary: negative inside, positive outside. */
 export function polygonDistance(poly: readonly (readonly [number, number])[], x: number, z: number): number {
+  // (Squared distances in the loop, one square root at the end: sea life and swimmers ask this every tick near an isle.)
   let best = Infinity;
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i]!;
-    const [xj, zj] = poly[j]!;
+    const p = poly[i]!;
+    const q = poly[j]!;
+    const xi = p[0];
+    const zi = p[1];
+    const xj = q[0];
+    const zj = q[1];
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-    const [ex, ez] = [xi - xj, zi - zj];
+    const ex = xi - xj;
+    const ez = zi - zj;
     const len2 = ex * ex + ez * ez;
     const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / len2)) : 0;
-    const d = Math.hypot(x - (xj + ex * t), z - (zj + ez * t));
-    if (d < best) best = d;
+    const dx = x - (xj + ex * t);
+    const dz = z - (zj + ez * t);
+    const d2 = dx * dx + dz * dz;
+    if (d2 < best) best = d2;
   }
+  best = Math.sqrt(best);
   return inside ? -best : best;
 }
 

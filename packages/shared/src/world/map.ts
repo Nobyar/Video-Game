@@ -20,7 +20,8 @@ import { DEEP_WRECK_SITE } from '../water';
 import type { BlockLayout, Land } from './block';
 import { RENTAL_DESK } from './city';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './isla-larga';
-import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
+import { FORT_ISLAND, FORT_NAME } from './fort-island';
+import { FORT_CENTRE } from './fort-boomer';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
 /** How far apart a ramp's points are kept for the map's route graph (m): enough to follow its curve on screen. */
