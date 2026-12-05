@@ -275,17 +275,13 @@ describe('Zombie Survival in a Room', () => {
   });
 
   it('police officers on outbreak duty arrive with the game, show as officers, and shoot the infected', () => {
-    const { room, player, run, mine } = setup({ police: true });
+    const { room, player, run } = setup({ police: true });
     run(1);
     expect(room.zombies.allies.size).toBe(ZOMBIE_ALLIES);
     const officers = room.snapshotPeds().filter((p) => p.look >= POLICE_LOOK && p.look < ZOMBIE_LOOK);
     expect(officers.length).toBe(ZOMBIE_ALLIES);
-    // They patrol near the player (not on their heels) and go after the infected as they come. (The player is kept on
-    // their feet: standing still in the open they can be bitten down, which ends the game and its kill count with it.)
-    for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 30 * 40; i++) {
-      mine().health = MAX_HEALTH;
-      run(1);
-    }
+    // They patrol near the player (not on their heels) and go after the infected as they come.
+    run(ZOMBIE_COUNTDOWN_TICKS + 30 * 40);
     for (const a of room.zombies.allies.values()) if (a.health > 0) expect(Math.hypot(a.x - ZOMBIE_ZONE.x, a.z - ZOMBIE_ZONE.z)).toBeLessThan(60);
     expect(room.zombies.waves.kills).toBeGreaterThan(0);
     expect(room.police.view(player.id, room.tick).stars).toBe(0);
@@ -420,8 +416,7 @@ describe('Zombie Survival in a Room', () => {
   it('a police officer after a suspect turns their gun on one of the infected that comes close', () => {
     const { room, player, run, mine } = setup({ police: true });
     run(ZOMBIE_COUNTDOWN_TICKS + 5);
-    // The outbreak officers taken down (their replacements are 12 s away), so only the one on the suspect is near.
-    for (const a of room.zombies.allies.values()) room.combat.hurt(a.id, 999, room.tick);
+    for (const a of room.zombies.allies.values()) a.health = 0;
     room.police.record(player.id, 'officer', room.tick);
     const id = room.police.deploy(player.id, mine().x + 10, mine().z, 0, room.tick);
     const officer = room.police.officers.get(id)!;
@@ -652,9 +647,7 @@ describe('Zombie Survival difficulty', () => {
     expect(reserveStart(Weapon.Sidearm)).toBeLessThan(reserveFull(Weapon.Sidearm));
     run(ZOMBIE_COUNTDOWN_TICKS + 1);
     const start = arms().reserve![Weapon.Sidearm]!;
-    // (Each kill drops ammo 45 % of the time: over the first wave and into the next, so a seed's unlucky run of a
-    // wave's worth of empty kills, 1.5 % for seven, doesn't fail it.)
-    for (let i = 0; i < 2400 && arms().reserve![Weapon.Sidearm]! === start; i++) {
+    for (let i = 0; i < 400 && arms().reserve![Weapon.Sidearm]! === start; i++) {
       room.step();
       room.sim.players.get(player.id)!.health = MAX_HEALTH;
       for (const z of room.zombies.zombies.values()) if (z.health > 0) room.combat.hurt(z.id, 999, room.tick, player.id);
@@ -663,5 +656,20 @@ describe('Zombie Survival difficulty', () => {
     // Never past full.
     for (let i = 0; i < 50; i++) room.combat.scavenge(player.id);
     expect(arms().reserve![Weapon.Sidearm]!).toBe(reserveFull(Weapon.Sidearm));
+  });
+});
+
+describe('Zombie Survival and Cayo Pilar', () => {
+  it('draws the infected from the city\'s corners, never from the island under the highway', async () => {
+    const { CAYO_PILAR, insideLand, PILAR_MIDDLE, PILAR_ST_SOUTH } = await import('@game/shared');
+    const { room, put, run } = setup();
+    // Mid-island, where only the island's own corners are near enough to spawn at.
+    put(PILAR_MIDDLE - 30, PILAR_ST_SOUTH - 20);
+    run(ZOMBIE_COUNTDOWN_TICKS + 30 * 10);
+    for (const z of room.zombies.zombies.values()) expect(insideLand(CAYO_PILAR, z.x, z.z)).toBe(false);
+    // On the mainland the waves come as they always did.
+    const city = setup();
+    city.run(ZOMBIE_COUNTDOWN_TICKS + 5);
+    expect(city.room.zombies.zombies.size).toBeGreaterThan(0);
   });
 });

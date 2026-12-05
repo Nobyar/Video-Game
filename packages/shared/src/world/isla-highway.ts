@@ -81,14 +81,13 @@ export const HIGHWAY_PROFILE: (x: number) => number = ((profile) => (x: number) 
  */
 export const PIER_STREET_CLEAR = 13;
 export const HIGHWAY_PIER_XS: readonly number[] = (() => {
-  const xs = [100, 160, 220, 310];
-  const streets = PILAR_UNDERPASSES;
-  // Over the island: about 60 m apart, each nudged off any street it would stand on.
-  for (let x = CAYO_PILAR.west + 45; x < CAYO_PILAR.east - 20; x += 58) {
-    const hit = streets.find((st) => Math.abs(x - st) < PIER_STREET_CLEAR);
+  const xs = [100, 160, 220];
+  // From past the reef wall to Isla Larga, about 60 m apart; over the island each one is nudged off any street it would
+  // stand on.
+  for (let x = 310; x < ISLA_WEST_SHORE - 20; x += 58) {
+    const hit = PILAR_UNDERPASSES.find((st) => Math.abs(x - st) < PIER_STREET_CLEAR);
     xs.push(hit === undefined ? x : hit + PIER_STREET_CLEAR * (x < hit ? -1 : 1));
   }
-  for (let x = CAYO_PILAR.east + 25; x < ISLA_WEST_SHORE - 20; x += 60) xs.push(x);
   return xs;
 })();
 

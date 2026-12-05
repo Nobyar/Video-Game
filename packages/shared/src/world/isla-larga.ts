@@ -1,13 +1,13 @@
 import type { Land, Road } from './block';
 import { regionCoast, type FarRegion } from './regions';
-import { PILAR_ST_SOUTH } from './cayo-pilar';
+import { PILAR_ST_SHORE } from './cayo-pilar';
 
 /**
  * The geography east of the city that the Isla Larga crossing joins (docs/PLAN.md, "Isla Larga fixed highway"): the
  * airport island south-east of the mainland with its drawbridge, and Isla Larga itself, 1,140 m east, a natural island
  * with beaches all round. The highway (a viaduct) comes in its own module; this is the ground it lands on. The
  * airport's drawbridge leaves from the south shore of Cayo Pilar, the island the highway passes over half way across
- * (cayo-pilar.ts): its third avenue carries on south over it.
+ * (cayo-pilar.ts), from a T on its south shore street.
  */
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -23,7 +23,7 @@ export const AIRPORT_BRIDGE: Land = { name: 'Airport bridge', kind: 'bridge', we
 
 /** The runway, 09/27: its centre line (z), its ends (x) and its width (m). */
 export const AIRPORT_RUNWAY = { z: 342, west: 185, east: 725, width: 45 } as const;
-/** The spur road's line over the drawbridge (x, Cayo Pilar's third avenue carried on) and the apron road along the runway's north side (z). */
+/** The spur road's line over the drawbridge (x, from a T on Cayo Pilar's south shore street) and the apron road along the runway's north side (z). */
 export const AIRPORT_SPUR_X = 680;
 export const AIRPORT_APRON_Z = 290;
 
@@ -116,8 +116,8 @@ export const ISLA_ROADS: readonly Road[] = [
 ];
 
 export const AIRPORT_ROADS: readonly Road[] = [
-  // Cayo Pilar's third avenue carried on south from the island's south street, over the drawbridge to a T at the apron road.
-  { axis: 'ns', at: AIRPORT_SPUR_X, width: 10, from: PILAR_ST_SOUTH - 5, to: AIRPORT_APRON_Z + 5, highway: true },
+  // From Cayo Pilar's south shore street, over the drawbridge to a T at the apron road.
+  { axis: 'ns', at: AIRPORT_SPUR_X, width: 10, from: PILAR_ST_SHORE - 5, to: AIRPORT_APRON_Z + 5, highway: true },
   // The apron road along the runway's north side.
   { axis: 'ew', at: AIRPORT_APRON_Z, width: 10, from: AIRPORT_ISLAND.west + 25, to: AIRPORT_ISLAND.east - 10, highway: true },
 ];

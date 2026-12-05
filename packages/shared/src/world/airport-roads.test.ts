@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { insideLand } from './block';
 import { CITY } from './city';
 import { AIRPORT_BRIDGE, AIRPORT_ISLAND, AIRPORT_SPUR_X } from './isla-larga';
-import { CAYO_PILAR, PILAR_ST_SOUTH } from './cayo-pilar';
+import { CAYO_PILAR, PILAR_ST_SHORE } from './cayo-pilar';
 import { buildLanes } from './lanes';
 
 describe('the airport\'s drawbridge road', () => {
@@ -33,7 +33,7 @@ describe('driving to the airport', () => {
     await initPhysics();
     const s = new Simulation(CITY);
     // Southbound (yaw pi faces +z), in the spur's southbound lane.
-    const [x0, z0, yaw] = [AIRPORT_SPUR_X - 2.5, PILAR_ST_SOUTH + 8, Math.PI];
+    const [x0, z0, yaw] = [AIRPORT_SPUR_X - 2.5, PILAR_ST_SHORE + 8, Math.PI];
     s.setVehicle({ ...createVehicle(1, x0, z0, yaw), y: 0, driver: 1 });
     s.setPlayer(1, { x: x0, y: 0, z: z0, vx: 0, vz: 0, yaw, vehicle: 1 });
     let worstJerk = 0;

@@ -2,23 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { insideLand, polygonDistance, signedArea } from '../index';
 import { DEBRIS_SITE, debrisBoxes } from '../debris-field';
 import { BEACH_REACH, distanceOut, onLandOrWall } from '../water';
-import { CAYO_PILAR, CAYO_PILAR_OUTLINE, CAYO_PILAR_ROADS, UNDER_DECK } from './cayo-pilar';
+import { CAYO_PILAR, CAYO_PILAR_OUTLINE, CAYO_PILAR_ROADS, PILAR_END_EAST, PILAR_END_WEST, UNDER_DECK } from './cayo-pilar';
 import { CITY } from './city';
 import { FORT_ISLAND } from './fort-island';
 import { TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
 
-/** Distance between two lands' footprints, counting an isle's beach as part of it (0 if they overlap). */
-function gap(a: { west: number; east: number; north: number; south: number }, b: { west: number; east: number; north: number; south: number }): number {
-  return Math.hypot(Math.max(a.west - b.east, 0, b.west - a.east), Math.max(a.north - b.south, 0, b.north - a.south));
-}
-
 describe('Cayo Pilar', () => {
-  it('is an irregular island half way across, under the highway', () => {
+  it('is a large irregular island half way across, under the highway', () => {
     expect(signedArea(CAYO_PILAR_OUTLINE)).toBeGreaterThan(0);
-    expect(CAYO_PILAR.west).toBeGreaterThan(315);
-    expect(CAYO_PILAR.east).toBeLessThan(900);
-    expect(CAYO_PILAR.north).toBeGreaterThan(-190);
-    expect(CAYO_PILAR.south).toBeLessThan(172);
+    // About 700 m by up to 570 m: some 25 hectares, several times Isla Larga.
+    expect(signedArea(CAYO_PILAR_OUTLINE) / 2).toBeGreaterThan(240_000);
+    expect(CAYO_PILAR.west).toBeGreaterThan(280);
+    expect(CAYO_PILAR.east).toBeLessThan(1000);
     // The highway's line runs over its ground from shore to shore.
     for (let x = CAYO_PILAR.west + 15; x < CAYO_PILAR.east - 15; x += 10) expect(insideLand(CAYO_PILAR, x, -9), `x ${x}`).toBe(true);
     for (const [x, z] of [[CAYO_PILAR.west, CAYO_PILAR.north], [CAYO_PILAR.east, CAYO_PILAR.north], [CAYO_PILAR.west, CAYO_PILAR.south], [CAYO_PILAR.east, CAYO_PILAR.south]] as const) {
@@ -26,21 +21,27 @@ describe('Cayo Pilar', () => {
     }
   });
 
-  it('keeps its beach clear of the other islands, the dive site and the naval port', () => {
-    // Its beach runs BEACH_REACH out from the coast.
-    const reach = { west: CAYO_PILAR.west - BEACH_REACH, east: CAYO_PILAR.east + BEACH_REACH, north: CAYO_PILAR.north - BEACH_REACH, south: CAYO_PILAR.south + BEACH_REACH };
-    expect(gap(reach, FORT_ISLAND)).toBeGreaterThan(50);
-    for (const l of TUNNEL_PORTAL_LANDS) expect(gap(reach, l)).toBeGreaterThan(50);
-    // Cayo Sereno (x 330..562, z -534..-406) and Cayo Hierro (x 620..960, z -520..-300).
-    expect(gap(reach, { west: 330, east: 562, north: -534, south: -406 })).toBeGreaterThan(50);
-    expect(gap(reach, { west: 620, east: 960, north: -520, south: -300 })).toBeGreaterThan(50);
-    // The debris field's whole site stays in the open: the beach's foot is outside it.
-    for (const [x, z] of CAYO_PILAR_OUTLINE) expect(Math.hypot(x - DEBRIS_SITE.x, z - DEBRIS_SITE.z)).toBeGreaterThan(DEBRIS_SITE.radius + BEACH_REACH);
-    // ...and from every container (some lie past its radius) far enough that the beach's slope doesn't reach under it.
-    for (const b of debrisBoxes(CITY.lands)) expect(distanceOut(CAYO_PILAR, b.x, b.z), `${b.x}, ${b.z}`).toBeGreaterThan(48);
-    // Isla Larga, further east, is another island across open water.
+  it('keeps a beach and 40 m of water from its neighbours, and its beach off the dive site\'s containers', () => {
+    /** Nearest the coast comes to a box. */
+    const nearest = (b: { west: number; east: number; north: number; south: number }) =>
+      Math.min(...CAYO_PILAR_OUTLINE.map(([x, z]) => Math.hypot(Math.max(b.west - x, 0, x - b.east), Math.max(b.north - z, 0, z - b.south))));
     const isla = CITY.lands.find((l) => l.name === 'Isla Larga')!;
-    expect(isla.west - CAYO_PILAR.east).toBeGreaterThan(150);
+    const airport = CITY.lands.find((l) => l.name === 'Airport island')!;
+    const others: [string, { west: number; east: number; north: number; south: number }][] = [
+      ['Boomer Key', FORT_ISLAND],
+      ...TUNNEL_PORTAL_LANDS.map((l): [string, typeof l] => [l.name, l]),
+      // Cayo Sereno (x 330..562, z -534..-406) and Cayo Hierro (x 620..960, z -520..-300), on their own branches.
+      ['Cayo Sereno', { west: 330, east: 562, north: -534, south: -406 }],
+      ['Cayo Hierro', { west: 620, east: 960, north: -520, south: -300 }],
+      ['Airport island', airport],
+    ];
+    for (const [name, b] of others) expect(nearest(b), name).toBeGreaterThan(BEACH_REACH + 40);
+    // Isla Larga is an isle too: both beaches and the water between.
+    expect(Math.min(...CAYO_PILAR_OUTLINE.map(([x, z]) => polygonDistance(isla.outline!, x, z)))).toBeGreaterThan(2 * BEACH_REACH + 40);
+    // The debris field's whole site stays in the open.
+    for (const [x, z] of CAYO_PILAR_OUTLINE) expect(Math.hypot(x - DEBRIS_SITE.x, z - DEBRIS_SITE.z)).toBeGreaterThan(DEBRIS_SITE.radius + BEACH_REACH);
+    // ...and every container (some lie past its radius) far enough that the beach's slope doesn't reach under it.
+    for (const b of debrisBoxes(CITY.lands)) expect(distanceOut(CAYO_PILAR, b.x, b.z), `${b.x}, ${b.z}`).toBeGreaterThan(48);
   });
 
   it('has its streets and their sidewalks on its ground, every end a T or a corner', () => {
@@ -66,8 +67,9 @@ describe('Cayo Pilar', () => {
     const bridge = CITY.lands.find((l) => l.name === 'Airport bridge')!;
     expect(insideLand(CAYO_PILAR, (bridge.west + bridge.east) / 2, bridge.north + 1)).toBe(true);
     expect(onLandOrWall(CITY.lands, (bridge.west + bridge.east) / 2, bridge.north + 1)).toBe(true);
-    // The strip under the deck is open ground on the island.
+    // The strip under the deck is open ground on the island, more than half a kilometre of it between the end streets.
     expect(UNDER_DECK.south - UNDER_DECK.north).toBeGreaterThan(30);
+    expect(PILAR_END_EAST - PILAR_END_WEST).toBeGreaterThan(550);
   });
 
   it('carries the highway 10 m up on piers that stand off its streets, with the streets passing under the girder', async () => {
