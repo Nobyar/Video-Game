@@ -51,21 +51,18 @@ describe('the airport hangars view', () => {
     });
   });
 
-  it('paints Shiett Airlines yellow on every coloured part of its hangar', () => {
+  it('paints only the art round Shiett Airlines\' mark yellow, and leaves the rest of its hangar as it was', () => {
     expect(AIRPORT_HANGARS[0]!.airline).toBe('Shiett Airlines');
     const l = LIVERIES[0]!;
     const hsl = { h: 0, s: 0, l: 0 };
-    for (const c of [new THREE.Color(l.ground), new THREE.Color(l.accent), new THREE.Color(l.stripe)]) {
-      c.getHSL(hsl, THREE.SRGBColorSpace);
-      // Yellow: a hue between amber and lemon, well saturated and bright.
-      expect(hsl.h * 360).toBeGreaterThan(40);
-      expect(hsl.h * 360).toBeLessThan(60);
-      expect(hsl.s).toBeGreaterThan(0.7);
-      expect(hsl.l).toBeGreaterThan(0.45);
-    }
-    // Its lettering stays dark against the yellow, so the name reads.
-    new THREE.Color(l.ink).getHSL(hsl, THREE.SRGBColorSpace);
-    expect(hsl.l).toBeLessThan(0.2);
+    new THREE.Color(l.accent).getHSL(hsl, THREE.SRGBColorSpace);
+    // Yellow: a hue between amber and lemon, well saturated and bright.
+    expect(hsl.h * 360).toBeGreaterThan(40);
+    expect(hsl.h * 360).toBeLessThan(60);
+    expect(hsl.s).toBeGreaterThan(0.7);
+    expect(hsl.l).toBeGreaterThan(0.45);
+    // The board, its lettering and the stripe round the shed keep their colours.
+    expect([l.ground, l.ink, l.stripe]).toEqual(['#4a2f1b', '#f3e7c9', 0xb9831c]);
   });
 
   it('hides past its draw distance from the row and shows inside it', () => {
