@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { PRIVATE_JET, PRIVATE_JET_SHAPE as S, VehicleModel } from '@game/shared';
+import { AIRCRAFT_ID_BASE, CITY_WITH_BASE, PRIVATE_JET, PRIVATE_JET_SHAPE as S, VehicleModel } from '@game/shared';
 import { AIRFRAMES } from './aircraft-view';
 import { labelTriangles } from './airframe-cut';
-import { buildPrivateJet, PRIVATE_JET_COLORS } from './private-jet-model';
+import { buildPrivateJet, PRIVATE_JET_COLORS, PRIVATE_JET_LIVERIES, privateJetLivery } from './private-jet-model';
 import { aircraftSeatShown, pilotSeat } from './vehicle-seat';
 
 /** Every triangle of the built jet, flattened into its frame, and the mesh each came from. */
@@ -72,5 +72,17 @@ describe('the private jet model', () => {
     expect(seat.hip.z).toBeLessThan(S.cabinFrontZ + 1);
     expect(seat.hip.y).toBeGreaterThan(S.axisY - S.radius);
     for (let s = 0; s < 6; s++) expect(aircraftSeatShown(VehicleModel.PrivateJet, s)).toBe(true);
+  });
+
+  it('parks the jet centre in black, red and white', () => {
+    expect(PRIVATE_JET_LIVERIES.map((l) => l.name)).toEqual(['black', 'red', 'white']);
+    const ids = (CITY_WITH_BASE.aircraft ?? []).flatMap((pose, i) => (pose.model === VehicleModel.PrivateJet ? [AIRCRAFT_ID_BASE + i] : []));
+    expect(ids.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(ids.map((id) => privateJetLivery(id).name))).toEqual(new Set(['black', 'red', 'white']));
+    // The paint and stripe are named, so the view can repaint them.
+    const names = new Set<string>();
+    buildPrivateJet().traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) names.add(m.name); });
+    expect(names).toContain('private-jet-paint');
+    expect(names).toContain('private-jet-stripe');
   });
 });

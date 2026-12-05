@@ -11,6 +11,19 @@ import { PRIVATE_JET_SHAPE as S } from '@game/shared';
  */
 export const PRIVATE_JET_COLORS = { paint: 0xf3f3f0, stripe: 0x1f2d4d, glass: 0x1a2630, metal: 0x8c9196, tyre: 0x1b1b1b } as const;
 
+/**
+ * The jet centre's paint schemes: gloss black with gold, red with white, and white with red. Each jet wears one
+ * by its id, so every client paints the same jet the same way with nothing on the wire.
+ */
+export const PRIVATE_JET_LIVERIES: readonly { name: string; paint: number; stripe: number }[] = [
+  { name: 'black', paint: 0x111214, stripe: 0xb8963a },
+  { name: 'red', paint: 0xa3121c, stripe: 0xf3f3f0 },
+  { name: 'white', paint: 0xf3f3f0, stripe: 0xa3121c },
+];
+
+/** The livery a jet wears, by its vehicle id. */
+export const privateJetLivery = (id: number): (typeof PRIVATE_JET_LIVERIES)[number] => PRIVATE_JET_LIVERIES[((id % PRIVATE_JET_LIVERIES.length) + PRIVATE_JET_LIVERIES.length) % PRIVATE_JET_LIVERIES.length]!;
+
 /** Along the fuselage (z): its radius, nose tip to tail tip. */
 const PROFILE: readonly (readonly [z: number, r: number])[] = [
   [S.noseZ, 0.02], [-7.8, 0.28], [-7.4, 0.52], [-6.8, 0.73], [-6.0, 0.88], [S.cabinFrontZ + 0.4, S.radius],
@@ -156,6 +169,7 @@ export function buildPrivateJet(): THREE.Group {
     for (const g of flat) g.dispose();
     const mesh = new THREE.Mesh(merged, material);
     mesh.name = `private-jet-${name}`;
+    material.name = `private-jet-${name}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);

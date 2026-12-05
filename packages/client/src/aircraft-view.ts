@@ -227,6 +227,7 @@ export interface AircraftBlast {
 }
 
 interface Drawn {
+  id: number;
   root: THREE.Group;
   model: number;
   rotors: { group: THREE.Group; axis: 'x' | 'y' | 'z'; rev: number; disc: THREE.Mesh | null }[];
@@ -562,7 +563,7 @@ export class AircraftView {
     const root = new THREE.Group();
     root.name = `aircraft-${id}`;
     const d: Drawn = {
-      root, model, rotors: [], gear: [], doors: [], guns: [], exhaust: null, body: [], spin: [], stow: 0, built: false, charred: false,
+      id, root, model, rotors: [], gear: [], doors: [], guns: [], exhaust: null, body: [], spin: [], stow: 0, built: false, charred: false,
       whole: [], pieces: [], broken: false, seenWhole: false, vel: new THREE.Vector3(), last: null, falling: false, warm: [], warmFrames: 0,
     };
     if (!this.has(model)) {
@@ -663,6 +664,7 @@ export class AircraftView {
       fit.add(exhaust.group);
       d.exhaust = exhaust;
     }
+    if (d.model === VehicleModel.PrivateJet) this.paint(fit, privateJetLivery(d.id));
     d.root.add(fit);
     // Each piece's extent in its own frame, for where its lowest point is as it tumbles, and its size for its fire.
     for (const piece of d.pieces) {
@@ -721,6 +723,27 @@ export class AircraftView {
       r.group.scale.set(r.axis === 'x' ? 1 : stub, r.axis === 'y' ? 1 : stub, r.axis === 'z' ? 1 : stub);
     }
   }
+
+  /** Repaints a private jet's paint and stripe in its livery (one copy of each material per livery, freed in dispose). */
+  private paint(fit: THREE.Group, livery: { name: string; paint: number; stripe: number }): void {
+    fit.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const base = mesh.material as THREE.MeshStandardMaterial;
+      const part = base.name === 'private-jet-paint' ? 'paint' : base.name === 'private-jet-stripe' ? 'stripe' : null;
+      if (!part) return;
+      const key = `${livery.name}-${part}`;
+      let m = this.liveries.get(key);
+      if (!m) {
+        m = base.clone();
+        (m as THREE.MeshStandardMaterial).color.setHex(livery[part]);
+        m.name = `${base.name}-${livery.name}`;
+        this.liveries.set(key, m);
+      }
+      mesh.material = m;
+    });
+  }
+  private liveries = new Map<string, THREE.Material>();
 
   /** A material as burnt: its colour taken down to soot, matt, glass smoked over. One copy per material. */
   private burnt(m: THREE.Material): THREE.Material {
@@ -854,6 +877,8 @@ export class AircraftView {
     this.glass.clear();
     for (const m of this.owned) m.dispose();
     this.owned.clear();
+    for (const m of this.liveries.values()) m.dispose();
+    this.liveries.clear();
   }
 
   /** Whether model `model` can be drawn as itself: built in code, or its asset is in the library. */
