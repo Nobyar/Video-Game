@@ -10,6 +10,7 @@ import { airportTowerStatics } from './world/airport-tower';
 import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { HIGHWAY_DECK, landPierColumns, PIER_COLUMN } from './world/isla-highway';
 import { CAYO_PILAR_NAME } from './world/cayo-pilar';
+import { PILAR_RAMP_VIADUCTS, RAMP_COLUMN, rampColumns } from './world/pilar-ramps';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
@@ -34,7 +35,7 @@ import { PLACED_WRECK_BOXES } from './shipwreck';
 import { ARCH_COLLISION_CELL, archMesh, nearArches } from './sea-arches';
 import { CAVE_COLLISION_CELL, caveMesh, nearCaves } from './sea-caves';
 import { BASE_STATICS, FUEL_TANKS, RADOME_SHAPE, hasBase } from './world/military';
-import { edgeOf, shoreEdges, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
+import { edgeOf, insideLand, shoreEdges, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
 import { buildViaductIndex, isleField, viaductColliders } from './viaduct-physics';
 import { ViaductIndex, type ViaductSurface } from './viaduct';
 import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
@@ -328,6 +329,15 @@ export class PhysicsWorld {
     // The highway's pier columns on Cayo Pilar's ground (isla-highway.ts), from under the ground up to the girder.
     if (this.viaducts.viaducts.some((v) => v.id === HIGHWAY_DECK.id) && layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
       for (const c of landPierColumns()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(PIER_COLUMN.x / 2, (c.top + 1) / 2, PIER_COLUMN.z / 2).setTranslation(c.x, (c.top - 1) / 2, c.z));
+    }
+    // ...and its ramps' columns (pilar-ramps.ts), where they stand on the ground.
+    for (const v of this.viaducts.viaducts.filter((q) => PILAR_RAMP_VIADUCTS.includes(q))) {
+      for (const c of rampColumns(v, (x, z) => (layout.lands.some((l) => insideLand(l, x, z)) ? 0 : -Infinity)).filter((q) => q.foot === 0)) {
+        const half = Math.sin(c.yaw / 2);
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cuboid(RAMP_COLUMN / 2, (c.top + 1) / 2, (RAMP_COLUMN * 1.6) / 2).setTranslation(c.x, (c.top - 1) / 2, c.z).setRotation({ x: 0, y: half, z: 0, w: Math.cos(c.yaw / 2) }),
+        );
+      }
     }
     // The Mudshark Tunnel's walls, its roof and its cuts' retaining walls (world/mudshark-tunnel.ts).
     if (this.tunnel) for (const c of tunnelStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(c.q));

@@ -2,7 +2,7 @@ import { buildViaduct, planPath, verticalProfile, VIADUCT_BARRIER_WIDTH, VIADUCT
 import { WATER_LEVEL } from '../water';
 import { insideLand, type Road } from './block';
 import { CROSSING_Z, ISLA_WEST_SHORE } from './isla-larga';
-import { CAYO_PILAR, PILAR_UNDERPASSES } from './cayo-pilar';
+import { CAYO_PILAR, PILAR_RAMP_JOINS, PILAR_UNDERPASSES } from './cayo-pilar';
 
 /**
  * The Isla Larga highway (docs/PLAN.md, "Isla Larga fixed highway"): a dual carriageway on a low girder bridge from the
@@ -112,25 +112,43 @@ export const PARAPET_END = ISLA_WEST_SHORE + 62;
 
 /** The low barriers, from the seawall to where the parapets end: the median, and the sidewalks' barriers each side. */
 const ALONG = PARAPET_END - HIGHWAY_WEST;
+/**
+ * Where Cayo Pilar's ramps run alongside the deck (cayo-pilar.ts PILAR_RAMP_JOINS), as distances along it: both sides
+ * are open there (no parapet, no sidewalk barrier), so traffic changes over between the carriageway and the ramp.
+ */
+export const RAMP_OPENINGS: readonly { s0: number; s1: number }[] = [PILAR_RAMP_JOINS.west, PILAR_RAMP_JOINS.east].map((j) => ({ s0: j.from - HIGHWAY_WEST, s1: j.to - HIGHWAY_WEST }));
+/** The stretches of 0..ALONG between the ramp openings. */
+const SIDEWALK_RUNS: readonly [number, number][] = (() => {
+  const runs: [number, number][] = [];
+  let at = 0;
+  for (const o of RAMP_OPENINGS) {
+    runs.push([at, o.s0]);
+    at = o.s1;
+  }
+  runs.push([at, ALONG]);
+  return runs;
+})();
 export const HIGHWAY_DIVIDERS: readonly Divider[] = [
   { offset: 0, width: MEDIAN_BARRIER_WIDTH, height: DIVIDER_HEIGHT, s0: 0, s1: ALONG },
-  ...([-1, 1] as const).map((side) => ({
-    offset: side * (HIGHWAY_WIDTH / 2 - VIADUCT_BARRIER_WIDTH / 2),
-    width: VIADUCT_BARRIER_WIDTH,
-    height: DIVIDER_HEIGHT,
-    s0: 0,
-    s1: ALONG,
-  })),
+  ...([-1, 1] as const).flatMap((side) =>
+    SIDEWALK_RUNS.map(([s0, s1]) => ({
+      offset: side * (HIGHWAY_WIDTH / 2 - VIADUCT_BARRIER_WIDTH / 2),
+      width: VIADUCT_BARRIER_WIDTH,
+      height: DIVIDER_HEIGHT,
+      s0,
+      s1,
+    })),
+  ),
 ];
 
-/** The deck: one viaduct for both carriageways and both sidewalks, parapets both sides. */
+/** The deck: one viaduct for both carriageways and both sidewalks, parapets both sides, open where the ramps join. */
 export const HIGHWAY_DECK: Viaduct = buildViaduct({
   id: 'highway',
   path: planPath(HIGHWAY_WEST, CROSSING_Z, 0, [{ line: HIGHWAY_EAST - HIGHWAY_WEST }]).map((p) => ({ x: p.x, z: p.z })),
   height: (_s, x) => HIGHWAY_PROFILE(x),
   width: HIGHWAY_DECK_WIDTH,
   depth: APPROACH_DEPTH,
-  gaps: ([-1, 1] as const).map((side) => ({ side, s0: ALONG, s1: HIGHWAY_EAST - HIGHWAY_WEST + 1 })),
+  gaps: ([-1, 1] as const).flatMap((side) => [{ side, s0: ALONG, s1: HIGHWAY_EAST - HIGHWAY_WEST + 1 }, ...RAMP_OPENINGS.map((o) => ({ side, ...o }))]),
   dividers: HIGHWAY_DIVIDERS,
 });
 export const HIGHWAY_VIADUCTS: readonly Viaduct[] = [HIGHWAY_DECK];
@@ -148,6 +166,9 @@ export const HIGHWAY_ROAD: Road = {
   to: HIGHWAY_EAST,
   laneOffset: HIGHWAY_LANE_OFFSET,
   speed: HIGHWAY_SPEED,
+  // Free-flowing nodes where Cayo Pilar's ramps leave and join (pilar-ramps.ts): the eastbound exit and westbound
+  // entrance at the west opening's west end, the eastbound entrance and westbound exit at the east opening's east end.
+  nodes: [PILAR_RAMP_JOINS.west.from, PILAR_RAMP_JOINS.east.to],
 };
 
 /** Points the viaducts are sampled at (for tests and builders that walk them). */
