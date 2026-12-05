@@ -9,6 +9,7 @@ import { parkPalmPoses } from './lantern-park';
 import { MARE_PALMS } from '../estates/palazzo-mare';
 import { groundPalmPoses } from './ground-zones';
 import { onBase } from './military';
+import { FORT_ISLAND_ROADS } from './fort-island';
 import { CASA_PALMS } from '../estates/casa-luma';
 
 /**
@@ -75,7 +76,8 @@ export function palmPoses(layout: BlockLayout, spacing = 20): (StandPose & { sca
   const out: (StandPose & { scale: number })[] = [];
   const rng = createRng(0x9a1e);
   const bridges = bridgesOf(layout.lands);
-  for (const road of layout.roads) {
+  // (Not along the road out to Boomer Key, which came after every knockable prop had its id: the fort dresses its own.)
+  for (const road of layout.roads.filter((r) => !FORT_ISLAND_ROADS.includes(r))) {
     const crossings = layout.roads.filter((r) => r.axis !== road.axis).map((r) => [r.at - r.width / 2 - 5, r.at + r.width / 2 + 5] as const);
     for (const side of [-1, 1]) {
       const offset = road.at + side * (road.width / 2 + 1.6);
