@@ -67,6 +67,13 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 13. Big-yacht docks and a yacht.
 14. A mouth of the Blackwater Caves on one side.
 
+### D. Fort Boomer (Boomer Key)
+
+1. Boomer Key, east of the mainland and north of the Isla Larga highway, joined by one road bridge (the Boomer Key Bridge) that carries the mainland's north street out to a turning circle. **Built** (`shared/world/fort-island.ts`).
+2. Fort Boomer: a five-sided brick fort with its moat, a bridge over the moat to its gate, and its parade ground.
+
+Boomer Key is the first natural island on the plateau, where sea life lives: `server/src/marine.ts` rolls sea life's homes against the lands without it, so every animal the same seed placed before stays put.
+
 ## Lessons from the first attempt (on `fork-before-rebase`)
 
 - Anything merged into the city's big meshes is drawn in every view. New districts need their own meshes with a distance range, or Low's triangle budgets fail from across the bay.
