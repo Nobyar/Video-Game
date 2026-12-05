@@ -77,6 +77,7 @@ import { PointLightPool } from './light-pool';
 import { FuelView } from './fuel-view';
 import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
+import { AirportTowerView } from './airport-tower-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
 import { PromptLine } from './prompt-line';
@@ -871,6 +872,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (hangarsView) {
     world.scene.add(hangarsView.group);
     disposers.push(() => hangarsView.dispose());
+  }
+  // ...and its control tower (shared world/airport-tower.ts).
+  const towerView = hasAirport(layout.lands) ? new AirportTowerView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (towerView) {
+    world.scene.add(towerView.group);
+    disposers.push(() => towerView.dispose());
   }
   const diveView = new DiveView(profile.tier !== 'low', profile.drawDistance);
   world.scene.add(diveView.group);
@@ -6086,6 +6093,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     pointLights.update(camera, frameDt);
     diveView.update(camera.position);
     hangarsView?.update(camera.position);
+    towerView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
