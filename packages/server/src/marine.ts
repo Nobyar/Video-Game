@@ -36,6 +36,8 @@ import {
   TUNNEL_PORTAL_LANDS,
   type Simulation,
   type Land,
+  createRng,
+  FORT_ISLAND_LANDS,
 } from '@game/shared';
 
 /**
@@ -311,6 +313,13 @@ export class Marine {
    * within FRENZY_PREY_RANGE leaves the blood and runs it down, and whatever owns it decides when it's taken.
    */
   prey: () => readonly { x: number; z: number }[] = () => [];
+  /**
+   * The lands the bay's sea life was first rolled against: every land but Boomer Key's (fort-island.ts), which came
+   * later (and the Mudshark Tunnel's portal island). Homes are drawn against these, in the same draws as before; one the island now covers is drawn again on a
+   * side generator (`reroll`), so every other animal stays where the same seed always put it.
+   */
+  private readonly seedLands: readonly Land[];
+  private readonly reroll: Rng;
 
   constructor(
     private sim: Simulation,
@@ -319,6 +328,8 @@ export class Marine {
     /** Damage to a player (the shark reads their health after), and keeping a bitten swimmer's wounds open (no regeneration while the shark is still on them). */
     private hooks: { hurt(id: number, amount: number, tick: number): void; wound(id: number, tick: number): void } = { hurt: () => {}, wound: () => {} },
   ) {
+    this.seedLands = this.lands.filter((l) => !FORT_ISLAND_LANDS.includes(l) && !TUNNEL_PORTAL_LANDS.includes(l));
+    this.reroll = createRng(0xf0_57);
     let id = 1;
     for (let i = 0; i < (counts.sharks ?? SHARK_COUNT); i++) {
       const home = this.deepPoint(25, 7);
@@ -399,32 +410,33 @@ export class Marine {
   }
 
   /** A random point in open water at least `depth` deep and `clear` metres from any shore. */
-  private deepPoint(clear: number, depth: number): { x: number; z: number } {
+  private deepPoint(clear: number, depth: number, rng: Rng = this.rng): { x: number; z: number } {
     const b = this.bay;
     for (let i = 0; i < 200; i++) {
-      const x = b.west + (b.east - b.west) * this.rng.next();
-      const z = b.north + (b.south - b.north) * this.rng.next();
-      if (openWater(this.lands, x, z, depth, clear)) return { x, z };
+      const x = b.west + (b.east - b.west) * rng.next();
+      const z = b.north + (b.south - b.north) * rng.next();
+      if (!openWater(rng === this.rng ? this.seedLands : this.lands, x, z, depth, clear)) continue;
+      if (rng === this.rng && !openWater(this.lands, x, z, depth, clear)) return this.deepPoint(clear, depth, this.reroll);
+      return { x, z };
     }
     return { x: (b.west + b.east) / 2, z: b.north + 10 };
   }
 
-  /**
-   * A point just off a seawall, in the shallow shelf where manatees graze. (Not off the Mudshark Tunnel's portal island:
-   * made land with the tube under its shelf, and leaving it out keeps every other group where it was before it came.)
-   */
-  private shorePoint(among: readonly Land[] = this.lands.filter((l) => !TUNNEL_PORTAL_LANDS.includes(l))): { x: number; z: number } {
+  /** A point just off a seawall, in the shallow shelf where manatees graze. */
+  private shorePoint(among: readonly Land[] = this.seedLands, rng: Rng = this.rng): { x: number; z: number } {
     for (let i = 0; i < 400; i++) {
-      const land = among[this.rng.int(0, among.length)];
+      const land = among[rng.int(0, among.length)];
       if (!land || land.kind === 'bridge') continue;
-      const side = this.rng.int(0, 4);
-      const off = 6 + this.rng.next() * 6;
-      const t = 0.15 + this.rng.next() * 0.7;
+      const side = rng.int(0, 4);
+      const off = 6 + rng.next() * 6;
+      const t = 0.15 + rng.next() * 0.7;
       const x = side === 2 ? land.west - off : side === 3 ? land.east + off : land.west + (land.east - land.west) * t;
       const z = side === 0 ? land.north - off : side === 1 ? land.south + off : land.north + (land.south - land.north) * t;
-      if (openWater(this.lands, x, z, SPECIES[Species.Manatee].minDepth, 4)) return { x, z };
+      if (!openWater(rng === this.rng ? this.seedLands : this.lands, x, z, SPECIES[Species.Manatee].minDepth, 4)) continue;
+      if (rng === this.rng && !openWater(this.lands, x, z, SPECIES[Species.Manatee].minDepth, 4)) return this.shorePoint(among, this.reroll);
+      return { x, z };
     }
-    return this.deepPoint(4, 2);
+    return this.deepPoint(4, 2, rng);
   }
 
   /** Of a dozen shore points, the one closest to `at`. */

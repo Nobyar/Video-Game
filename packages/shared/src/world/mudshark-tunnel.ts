@@ -114,10 +114,11 @@ export const TUNNEL_HALF = TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2 + TUNNEL_W
 /**
  * The portal island: made land off the mainland's east shore that holds the first cut and the start of the first
  * curve, in two pieces (the curve's south side is its own, so the cruisers moored by the mainland's south seawall
- * still have water ahead of their bows).
+ * still have water ahead of their bows). Its north shore is the cut's north wall (z 52): a beach's reach (2 x 37 m) of
+ * water from Boomer Key's coast to the north.
  */
 export const TUNNEL_PORTAL_LANDS: readonly Land[] = [
-  { name: 'Mudshark portal', kind: 'land', west: 43, east: 192, north: 49, south: 76, ownShelf: true },
+  { name: 'Mudshark portal', kind: 'land', west: 43, east: 192, north: 52, south: 76, ownShelf: true },
   { name: 'Mudshark portal south', kind: 'land', west: 150, east: 192, north: 76, south: 96, ownShelf: true },
 ];
 
