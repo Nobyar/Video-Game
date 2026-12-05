@@ -1,5 +1,6 @@
 import { VehicleModel } from './boat';
 import { isArmor, type LandShape } from './armor';
+import { isBaggageTruck } from './baggage-truck';
 import type { CarSpec } from './vehicle';
 
 /**
@@ -20,8 +21,8 @@ export const BUS_SPEC: CarSpec = { id: 'bus', mass: 11000, inertia: inertia(1100
 
 export const isBus = (v: { model?: number }): boolean => v.model === VehicleModel.Bus;
 
-/** A land vehicle with its own model on the car path: the military's, and the bus. Not a car of the traffic classes. */
-export const isLandModel = (v: { model?: number }): boolean => isArmor(v) || isBus(v);
+/** A land vehicle with its own model on the car path: the military's, the bus and the baggage truck. Not a car of the traffic classes. */
+export const isLandModel = (v: { model?: number }): boolean => isArmor(v) || isBus(v) || isBaggageTruck(v);
 
 /** The bus's axles along it from its middle (forward negative): one at the front, two at the back. */
 export const BUS_AXLES: readonly number[] = [-3.4, 2.0, 3.2];
