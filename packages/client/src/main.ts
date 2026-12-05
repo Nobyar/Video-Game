@@ -3747,6 +3747,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      * faces. The renderer counts only what it has drawn, so without this a mesh at the edge of the view made counts differ.
      */
     async drawAll(): Promise<void> {
+      // Meshes hidden by a detail range or the size test (small-cull.ts) are loaded too: put them back for this frame, so
+      // one that first comes in range mid-test (a piece of beach surf) isn't a first upload that reads as a leak. The
+      // cull's next sweep hides them again.
+      smallCull.reset();
       const culled: THREE.Object3D[] = [];
       world.scene.traverse((o) => {
         if (o.frustumCulled) {
