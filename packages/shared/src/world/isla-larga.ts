@@ -1,12 +1,13 @@
 import type { Land, Road } from './block';
 import { regionCoast, type FarRegion } from './regions';
+import { PILAR_ST_SOUTH } from './cayo-pilar';
 
 /**
  * The geography east of the city that the Isla Larga crossing joins (docs/PLAN.md, "Isla Larga fixed highway"): the
  * airport island south-east of the mainland with its drawbridge, and Isla Larga itself, 1,140 m east, a natural island
  * with beaches all round. The highway (a viaduct) comes in its own module; this is the ground it lands on. The
- * drawbridge's landing is a stub for now: the mid-bridge island between the mainland and Isla Larga takes its place
- * and joins it to the highway.
+ * airport's drawbridge leaves from the south shore of Cayo Pilar, the island the highway passes over half way across
+ * (cayo-pilar.ts): its third avenue carries on south over it.
  */
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -14,18 +15,19 @@ import { regionCoast, type FarRegion } from './regions';
 
 /** The airport island: made land, rectangular as an airport platform is, with its runway east-west. */
 export const AIRPORT_ISLAND: Land = { name: 'Airport island', kind: 'land', west: 160, east: 750, north: 240, south: 445 };
-/** The landing at the drawbridge's north end: a stub until the mid-bridge island's streets reach it. */
-export const AIRPORT_LANDING: Land = { name: 'Airport landing', kind: 'land', west: 655, east: 705, north: 122, south: 150 };
-/** The airport drawbridge: a bascule like the causeway's, 90 m long, from the landing to the island. */
+/**
+ * The airport drawbridge: a bascule like the causeway's, 90 m long, from Cayo Pilar's south shore (its north end a few
+ * metres up the beach, onto the island's ground) to the airport island.
+ */
 export const AIRPORT_BRIDGE: Land = { name: 'Airport bridge', kind: 'bridge', west: 670, east: 690, north: 150, south: 240 };
 
 /** The runway, 09/27: its centre line (z), its ends (x) and its width (m). */
 export const AIRPORT_RUNWAY = { z: 342, west: 185, east: 725, width: 45 } as const;
-/** The spur road's line over the drawbridge (x) and the apron road along the runway's north side (z). */
+/** The spur road's line over the drawbridge (x, Cayo Pilar's third avenue carried on) and the apron road along the runway's north side (z). */
 export const AIRPORT_SPUR_X = 680;
 export const AIRPORT_APRON_Z = 290;
 
-export const AIRPORT_LANDS: readonly Land[] = [AIRPORT_LANDING, AIRPORT_BRIDGE, AIRPORT_ISLAND];
+export const AIRPORT_LANDS: readonly Land[] = [AIRPORT_BRIDGE, AIRPORT_ISLAND];
 
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -114,8 +116,8 @@ export const ISLA_ROADS: readonly Road[] = [
 ];
 
 export const AIRPORT_ROADS: readonly Road[] = [
-  // From the landing over the drawbridge onto the island, to a T at the apron road.
-  { axis: 'ns', at: AIRPORT_SPUR_X, width: 10, from: AIRPORT_LANDING.north + 2, to: AIRPORT_APRON_Z + 5, highway: true },
+  // Cayo Pilar's third avenue carried on south from the island's south street, over the drawbridge to a T at the apron road.
+  { axis: 'ns', at: AIRPORT_SPUR_X, width: 10, from: PILAR_ST_SOUTH - 5, to: AIRPORT_APRON_Z + 5, highway: true },
   // The apron road along the runway's north side.
   { axis: 'ew', at: AIRPORT_APRON_Z, width: 10, from: AIRPORT_ISLAND.west + 25, to: AIRPORT_ISLAND.east - 10, highway: true },
 ];

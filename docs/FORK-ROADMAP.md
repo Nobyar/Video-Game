@@ -74,6 +74,17 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 Boomer Key is the first natural island on the plateau, where sea life lives: `server/src/marine.ts` rolls sea life's homes against the lands without it, so every animal the same seed placed before stays put.
 
+### F. Cayo Pilar (the mid-bridge island)
+
+The owner's ask of 2026-12-05: an island between the mainland and Isla Larga that the highway passes over and stands on, with beaches, businesses, houses and streets, highway ramps down to it, and a homeless camp under the highway (abandoned cars, burning oil drums, tents, trash, dogs, people in worn clothes: gritty, never a caricature of the people living there).
+
+1. The island, its beaches and streets, the highway lifted 10 m over it on piers (columns with colliders where they stand on its ground), and the airport's drawbridge leaving from its south shore on its third avenue. **Built** (`shared/world/cayo-pilar.ts`; the deck's profile in `isla-highway.ts`). Its streets are `underpass` roads, so highway traffic doesn't stop at them.
+2. On and off ramps between the highway and the frontage streets either side of it.
+3. The camp under the highway, between the piers.
+4. Houses and businesses.
+
+Cayo Pilar stands in the deep off the plateau: `server/src/marine.ts` leaves it out of sea life's seeding lands, like Boomer Key.
+
 ## Lessons from the first attempt (on `fork-before-rebase`)
 
 - Anything merged into the city's big meshes is drawn in every view. New districts need their own meshes with a distance range, or Low's triangle budgets fail from across the bay.

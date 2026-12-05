@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cameraFar, cameraPosition, color, exp, float, mix, positionGeometry, select, smoothstep, texture, uniform, uv, vec3 } from 'three/tsl';
 import { HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from './skyline';
 import {
-  CARRIAGEWAY, CROSSING_Z, DIVIDER_HEIGHT, EB_Z, girderDepth, HIGHWAY_DECK_WIDTH, HIGHWAY_EAST, HIGHWAY_PROFILE, HIGHWAY_WEST, HIGHWAY_WIDTH,
+  CARRIAGEWAY, CROSSING_Z, DIVIDER_HEIGHT, EB_Z, girderDepth, HIGHWAY_DECK_WIDTH, HIGHWAY_PIER_XS, PIER_COLUMN, HIGHWAY_EAST, HIGHWAY_PROFILE, HIGHWAY_WEST, HIGHWAY_WIDTH,
   INNER_SHOULDER, ISLA_WEST_SHORE, LANE_WIDTH, MEDIAN, MEDIAN_BARRIER_WIDTH, PARAPET_END, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, WB_Z,
 } from '@game/shared';
 
@@ -35,12 +35,8 @@ const ROAD_HALF = HIGHWAY_WIDTH / 2;
 const KERB_BARRIER = ROAD_HALF - VIADUCT_BARRIER_WIDTH / 2;
 /** The sidewalks' paving stands this far over the road (m): a hair, so it reads as its own surface without a step. */
 const PAVING = 0.03;
-/** Piers: 60 m spans, a 90 m one over the reef wall (about x 270) so no pier lands on the debris-field dive site. */
-export const PIER_XS: readonly number[] = (() => {
-  const xs = [100, 160, 220];
-  for (let x = 310; x < ISLA_WEST_SHORE - 20; x += 60) xs.push(x);
-  return xs;
-})();
+/** Piers (shared world/isla-highway.ts). */
+export const PIER_XS: readonly number[] = HIGHWAY_PIER_XS;
 /** The lamps down the median, every 48 m. */
 const LAMP_SPACING = 48;
 const LAMP_HEIGHT = 11;
@@ -188,7 +184,7 @@ export function pierParts(x0: number, x1: number, seabed: (x: number, z: number)
     if (capDepth > 0.4) parts.push(box(x, top - capDepth / 2, CROSSING_Z, 3.5, capDepth, HIGHWAY_DECK_WIDTH - 6));
     const capBottom = top - (capDepth > 0.4 ? capDepth : 0);
     // Two columns, one under each carriageway's middle.
-    for (const z of [WB_Z, EB_Z]) parts.push(box(x, (foot + capBottom) / 2, z, 2.6, capBottom - foot, 3.2));
+    for (const z of [WB_Z, EB_Z]) parts.push(box(x, (foot + capBottom) / 2, z, PIER_COLUMN.x, capBottom - foot, PIER_COLUMN.z));
   }
   return parts;
 }

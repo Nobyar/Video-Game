@@ -275,13 +275,17 @@ describe('Zombie Survival in a Room', () => {
   });
 
   it('police officers on outbreak duty arrive with the game, show as officers, and shoot the infected', () => {
-    const { room, player, run } = setup({ police: true });
+    const { room, player, run, mine } = setup({ police: true });
     run(1);
     expect(room.zombies.allies.size).toBe(ZOMBIE_ALLIES);
     const officers = room.snapshotPeds().filter((p) => p.look >= POLICE_LOOK && p.look < ZOMBIE_LOOK);
     expect(officers.length).toBe(ZOMBIE_ALLIES);
-    // They patrol near the player (not on their heels) and go after the infected as they come.
-    run(ZOMBIE_COUNTDOWN_TICKS + 30 * 40);
+    // They patrol near the player (not on their heels) and go after the infected as they come. (The player is kept on
+    // their feet: standing still in the open they can be bitten down, which ends the game and its kill count with it.)
+    for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 30 * 40; i++) {
+      mine().health = MAX_HEALTH;
+      run(1);
+    }
     for (const a of room.zombies.allies.values()) if (a.health > 0) expect(Math.hypot(a.x - ZOMBIE_ZONE.x, a.z - ZOMBIE_ZONE.z)).toBeLessThan(60);
     expect(room.zombies.waves.kills).toBeGreaterThan(0);
     expect(room.police.view(player.id, room.tick).stars).toBe(0);
@@ -416,7 +420,8 @@ describe('Zombie Survival in a Room', () => {
   it('a police officer after a suspect turns their gun on one of the infected that comes close', () => {
     const { room, player, run, mine } = setup({ police: true });
     run(ZOMBIE_COUNTDOWN_TICKS + 5);
-    for (const a of room.zombies.allies.values()) a.health = 0;
+    // The outbreak officers taken down (their replacements are 12 s away), so only the one on the suspect is near.
+    for (const a of room.zombies.allies.values()) room.combat.hurt(a.id, 999, room.tick);
     room.police.record(player.id, 'officer', room.tick);
     const id = room.police.deploy(player.id, mine().x + 10, mine().z, 0, room.tick);
     const officer = room.police.officers.get(id)!;
