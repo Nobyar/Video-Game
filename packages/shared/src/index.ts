@@ -15,6 +15,7 @@ export * from './vehicle';
 export * from './armor';
 export * from './tank';
 export * from './himars';
+export * from './golf-cart';
 export * from './tumble';
 export * from './dents';
 export * from './crush';

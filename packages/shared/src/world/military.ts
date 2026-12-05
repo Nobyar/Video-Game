@@ -1,4 +1,5 @@
 import { CROSSING_ROADS } from './isla-larga';
+import { GOLF_CART_SPOTS } from './private-island';
 import type { StaticBox } from '../casino/geometry';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Road } from './block';
 import { VehicleModel } from '../boat';
@@ -382,7 +383,8 @@ export const CITY_WITH_BASE: BlockLayout = {
   roads: ROADS,
   buildings: BUILDINGS,
   // The city's cars keep their ids (1 up); the motor pool's follow.
-  vehicles: [...CITY.vehicles, ...MOTOR_POOL_VEHICLES],
+  // Cayo Sereno's golf carts after them, so no earlier id moves.
+  vehicles: [...CITY.vehicles, ...MOTOR_POOL_VEHICLES, ...GOLF_CART_SPOTS],
   aircraft: [...BASE_AIRCRAFT],
   // The city's lamps, and the street lamps along the base road's new length and the spine road (curbLamps keeps
   // them off the bridges and building fronts).

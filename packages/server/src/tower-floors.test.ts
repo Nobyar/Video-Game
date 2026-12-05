@@ -65,8 +65,10 @@ describe('a tower', () => {
       expect(p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1, `${id} walked in (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`).toBe(true);
       expect(p.y, id).toBeLessThan(0.5);
       // A car aimed at the same door stops at the facade.
-      sim.setVehicle({ ...createVehicle(9, cx + nx * 6, cz + nz * 6, yaw), speed: 10 });
-      const hit = sim.physics.sweepBox(9, cx + nx * 6, cz + nz * 6, yaw, -nx * 8, -nz * 8);
+      // (An id no parked vehicle has: the layout's own carry their own boxes, the golf carts a small one.)
+      const car = 40;
+      sim.setVehicle({ ...createVehicle(car, cx + nx * 6, cz + nz * 6, yaw), speed: 10 });
+      const hit = sim.physics.sweepBox(car, cx + nx * 6, cz + nz * 6, yaw, -nx * 8, -nz * 8);
       expect(hit, id).not.toBeNull();
       expect(hit!.fraction * 8, id).toBeLessThan(4.5);
     }

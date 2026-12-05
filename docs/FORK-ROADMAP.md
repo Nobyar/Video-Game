@@ -58,7 +58,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 1. Land, beaches and shoreline, with no bridge; map marker. **Built**: Cayo Sereno, an isle off the east reef wall, x 330..476, z -534..-406, about 250 m east of East Quay (`shared/world/private-island.ts`). A cave mouth on its west side (C14) means a new branch of the caves running east under the plateau to the wall facing it.
 2. Residents' docks with moored boats and jet skis. **Built**: a timber walk off the south shore to a T-head, with a cruiser, a speedboat, a RIB and two jet skis (`RESIDENTS_DOCK`, `RESIDENTS_BERTHS`).
 3. Cart paths. **Built**: a ring round the courtyard garden and paths out to the dock, the dance floor, the casino and the beach houses (`CART_PATHS`, the site plan in `private-island.ts`; drawn by `client/src/private-island-view.ts`, one mesh hidden past the draw distance).
-4. Golf cart (a new drivable vehicle) and its garage.
+4. Golf cart (a new drivable vehicle) and its garage. **Built**: `VehicleModel.GolfCart` (`shared/golf-cart.ts`), a 520 kg electric cart governed to 24 km/h with a bench for two, built in code (`client/src/golf-cart-model.ts`) and drawn by the armour view; two park in a shed by the dock path (`CART_GARAGE`, `GOLF_CART_SPOTS`, the last vehicle ids).
 5. Beach houses.
 6. Pools.
 7. Central courtyard garden.
