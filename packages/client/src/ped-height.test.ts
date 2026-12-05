@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BRIDGE_RISE, bridgesOf, CITY, initPhysics, PhysicsWorld } from '@game/shared';
+import { BRIDGE_RISE, bridgesOf, CITY, initPhysics, ISLAND_PEOPLE, PhysicsWorld } from '@game/shared';
 import { pedFloor } from './ped-height';
 
 beforeAll(() => initPhysics());
@@ -13,6 +13,12 @@ describe('pedestrian heights on the client', () => {
     expect(pedFloor(physics, b.x, z)).toBeCloseTo(BRIDGE_RISE, 1);
     // And on the street off the bridge.
     expect(pedFloor(physics, 0, 0)).toBe(0);
+    physics.dispose();
+  });
+
+  it('stands Cayo Sereno\'s party where the server holds them: the DJ on the stage, dancers on the floor', () => {
+    const physics = new PhysicsWorld(CITY);
+    for (const p of ISLAND_PEOPLE) expect(pedFloor(physics, p.x, p.z), p.role).toBeCloseTo(p.y, 1);
     physics.dispose();
   });
 });

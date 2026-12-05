@@ -18,7 +18,11 @@ describe('the far islands (Isla Larga, 4.5 km out)', () => {
     }
     expect(cars).toBe(TRAFFIC_COUNT);
     let people = 0;
+    // Cayo Sereno's party is posted at its marks on purpose (island-crowd.ts): the street's people are what's checked.
+    const party = new Set(room.islandCrowd.present());
+    expect(party.size).toBeGreaterThan(0);
     for (const p of room.peds.peds.values()) {
+      if (party.has(p.id)) continue;
       expect(onFarIsland(CITY, p.x, p.z), `person at ${p.x}, ${p.z}`).toBe(false);
       people++;
     }

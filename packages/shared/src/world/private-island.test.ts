@@ -6,7 +6,9 @@ import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../in
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, ISLAND_BAR, islandFloor } from './private-island';
+import { ISLAND_PEOPLE } from './private-island-people';
+import { PartyAct } from '../leisure/club-party';
 import { palmTrees } from './trees';
 import { isleField, ISLE_FIELD_STEP } from '../viaduct-physics';
 import { poolAt } from '../pools';
@@ -402,5 +404,29 @@ describe('Cayo Sereno, the private island', () => {
     for (let i = 0; i < 60; i++) at = physics.moveCharacter(2, 0, -0.08);
     expect(at.z).toBeLessThan(ISLAND_STAGE.south - 1);
     expect(at.y).toBeCloseTo(ISLAND_STAGE.rise, 1);
+  });
+
+  it('stands its party on the right floors, clear of every solid: dancers on the floor, the DJ on the stage, the bar\'s people either side of it', () => {
+    const solids = privateIslandStatics();
+    for (const p of ISLAND_PEOPLE) {
+      expect(islandFloor(p.x, p.z) ?? 0, p.role).toBeCloseTo(p.y, 6);
+      // Nobody stands inside anything taller than the floor they're on (a body's 0.3 m round its feet).
+      for (const b of solids) {
+        if (b.y + b.hy <= p.y + 0.01) continue;
+        const inside = Math.abs(p.x - b.x) < b.hx + 0.3 && Math.abs(p.z - b.z) < b.hz + 0.3;
+        expect(inside, `${p.role} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`).toBe(false);
+      }
+      expect(p.look).toBeGreaterThanOrEqual(0);
+      expect(p.look).toBeLessThan(15);
+    }
+    const dancers = ISLAND_PEOPLE.filter((p) => p.role === 'dancer');
+    expect(dancers.length).toBeGreaterThanOrEqual(12);
+    for (const d of dancers) expect(d.act).toBe(PartyAct.Dance);
+    expect(ISLAND_PEOPLE.find((p) => p.role === 'dj')!.y).toBe(ISLAND_STAGE.rise);
+    for (const p of ISLAND_PEOPLE.filter((q) => q.role === 'patron')) expect(p.z).toBeGreaterThan(ISLAND_BAR.south);
+    expect(ISLAND_PEOPLE.find((p) => p.role === 'bartender')!.z).toBeLessThan(ISLAND_BAR.north);
+    // The bar on the grass, clear of the dance floor.
+    expect(-polygonDistance(PRIVATE_ISLAND_OUTLINE, ISLAND_BAR.west, ISLAND_BAR.north)).toBeGreaterThan(9.5);
+    expect(ISLAND_BAR.south).toBeLessThan(ISLAND_DANCE_FLOOR.north - 2);
   });
 });

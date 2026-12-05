@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ_BOOTH, ISLAND_SPEAKERS, ISLAND_SPEAKER, ISLAND_STAGE_STEPS, ISLAND_TEMPO, ISLAND_TRUSS, danceStageStatics, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
+import { ISLAND_BAR, ISLAND_BAR_SHADE, islandBarStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ_BOOTH, ISLAND_SPEAKERS, ISLAND_SPEAKER, ISLAND_STAGE_STEPS, ISLAND_TEMPO, ISLAND_TRUSS, danceStageStatics, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
@@ -65,7 +65,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts(), ...stageParts()];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts(), ...stageParts(), ...barParts()];
 }
 
 const BOARD = 0xf2efe6;
@@ -426,4 +426,30 @@ export function danceTiles(): [THREE.BufferGeometry, THREE.BufferGeometry] {
     for (const p of parts) p.dispose();
     return g;
   }) as [THREE.BufferGeometry, THREE.BufferGeometry];
+}
+
+const CANVAS = 0xf1e9d6;
+const BOTTLES = [0x2f7a4a, 0x8a3b2e, 0xd9c27a, 0x3a5f8a] as const;
+
+/** The beach bar: a teak counter with a stone top, a back bar of shelves and bottles, under a canvas shade on four posts. */
+export function barParts(): THREE.BufferGeometry[] {
+  const b = ISLAND_BAR;
+  const sh = ISLAND_BAR_SHADE;
+  const [counter, ...posts] = islandBarStatics();
+  const out = [turned(counter!, TEAK)];
+  const mx = (b.west + b.east) / 2;
+  out.push(box(b.east - b.west + 0.2, 0.06, b.south - b.north + 0.3, mx, b.height + 0.03, (b.north + b.south) / 2, STONE));
+  // The back bar against the shade's north edge, a shelf of bottles on it.
+  out.push(box(b.east - b.west, 1.0, 0.5, mx, 0.5, sh.north + 0.4, TEAK));
+  for (let i = 0; i < 12; i++) out.push(box(0.08, 0.3, 0.08, b.west + 0.4 + i * ((b.east - b.west - 0.8) / 11), 1.15, sh.north + 0.4, BOTTLES[i % BOTTLES.length]!));
+  for (const p of posts) out.push(turned(p, TEAK));
+  // The canvas: a shallow pitched roof, its ridge along the bar.
+  const run = (sh.south - sh.north) / 2;
+  const pitch = Math.atan2(0.5, run);
+  const len = Math.hypot(run, 0.5) + 0.2;
+  for (const k of [-1, 1]) {
+    const g = new THREE.BoxGeometry(sh.east - sh.west + 0.4, 0.05, len).rotateX(k * pitch).translate(mx, sh.height + 0.25, (sh.north + sh.south) / 2 + (k * run) / 2);
+    out.push(paint(g, CANVAS));
+  }
+  return out.map(flat);
 }
