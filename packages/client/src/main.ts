@@ -79,6 +79,7 @@ import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { AirportTowerView } from './airport-tower-view';
 import { AirportTerminalView } from './airport-terminal-view';
+import { AirportCarParkView } from './airport-car-park-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
 import { PromptLine } from './prompt-line';
@@ -885,6 +886,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (terminalView) {
     world.scene.add(terminalView.group);
     disposers.push(() => terminalView.dispose());
+  }
+  // ...and its car park's lines, buses and planting (shared world/airport-car-park.ts).
+  const carParkView = hasAirport(layout.lands) ? new AirportCarParkView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (carParkView) {
+    world.scene.add(carParkView.group);
+    disposers.push(() => carParkView.dispose());
   }
   const diveView = new DiveView(profile.tier !== 'low', profile.drawDistance);
   world.scene.add(diveView.group);
@@ -6102,6 +6109,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
     terminalView?.update(camera.position);
+    carParkView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
