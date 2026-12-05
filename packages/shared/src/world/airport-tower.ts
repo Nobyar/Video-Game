@@ -1,10 +1,10 @@
 import type { StaticBox } from '../casino/geometry';
-import { AIRPORT_ISLAND } from './isla-larga';
+import { AIRPORT_ISLAND, AIRPORT_ORIGIN } from './isla-larga';
 
 /**
  * The airport's control tower: a concrete shaft on a low base building, on the apron between the hangars and the
  * terminal's end, with a glazed cab leaning out over the top and a mast above it. Plan (metres, x east, z south): the
- * shaft is 8 m square on (622, 264), 30 m high; the cab on top is 13 m across and 5 m high, its floor a walkway ring
+ * shaft is 8 m square 462 m east and 24 m south of the airport's origin, 30 m high; the cab on top is 13 m across and 5 m high, its floor a walkway ring
  * that oversails the shaft; the base building is 20 x 14 m and 5 m high around the shaft's foot.
  *
  * It can be climbed: a door in the base building's south side leads to a door in the shaft, and inside the shaft a
@@ -14,7 +14,7 @@ import { AIRPORT_ISLAND } from './isla-larga';
  * client draws the same parts (client airport-tower-view.ts).
  */
 export const AIRPORT_TOWER = {
-  x: 622,
+  x: AIRPORT_ORIGIN.x + 462,
   z: AIRPORT_ISLAND.north + 24,
   /** The shaft's half-width and its top (the cab's floor). */
   shaft: 4,
