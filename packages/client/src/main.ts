@@ -3543,8 +3543,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
     },
     vehicles: [] as VehicleSnapshot[],
-    /** The server tick `vehicles` was sampled at, so tests can compare two clients at the same moment. */
-    vehiclesTick: 0,
+    /** The newest snapshot's tick, and the vehicles as received, sampled at any tick still buffered: tests compare two
+     * clients at one moment from what each received, whether or not the page has drawn a frame since. */
+    get snapshotTick() { return buffer.latestTick; },
+    vehiclesAt: (tick: number): VehicleSnapshot[] => buffer.sampleVehicles(tick, TICK_DT),
     peds: [] as PedSnapshot[],
     get pedsDrawn() { return pedView.drawn; },
     dogs: [] as DogSnapshot[],
@@ -4343,7 +4345,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const riding = predictor?.state?.seat ? inside : 0;
     const vehicles = buffer.sampleVehicles(estimatedTick - INTERP_DELAY_TICKS, TICK_DT);
     debug.vehicles = vehicles;
-    debug.vehiclesTick = estimatedTick - INTERP_DELAY_TICKS;
     carPoses.length = 0;
     boatPoses.length = 0;
     aircraftPoses.length = 0;
