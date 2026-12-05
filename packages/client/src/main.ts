@@ -269,7 +269,7 @@ import { downloadWorld, setupOfflineCache } from './offline/register';
  * Detail ranges on Low, m (small-cull.ts addRange; the tier's `detailScale` multiplies them): past them a few pixels each,
  * though from the water or the air every bed and cleat in the bay is in view.
  */
-const DETAIL = { plants: 40, foliage: 150, fittings: 40, baseModels: 150, interiors: 24, interiorsOutside: 10, glassInteriors: 40, terraceFurniture: 150 } as const;
+const DETAIL = { plants: 40, foliage: 150, fittings: 40, baseModels: 150, interiors: 24, interiorsOutside: 10, glassInteriors: 40, terraceFurniture: 150, surf: 100 } as const;
 /** Planting under a view's group: instanced plant models, foliage beds and hedges (not the architecture beside them). */
 const PLANTING = /^instances:|-foliage$|:hedges$|^lantern-cafe:/;
 const isPlanting = (mesh: THREE.Object3D): boolean => {
@@ -800,9 +800,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     disposers.push(() => bay?.dispose());
     // Waves rolling in on every beach and island coast (water/surf.ts), from the same lands the sand is drawn from.
     const surf = new Surf({ lands: layout.lands, level: WATER_LEVEL, swell: profile.water.grid > 0, shadows: profile.water.grid > 0 });
-    if (surf.mesh) world.scene.add(surf.mesh);
+    world.scene.add(surf.group);
+    // A few pixels of foam from further off: on Low (and Medium, by its detail scale) only the pieces near the camera draw.
+    smallCull.addRange(surf.group, DETAIL.surf);
     disposers.push(() => {
-      surf.mesh?.removeFromParent();
+      smallCull.removeRange(surf.group);
+      surf.group.removeFromParent();
       surf.dispose();
     });
     causeway = new Causeway({ concrete: kit.material('concrete'), metal: kit.material('metal'), stucco: kit.material('stucco') }, BayWater.seabedFloor(WATER_LEVEL), spans, { asphalt: kit.material('asphalt'), sidewalk: kit.material('sidewalk') });

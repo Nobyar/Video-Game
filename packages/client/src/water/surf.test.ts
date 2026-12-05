@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BEACH_WATERLINE, beachProfile, CITY_WITH_BASE, ISLA_LARGA, WATER_LEVEL, type Land } from '@game/shared';
-import { crestAt, restingHeight, RUN_UP, SURF_OUT, SURF_PERIOD, surfColumns, surfGeometry, swashEdge } from './surf';
+import * as THREE from 'three/webgpu';
+import { crestAt, restingHeight, RUN_UP, SURF_OUT, SURF_PIECE, SURF_PERIOD, surfColumns, surfGeometries, swashEdge } from './surf';
 
 const bounds = (lands: readonly Land[], swell: boolean) => {
-  const g = surfGeometry(lands, swell)!;
-  g.computeBoundingBox();
-  return g.boundingBox!;
+  const box = new THREE.Box3();
+  for (const g of surfGeometries(lands, swell)) {
+    g.computeBoundingBox();
+    box.union(g.boundingBox!);
+  }
+  return box;
 };
 
 describe('surf', () => {
@@ -76,12 +80,22 @@ describe('surf', () => {
     // And it reaches out from the coast to where the crests start.
     expect(before.max.x).toBeGreaterThan(ISLA_LARGA.east + BEACH_WATERLINE + SURF_OUT - 2);
     // No beaches, no surf.
-    expect(surfGeometry(others.filter((l) => l.kind !== 'sand' && !l.outline), false)).toBeNull();
+    expect(surfGeometries(others.filter((l) => l.kind !== 'sand' && !l.outline), false)).toHaveLength(0);
   });
 
   it('costs Low about two thousand triangles for every beach in the world, and the swell tiers about four times that', () => {
-    const tris = (swell: boolean) => surfGeometry(CITY_WITH_BASE.lands, swell)!.getIndex()!.count / 3;
+    const tris = (swell: boolean) => surfGeometries(CITY_WITH_BASE.lands, swell).reduce((n, g) => n + g.getIndex()!.count / 3, 0);
     expect(tris(false)).toBeLessThan(2_500);
     expect(tris(true)).toBeLessThan(10_000);
+  });
+
+  it('comes in pieces small enough to cull one by one, so only the beach near the camera draws', () => {
+    const pieces = surfGeometries(CITY_WITH_BASE.lands, false);
+    expect(pieces.length).toBeGreaterThan(10);
+    for (const g of pieces) {
+      g.computeBoundingSphere();
+      // A piece of shore plus the strip's width across it.
+      expect(g.boundingSphere!.radius).toBeLessThan(SURF_PIECE / 2 + SURF_OUT + 15);
+    }
   });
 });

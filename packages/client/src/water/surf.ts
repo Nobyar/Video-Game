@@ -86,38 +86,57 @@ const fractOf = (v: number): number => v - Math.floor(v);
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const smooth = (v: number): number => v * v * (3 - 2 * v);
 
-/** The strip's geometry: one row of vertices per shore station, `surfColumns` across. */
-export function surfGeometry(lands: readonly Land[], swell: boolean): THREE.BufferGeometry | null {
-  const runs = surfRuns(lands);
-  if (!runs.length) return null;
+/** Most metres of shore in one piece of the strip, so each piece can be culled on its own (by view and by range). */
+export const SURF_PIECE = 60;
+
+/**
+ * The strip's geometry, in pieces of up to SURF_PIECE metres of shore: one row of vertices per shore station,
+ * `surfColumns` across. Empty with no beaches.
+ */
+export function surfGeometries(lands: readonly Land[], swell: boolean): THREE.BufferGeometry[] {
   const cols = surfColumns(swell);
+  const out: THREE.BufferGeometry[] = [];
+  for (const run of surfRuns(lands)) {
+    // Cut the run where it has gone SURF_PIECE metres; neighbouring pieces share their end station.
+    let first = 0;
+    let along = 0;
+    for (let i = 1; i < run.stations.length; i++) {
+      const [a, b] = [run.stations[i - 1]!, run.stations[i]!];
+      along += Math.hypot(b.x - a.x, b.z - a.z);
+      if (along >= SURF_PIECE || i === run.stations.length - 1) {
+        out.push(piece(run.stations.slice(first, i + 1), run.toEnd.slice(first, i + 1), cols));
+        first = i;
+        along = 0;
+      }
+    }
+  }
+  return out;
+}
+
+function piece(stations: readonly { x: number; z: number; nx: number; nz: number }[], toEnd: readonly number[], cols: readonly number[]): THREE.BufferGeometry {
   const pos: number[] = [];
   const cross: number[] = [];
   const ground: number[] = [];
   const fade: number[] = [];
   const index: number[] = [];
-  let base = 0;
-  for (const run of runs) {
-    run.stations.forEach((st, i) => {
-      // The surf thins out over the last few metres before a beach stops against a seawall.
-      const f = clamp01(run.toEnd[i]! / 10);
-      for (const c of cols) {
-        const o = BEACH_WATERLINE + c;
-        const g = groundAt(c);
-        pos.push(st.x + st.nx * o, g, st.z + st.nz * o);
-        cross.push(c);
-        ground.push(g);
-        fade.push(f);
-      }
-    });
-    for (let i = 0; i + 1 < run.stations.length; i++) {
-      for (let j = 0; j + 1 < cols.length; j++) {
-        const a = base + i * cols.length + j;
-        const b = a + cols.length;
-        index.push(a, b, a + 1, a + 1, b, b + 1);
-      }
+  stations.forEach((st, i) => {
+    // The surf thins out over the last few metres before a beach stops against a seawall.
+    const f = clamp01(toEnd[i]! / 10);
+    for (const c of cols) {
+      const o = BEACH_WATERLINE + c;
+      const g = groundAt(c);
+      pos.push(st.x + st.nx * o, g, st.z + st.nz * o);
+      cross.push(c);
+      ground.push(g);
+      fade.push(f);
     }
-    base += run.stations.length * cols.length;
+  });
+  for (let i = 0; i + 1 < stations.length; i++) {
+    for (let j = 0; j + 1 < cols.length; j++) {
+      const a = i * cols.length + j;
+      const b = a + cols.length;
+      index.push(a, b, a + 1, a + 1, b, b + 1);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -144,20 +163,27 @@ export interface SurfOptions {
   shadows: boolean;
 }
 
-/** The surf on every beach: one transparent mesh, one draw. */
+/**
+ * The surf on every beach: transparent pieces sharing one material, each a draw where it is in view. main.ts gives the
+ * group a detail range, so on Low the surf is only drawn near the beach.
+ */
 export class Surf {
-  readonly mesh: THREE.Mesh | null = null;
+  readonly group = new THREE.Group();
   private readonly material: THREE.MeshStandardNodeMaterial | null = null;
 
   constructor(options: SurfOptions) {
-    const geometry = surfGeometry(options.lands, options.swell);
-    if (!geometry) return;
-    // The resting heights go in the buffer, so the bounds (and Low, with no vertex work) are right.
-    const p = geometry.getAttribute('position');
-    const gr = geometry.getAttribute('ground');
-    for (let i = 0; i < p.count; i++) p.setY(i, restingHeight(gr.getX(i), options.level));
-    geometry.computeBoundingSphere();
-    geometry.computeBoundingBox();
+    this.group.name = 'surf';
+    const geometries = surfGeometries(options.lands, options.swell);
+    if (!geometries.length) return;
+    for (const geometry of geometries) {
+      // The resting heights go in the buffer, so the bounds (and Low, with no vertex work) are right.
+      const p = geometry.getAttribute('position');
+      const gr = geometry.getAttribute('ground');
+      for (let i = 0; i < p.count; i++) p.setY(i, restingHeight(gr.getX(i), options.level));
+      // Room in the bounds for the swell and the crest's hump.
+      geometry.computeBoundingSphere();
+      geometry.boundingSphere!.radius += 0.5;
+    }
 
     const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, metalness: 0 });
     m.name = 'surf';
@@ -267,18 +293,20 @@ export class Surf {
       m.positionNode = vec3(positionLocal.x, max(ground, water).add(LIFT).add(hump), positionLocal.z);
     }
 
-    const mesh = new THREE.Mesh(geometry, m);
-    mesh.name = 'surf';
-    mesh.receiveShadow = options.shadows;
-    mesh.castShadow = false;
-    // After the water (whose transparent surface goes first among transparent things), before smoke and spray.
-    mesh.renderOrder = 0;
-    this.mesh = mesh;
+    for (const geometry of geometries) {
+      const mesh = new THREE.Mesh(geometry, m);
+      mesh.name = 'surf';
+      mesh.receiveShadow = options.shadows;
+      mesh.castShadow = false;
+      // After the water (whose transparent surface goes first among transparent things), before smoke and spray.
+      mesh.renderOrder = 0;
+      this.group.add(mesh);
+    }
     this.material = m;
   }
 
   dispose(): void {
-    this.mesh?.geometry.dispose();
+    for (const c of this.group.children) (c as THREE.Mesh).geometry.dispose();
     this.material?.dispose();
   }
 }
