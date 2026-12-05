@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
+import { BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
@@ -63,7 +63,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i))];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts)];
 }
 
 const BOARD = 0xf2efe6;
@@ -93,6 +93,7 @@ const RADIUS = Math.hypot(PRIVATE_ISLAND.east - PRIVATE_ISLAND.west, PRIVATE_ISL
 export class PrivateIslandView {
   readonly group = new THREE.Group();
   private readonly material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+  private readonly water = new THREE.MeshStandardNodeMaterial({ color: 0x3fb7c9, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55, emissive: 0x1a6f7a, emissiveIntensity: 0.25, depthWrite: false });
   private readonly reach: number;
 
   constructor(drawDistance: number) {
@@ -104,6 +105,10 @@ export class PrivateIslandView {
     mesh.name = 'private-island-ground';
     mesh.receiveShadow = true;
     this.group.add(mesh);
+    // The pools' water: one translucent sheet for all of them.
+    const water = new THREE.Mesh(poolWater(), this.water);
+    water.name = 'private-island-pools';
+    this.group.add(water);
   }
 
   update(camera: THREE.Vector3): void {
@@ -113,6 +118,7 @@ export class PrivateIslandView {
   dispose(): void {
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.material.dispose();
+    this.water.dispose();
     this.group.removeFromParent();
   }
 }
@@ -169,4 +175,40 @@ export function houseParts(h: BeachHouse, index: number): THREE.BufferGeometry[]
     n.deleteAttribute('uv');
     return n;
   });
+}
+
+const TILE = 0x9fd3dc;
+const COPING = 0xe6e0d2;
+
+/** A pool's basin and rim: pale stone coping round it, tiled walls down to its stepped floor (the floor's bands). */
+export function poolParts(p: HousePool): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const r = HOUSE_POOL_RIM;
+  const [w, d] = [p.east - p.west, p.south - p.north];
+  const [mx, mz] = [(p.west + p.east) / 2, (p.north + p.south) / 2];
+  // The coping: four slabs, their tops at the rim's.
+  const t = 0.12;
+  const y = HOUSE_POOL_RIM_TOP - t / 2;
+  out.push(box(w + 2 * r, t, r, mx, y, p.north - r / 2, COPING), box(w + 2 * r, t, r, mx, y, p.south + r / 2, COPING));
+  out.push(box(r, t, d, p.west - r / 2, y, mz, COPING), box(r, t, d, p.east + r / 2, y, mz, COPING));
+  // The walls, faced with tile, from the coping down to under the deep floor.
+  const h = HOUSE_POOL_RIM_TOP - t - (p.floor - 0.05);
+  const wy = HOUSE_POOL_RIM_TOP - t - h / 2;
+  out.push(box(w, h, 0.1, mx, wy, p.north - 0.05, TILE), box(w, h, 0.1, mx, wy, p.south + 0.05, TILE));
+  out.push(box(0.1, h, d, p.west - 0.05, wy, mz, TILE), box(0.1, h, d, p.east + 0.05, wy, mz, TILE));
+  // The floor and its treads: the tops of the floor's colliders.
+  for (const b of housePoolFloors(p)) out.push(box(b.hx * 2, 0.08, b.hz * 2, b.x, b.y + b.hy - 0.04, b.z, TILE));
+  return out.map((g) => {
+    const n = g.index ? g.toNonIndexed() : g;
+    n.deleteAttribute('uv');
+    return n;
+  });
+}
+
+/** The pools' water surfaces as one geometry. */
+export function poolWater(): THREE.BufferGeometry {
+  const parts = HOUSE_POOLS.map((p) => new THREE.PlaneGeometry(p.east - p.west, p.south - p.north).rotateX(-Math.PI / 2).translate((p.west + p.east) / 2, HOUSE_POOL_SURFACE, (p.north + p.south) / 2));
+  const g = mergeGeometries(parts, false)!;
+  for (const p of parts) p.dispose();
+  return g;
 }

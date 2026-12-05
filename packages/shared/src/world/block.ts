@@ -93,6 +93,11 @@ export interface Land extends Bounds {
   outline?: readonly (readonly [number, number])[];
   /** A timber deck on piles (the marina's piers): walkable land, but the water runs under it, so no surf foams along it. */
   piled?: boolean;
+  /**
+   * An isle's sunken pits (its pools), cut into its ground: the heightfield drops to each pit's floor inside it (its
+   * edges on the field's grid, isleGridLine), and the pit's own rim and floor colliders do the rest.
+   */
+  pits?: readonly { west: number; east: number; north: number; south: number; floor: number }[];
 }
 
 export interface Pose {

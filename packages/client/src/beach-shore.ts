@@ -266,10 +266,12 @@ export function isleParts(l: Land): { sand: THREE.BufferGeometry[]; grass: THREE
   sand.push(strip);
   // The grass inside the dry sand.
   const contour = inner.slice(0, -1).map(([x, z]) => new THREE.Vector2(x, z));
-  const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+  // Cut round the isle's pits (its pools), so the water and the basin under it show.
+  const holes = (l.pits ?? []).map((p) => [new THREE.Vector2(p.west, p.north), new THREE.Vector2(p.west, p.south), new THREE.Vector2(p.east, p.south), new THREE.Vector2(p.east, p.north)]);
+  const tris = THREE.ShapeUtils.triangulateShape(contour, holes);
   const gpos: number[] = [];
   const guv: number[] = [];
-  for (const v of contour) {
+  for (const v of [...contour, ...holes.flat()]) {
     gpos.push(v.x, 0.015, v.y);
     guv.push(v.x, -v.y);
   }

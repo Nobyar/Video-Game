@@ -1,6 +1,7 @@
 import type { Land, Mooring, Pose } from './block';
 import type { StaticBox } from '../casino/geometry';
 import { boatSpec, JET_SKI, VehicleModel } from '../boat';
+import { isleGridLine } from '../viaduct-physics';
 import { regionCoast, type FarRegion } from './regions';
 
 /**
@@ -33,16 +34,8 @@ export const PRIVATE_ISLAND_OUTLINE: readonly (readonly [number, number])[] = re
 const xs = PRIVATE_ISLAND_OUTLINE.map((p) => p[0]);
 const zs = PRIVATE_ISLAND_OUTLINE.map((p) => p[1]);
 
-/** The island as a land: an isle, its bounds the outline's box. */
-export const PRIVATE_ISLAND: Land = {
-  name: PRIVATE_ISLAND_NAME,
-  kind: 'isle',
-  west: Math.min(...xs),
-  east: Math.max(...xs),
-  north: Math.min(...zs),
-  south: Math.max(...zs),
-  outline: PRIVATE_ISLAND_OUTLINE,
-};
+/** The outline's box: the island's bounds. */
+const BOUNDS = { west: Math.min(...xs), east: Math.max(...xs), north: Math.min(...zs), south: Math.max(...zs) } as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The residents' dock
@@ -76,8 +69,7 @@ export const RESIDENTS_BERTHS: readonly Mooring[] = [
   { x: RESIDENTS_DOCK.walkEast + BERTH_GAP + JET_SKI.halfWidth, z: RESIDENTS_DOCK.headNorth - 8, yaw: 0, model: VehicleModel.JetSki },
 ];
 
-/** Every land the private island adds (after the crossing's, so nothing earlier moves its index). */
-export const PRIVATE_ISLAND_LANDS: readonly Land[] = [PRIVATE_ISLAND, ...RESIDENTS_DOCK_LANDS];
+
 
 // ---------------------------------------------------------------------------------------------------------------
 // The site plan and its cart paths
@@ -216,5 +208,95 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
 
 /** Every solid on the island, for physics: the cart garage and the beach houses. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics)];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim)];
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The houses' pools
+
+/** A pool's water surface and its deep end's floor (m), and the treads down into it at one end. */
+export const HOUSE_POOL_SURFACE = -0.15;
+export const HOUSE_POOL_FLOOR = -1.45;
+const TREADS = [-0.35, -0.7, -1.05] as const;
+const TREAD_RUN = 0.5;
+/** The stone rim round a pool (m wide), over the heightfield's drop into the pit. */
+export const HOUSE_POOL_RIM = 2;
+
+/**
+ * A house's pool: a 4 by 6 m pit beside the house, its edges on the island heightfield's grid, its long side along the
+ * house's side wall, treads down at the end nearest the house's front.
+ */
+export interface HousePool {
+  house: string;
+  west: number;
+  east: number;
+  north: number;
+  south: number;
+  floor: number;
+  /** Which end the treads are at. */
+  steps: 'n' | 's' | 'e' | 'w';
+}
+
+const pool = (house: string, cx: number, cz: number, w: number, d: number, steps: HousePool['steps']): HousePool => {
+  const west = isleGridLine(BOUNDS, 'x', cx - w / 2);
+  const north = isleGridLine(BOUNDS, 'z', cz - d / 2);
+  return { house, west, east: west + w, north, south: north + d, floor: HOUSE_POOL_FLOOR, steps };
+};
+
+/** Four of the houses have a pool beside them (the south and east houses stand too near the shore and the paths). */
+export const HOUSE_POOLS: readonly HousePool[] = [
+  pool('house-sw', 355, -449, 6, 4, 'w'),
+  pool('house-se', 438, -426, 4, 6, 's'),
+  pool('house-nw', 359, -488, 6, 4, 'w'),
+  pool('house-ne', 443, -491, 6, 4, 'e'),
+];
+
+/** The floor's height at (x, z) in a pool: down its treads from the steps' end, then the flat deep floor. */
+export function housePoolFloor(p: HousePool, x: number, z: number): number {
+  const s = p.steps === 'n' ? z - p.north : p.steps === 's' ? p.south - z : p.steps === 'w' ? x - p.west : p.east - x;
+  const k = Math.floor(s / TREAD_RUN);
+  return k < TREADS.length ? TREADS[Math.max(0, k)]! : p.floor;
+}
+
+/** A pool's floor as colliders: a band for each tread and one for the deep floor, from under the pit's floor up. */
+export function housePoolFloors(p: HousePool): StaticBox[] {
+  const bottom = p.floor - 0.5;
+  const along = p.steps === 'n' || p.steps === 's';
+  const len = along ? p.south - p.north : p.east - p.west;
+  const bands = [...TREADS.map((top, i) => ({ from: i * TREAD_RUN, to: (i + 1) * TREAD_RUN, top })), { from: TREADS.length * TREAD_RUN, to: len, top: p.floor }];
+  return bands.map(({ from, to, top }) => {
+    // From the steps' end inward.
+    const [a, b] = p.steps === 'n' || p.steps === 'w' ? [from, to] : [len - to, len - from];
+    const [x0, x1, z0, z1] = along ? [p.west, p.east, p.north + a, p.north + b] : [p.west + a, p.west + b, p.north, p.south];
+    return { x: (x0 + x1) / 2, y: (bottom + top) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hy: (top - bottom) / 2, hz: (z1 - z0) / 2 };
+  });
+}
+
+/** The stone rim round a pool, as colliders: four slabs over the heightfield's slope, their tops just over the grass. */
+export const HOUSE_POOL_RIM_TOP = 0.06;
+export function housePoolRim(p: HousePool): StaticBox[] {
+  const r = HOUSE_POOL_RIM;
+  const bottom = p.floor - 0.5;
+  const y = (bottom + HOUSE_POOL_RIM_TOP) / 2;
+  const hy = (HOUSE_POOL_RIM_TOP - bottom) / 2;
+  const mx = (p.west + p.east) / 2;
+  const mz = (p.north + p.south) / 2;
+  return [
+    { x: mx, y, z: p.north - r / 2, hx: (p.east - p.west) / 2 + r, hy, hz: r / 2 },
+    { x: mx, y, z: p.south + r / 2, hx: (p.east - p.west) / 2 + r, hy, hz: r / 2 },
+    { x: p.west - r / 2, y, z: mz, hx: r / 2, hy, hz: (p.south - p.north) / 2 },
+    { x: p.east + r / 2, y, z: mz, hx: r / 2, hy, hz: (p.south - p.north) / 2 },
+  ];
+}
+
+/** The island as a land: an isle, its bounds the outline's box, with the houses' pools cut into its ground. */
+export const PRIVATE_ISLAND: Land = {
+  name: PRIVATE_ISLAND_NAME,
+  kind: 'isle',
+  ...BOUNDS,
+  outline: PRIVATE_ISLAND_OUTLINE,
+  pits: HOUSE_POOLS.map(({ west, east, north, south, floor }) => ({ west, east, north, south, floor })),
+};
+
+/** Every land the private island adds (after the crossing's, so nothing earlier moves its index). */
+export const PRIVATE_ISLAND_LANDS: readonly Land[] = [PRIVATE_ISLAND, ...RESIDENTS_DOCK_LANDS];

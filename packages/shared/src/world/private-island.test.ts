@@ -6,7 +6,9 @@ import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../in
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor } from './private-island';
+import { isleField, ISLE_FIELD_STEP } from '../viaduct-physics';
+import { poolAt } from '../pools';
 import { shoreEdges } from './block';
 import { DOCK_LANDS } from './city';
 import { dockLadders } from './dock-ladders';
@@ -196,5 +198,54 @@ describe('Cayo Sereno, the private island', () => {
       expect(x1 < g.west - 2 || x0 > g.east + 2 || z1 < g.north - 2 || z0 > g.south + 2, `${h.id} garage`).toBe(true);
     }
     for (const a of boxes) for (const b of boxes) if (a !== b) expect(a.x1 < b.x0 || b.x1 < a.x0 || a.z1 < b.z0 || b.z1 < a.z0, `${a.h.id} ${b.h.id}`).toBe(true);
+  });
+
+  it('sinks four houses\' pools into the grass beside them, sheer-sided on the heightfield\'s grid, clear of houses and paths', () => {
+    expect(HOUSE_POOLS).toHaveLength(4);
+    const f = isleField(PRIVATE_ISLAND);
+    const x0 = f.cx - f.sizeX / 2;
+    const z0 = f.cz - f.sizeZ / 2;
+    const height = (i: number, j: number) => f.heights[i * f.cols + j]!;
+    for (const p of HOUSE_POOLS) {
+      expect(BEACH_HOUSES.some((h) => h.id === p.house)).toBe(true);
+      // Edges on grid lines.
+      for (const v of [p.west - x0, p.east - x0]) expect(Math.abs(v / ISLE_FIELD_STEP - Math.round(v / ISLE_FIELD_STEP))).toBeLessThan(1e-6);
+      for (const v of [p.north - z0, p.south - z0]) expect(Math.abs(v / ISLE_FIELD_STEP - Math.round(v / ISLE_FIELD_STEP))).toBeLessThan(1e-6);
+      // The field is at the pit's floor on and inside its edges, and back at the grass one step out.
+      const [i0, i1] = [Math.round((p.west - x0) / ISLE_FIELD_STEP), Math.round((p.east - x0) / ISLE_FIELD_STEP)];
+      const [j0, j1] = [Math.round((p.north - z0) / ISLE_FIELD_STEP), Math.round((p.south - z0) / ISLE_FIELD_STEP)];
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) expect(height(i, j)).toBe(Math.fround(p.floor));
+      for (let i = i0; i <= i1; i++) expect([height(i, j0 - 1), height(i, j1 + 1)]).toEqual([0, 0]);
+      // The water inside the grass (the dry sand is 9 m wide), its rim ashore.
+      const r = HOUSE_POOL_RIM;
+      for (const [x, z] of [[p.west, p.north], [p.east, p.north], [p.west, p.south], [p.east, p.south]] as const) expect(-polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z), p.house).toBeGreaterThan(9.5);
+      for (const [x, z] of [[p.west - r, p.north - r], [p.east + r, p.north - r], [p.west - r, p.south + r], [p.east + r, p.south + r]] as const) expect(-polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z), p.house).toBeGreaterThan(5);
+      // Nothing stands in it or its rim.
+      const [rx0, rx1, rz0, rz1] = [p.west - r, p.east + r, p.north - r, p.south + r];
+      for (const h of BEACH_HOUSES) expect(h.x + h.w / 2 <= rx0 || h.x - h.w / 2 >= rx1 || h.z + h.d / 2 <= rz0 || h.z - h.d / 2 >= rz1, `${p.house} ${h.id}`).toBe(true);
+      for (const path of CART_PATHS) {
+        const pts = path.loop ? [...path.points, path.points[0]!] : path.points;
+        for (let i = 0; i + 1 < pts.length; i++)
+          for (let t = 0; t <= 1; t += 0.02) {
+            const x = pts[i]![0] + (pts[i + 1]![0] - pts[i]![0]) * t;
+            const z = pts[i]![1] + (pts[i + 1]![1] - pts[i]![1]) * t;
+            expect(x > rx0 - CART_PATH_WIDTH / 2 && x < rx1 + CART_PATH_WIDTH / 2 && z > rz0 - CART_PATH_WIDTH / 2 && z < rz1 + CART_PATH_WIDTH / 2, p.house).toBe(false);
+          }
+      }
+      // A swimming pool: water over a floor that steps down to the deep end.
+      const [mx, mz] = [(p.west + p.east) / 2, (p.north + p.south) / 2];
+      expect(poolAt(mx, mz)?.surface).toBe(HOUSE_POOL_SURFACE);
+      expect(housePoolFloor(p, mx, mz)).toBe(p.floor);
+    }
+  });
+
+  it('lets a walker stand on a pool\'s rim and sink to its floor in the middle, in the collider', () => {
+    const physics = new PhysicsWorld({ ...world(), lands: [PRIVATE_ISLAND] });
+    const p = HOUSE_POOLS[0]!;
+    physics.addCharacter(1, (p.west + p.east) / 2, 3, (p.north + p.south) / 2);
+    expect(3 - physics.groundBelow(1, 10)!).toBeCloseTo(p.floor, 1);
+    physics.removeCharacter(1);
+    physics.addCharacter(2, p.west - HOUSE_POOL_RIM / 2, 3, (p.north + p.south) / 2);
+    expect(3 - physics.groundBelow(2, 10)!).toBeCloseTo(0.06, 1);
   });
 });

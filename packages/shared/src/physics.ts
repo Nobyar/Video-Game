@@ -7,7 +7,7 @@ import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
 import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
 import { airportTowerStatics } from './world/airport-tower';
-import { privateIslandStatics, PRIVATE_ISLAND_NAME } from './world/private-island';
+import { HOUSE_POOLS, housePoolFloors, privateIslandStatics, PRIVATE_ISLAND_NAME } from './world/private-island';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
 import { TERRACE_PIT, TERRACE_POOL_FLOORS, TERRACE_STATICS, terracePoolFloor, TURNTABLE, turntableAt, TURNTABLES } from './casino/terrace';
@@ -275,6 +275,8 @@ export class PhysicsWorld {
     // And the casino terrace's pool in the resort quay.
     const quay = layout.lands.some((l) => l.name === PALMA_QUAY.name);
     if (quay) this.pits.push(TERRACE_PIT);
+    // An isle's own pits (its pools): the lowest anyone stands there is the pit's floor.
+    for (const l of layout.lands) for (const p of l.pits ?? []) this.pits.push(p);
     for (const l of layout.lands) {
       if (l.kind === 'bridge') continue;
       // An isle's ground and beaches are one heightfield over its coast (isleGround).
@@ -395,6 +397,8 @@ export class PhysicsWorld {
     // Palazzo Mare's pool floor and steps: swimmers float over them.
     if (palazzo) for (const b of MARE_POOL_FLOORS) this.poolFloors.add(this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z)).handle);
     if (casa) for (const b of CASA_POOL_FLOORS) this.poolFloors.add(this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z)).handle);
+    // Cayo Sereno's houses' pools, cut into the isle's heightfield (world/private-island.ts).
+    if (layout.lands.some((l) => l.name === PRIVATE_ISLAND_NAME)) for (const p of HOUSE_POOLS) for (const b of housePoolFloors(p)) this.poolFloors.add(this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z)).handle);
     // Lantern Point's estate grounds (hedges, gate piers, pools, topiary pots) and Lantern Park (the fountain, seat
     // walls, benches, pergola, masts, cart and the overlook's furniture), where the layout has Lantern Point.
     if (layout.lands.some((l) => l.name === LANTERN_POINT.name)) for (const b of [...GROUNDS_STATICS, ...PARK_STATICS]) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
