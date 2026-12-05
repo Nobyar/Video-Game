@@ -86,6 +86,7 @@ import { IslaCasinosView } from './isla-casinos-view';
 import { IslaResortsView } from './isla-resorts-view';
 import { IslaRestaurantsView } from './isla-restaurants-view';
 import { IslaCourtyardView } from './isla-courtyard-view';
+import { IslaStageView } from './isla-stage-view';
 import { AirportTowerView } from './airport-tower-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
@@ -928,6 +929,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (islaCourtyard) {
     world.scene.add(islaCourtyard.group);
     disposers.push(() => islaCourtyard.dispose());
+  }
+  // The Shoreline Stage in the north-east corner (shared world/isla-stage.ts).
+  const islaStage = hasIsla(layout.lands) ? new IslaStageView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaStage) {
+    world.scene.add(islaStage.group);
+    disposers.push(() => islaStage.dispose());
   }
   // The East Quay rental shack on the jetty head (shared world/rental-shack.ts), where the layout has the head.
   const rentalShack = layout.lands.some((l) => l.name === 'East Quay jetty head') ? new RentalShackView(profile.tier !== 'low') : null;
@@ -6197,6 +6204,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaResorts?.update(camera.position);
     islaRestaurants?.update(camera.position);
     islaCourtyard?.update(camera.position);
+    islaStage?.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
     groundVehiclesView?.update(camera.position);
