@@ -5887,6 +5887,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const truckShown = truckCar && truckWhy.shown && truckWhy.cab ? fleet.bodyMatrix(truckCar, truckBody) : null;
     truckView.update(hideTraffic ? null : truckShown, truckState?.phase === TruckPhase.Open, truckState?.bags ?? 0, frameDt);
     props?.cullPalms(camera);
+    props?.cullSignals(camera);
     // Hulls are drawn round the viewer: the screenshot camera's target when it's set, like the streamed cells.
     tankRide.apply(armorPoses, carPoses, frameDt);
     armorView.update(armorPoses, frameDt);
