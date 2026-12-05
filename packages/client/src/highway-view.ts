@@ -597,7 +597,9 @@ export class HighwayView {
       ]);
     }
     // The ramps in cells of their own, by their own plan extent: on Low they stay with the proxy until the camera nears
-    // the interchange, rather than riding in with the highway's first cell (in view of the spawn).
+    // the interchange, rather than riding in with the highway's first cell (in view of the spawn). The Mudshark Tunnel's
+    // bores are traffic's ramps too, but no decks on piers: tunnel-view.ts draws them.
+    ramps = ramps.filter((v) => !v.tunnel);
     if (ramps.length) {
       const xs = ramps.flatMap((v) => v.points.map((p) => p.x));
       for (let x0 = Math.floor(Math.min(...xs) / RAMP_CELL) * RAMP_CELL; x0 <= Math.max(...xs); x0 += RAMP_CELL) {
