@@ -1,5 +1,6 @@
 import type { StaticBox } from '../casino/geometry';
 import type { Area } from './isla-districts';
+import { ISLA_AV_EAST, ISLA_X } from './isla-larga';
 
 /**
  * Isla Larga's sports park (docs/FORK-ROADMAP.md, A4), on the open ground south of the grid's south street: a
@@ -12,31 +13,36 @@ import type { Area } from './isla-districts';
  * stays the one with a game on it.
  */
 
-/** The football pitch's touchlines and goal lines: 90 by 46. */
-export const ISLA_PITCH: Area = { west: 4680, east: 4770, north: 76, south: 122 };
+/**
+ * The road kept clear between the pitch and the tennis court: the east avenue (ISLA_AV_EAST) carries on south from here
+ * to the airport's drawbridge on the south shore, with its sidewalks.
+ */
+export const ISLA_AIRPORT_ROAD_CLEAR = { west: ISLA_AV_EAST - 10, east: ISLA_AV_EAST + 10 } as const;
+/** The football pitch's touchlines and goal lines: 82 by 46, a park pitch, ending short of the airport road. */
+export const ISLA_PITCH: Area = { west: ISLA_X + 85, east: ISLA_X + 167, north: 76, south: 122 };
 /** Grass round the pitch (m) inside which nothing stands. */
 export const PITCH_RUNOFF = 3;
 /** A goal: 7.32 wide between the posts, 2.44 to the bar, 2 deep, the posts 0.12 square. */
 export const ISLA_GOAL = { width: 7.32, height: 2.44, depth: 2, post: 0.12 } as const;
 /** The stand on the west touchline: its footprint, its rows (each `rise` higher and `tread` further back) and its roof. */
-export const ISLA_STAND = { west: 4666, east: 4675, north: 84, south: 114, rows: 8, rise: 0.42, tread: 0.9, roof: 7.2 } as const;
+export const ISLA_STAND = { west: ISLA_X + 73, east: ISLA_X + 82, north: 84, south: 114, rows: 8, rise: 0.42, tread: 0.9, roof: 7.2 } as const;
 /** The floodlight masts' height. */
 export const ISLA_FLOODLIGHT_HEIGHT = 22;
 /** Two basketball courts side by side, each 15 by 28, their long sides north-south. */
 export const ISLA_COURTS: readonly Area[] = [
-  { west: 4632, east: 4647, north: 72, south: 100 },
-  { west: 4648.5, east: 4663.5, north: 72, south: 100 },
+  { west: ISLA_X + 39, east: ISLA_X + 54, north: 72, south: 100 },
+  { west: ISLA_X + 55.5, east: ISLA_X + 70.5, north: 72, south: 100 },
 ];
 /** The tennis court (a doubles court and its run-off, 18 by 36) and the chain-link fence round it, 3.5 m high. */
-export const ISLA_TENNIS: Area = { west: 4786, east: 4804, north: 72, south: 108 };
+export const ISLA_TENNIS: Area = { west: ISLA_X + 195, east: ISLA_X + 213, north: 72, south: 108 };
 export const TENNIS_FENCE = 3.5;
 /** The fence's gate: a gap in its north side, from x to x + 2. */
-export const TENNIS_GATE_X = 4793;
+export const TENNIS_GATE_X = ISLA_X + 202;
 /** The clubhouse south of the tennis court: one storey with a flat roof, its door on its north side. */
-export const ISLA_CLUBHOUSE: Area & { height: number } = { west: 4785, east: 4805, north: 112, south: 124, height: 4.2 };
+export const ISLA_CLUBHOUSE: Area & { height: number } = { west: ISLA_X + 194, east: ISLA_X + 214, north: 112, south: 124, height: 4.2 };
 
 /** The park's bounds on the ground (for the client's draw range, the map and the tests). */
-export const ISLA_SPORTS_BOUNDS: Area = { west: 4630, east: 4808, north: 70, south: 126 };
+export const ISLA_SPORTS_BOUNDS: Area = { west: ISLA_X + 37, east: ISLA_X + 217, north: 70, south: 126 };
 
 const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): StaticBox => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, hz: (z1 - z0) / 2 });
 
@@ -76,10 +82,10 @@ export function standBoxes(): StaticBox[] {
 
 /** The floodlight masts: one off each corner of the pitch, outside the run-off. */
 export const ISLA_FLOODLIGHTS: readonly { x: number; z: number }[] = [
-  { x: ISLA_PITCH.west - 6, z: ISLA_PITCH.north - 2 },
-  { x: ISLA_PITCH.east + 6, z: ISLA_PITCH.north - 2 },
-  { x: ISLA_PITCH.west - 6, z: ISLA_PITCH.south + 2 },
-  { x: ISLA_PITCH.east + 6, z: ISLA_PITCH.south + 2 },
+  { x: ISLA_PITCH.west - 4, z: ISLA_PITCH.north - 2 },
+  { x: ISLA_PITCH.east + 4, z: ISLA_PITCH.north - 2 },
+  { x: ISLA_PITCH.west - 4, z: ISLA_PITCH.south + 2 },
+  { x: ISLA_PITCH.east + 4, z: ISLA_PITCH.south + 2 },
 ];
 
 /**

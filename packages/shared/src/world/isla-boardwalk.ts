@@ -1,5 +1,5 @@
 import type { StaticBox } from '../casino/geometry';
-import { ISLA_OUTLINE } from './isla-larga';
+import { ISLA_OUTLINE, ISLA_X } from './isla-larga';
 import type { Area } from './isla-districts';
 
 /**
@@ -33,7 +33,7 @@ function stations(): WalkStation[] {
   const n = ISLA_OUTLINE.length;
   const picks: number[] = [];
   ISLA_OUTLINE.forEach(([x, z], i) => {
-    if (x > 4790 && z >= BOARDWALK.north - 4 && z <= BOARDWALK.south + 4) picks.push(i);
+    if (x > ISLA_X + 197 && z >= BOARDWALK.north - 4 && z <= BOARDWALK.south + 4) picks.push(i);
   });
   // The outline runs counter-clockwise; down the east shore that is north to south. Sort by z to be sure.
   const raw = picks.map((i) => {
