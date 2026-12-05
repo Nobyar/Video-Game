@@ -6,7 +6,8 @@ import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../in
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE } from './private-island';
+import { seabedOutcrops } from '../seabed-outcrops';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_LANDS, PRIVATE_ISLAND_OUTLINE } from './private-island';
 
 beforeAll(() => initPhysics());
 
@@ -84,5 +85,20 @@ describe('Cayo Sereno, the private island', () => {
     const poi = mapPois(CITY_WITH_BASE).find((p) => p.id === 'private-island');
     expect(poi).toBeDefined();
     expect(insideLand(PRIVATE_ISLAND, poi!.x, poi!.z)).toBe(true);
+  });
+
+  it('leaves the seabed\'s outcrops where they were, bar the ones its beach covers', () => {
+    // (Laid out with the island, every rock after it moved: 50k more triangles in Lantern Point's Low views.)
+    const without = CITY.lands.filter((l) => !PRIVATE_ISLAND_LANDS.includes(l));
+    const before = seabedOutcrops(without);
+    const after = seabedOutcrops(CITY.lands);
+    const key = (r: { x: number; z: number }) => `${r.x.toFixed(4)},${r.z.toFixed(4)}`;
+    const kept = new Set(after.rocks.map(key));
+    for (const r of before.rocks) {
+      const near = Math.max(PRIVATE_ISLAND.west - r.x, r.x - PRIVATE_ISLAND.east, PRIVATE_ISLAND.north - r.z, r.z - PRIVATE_ISLAND.south) < 60;
+      if (!near) expect(kept.has(key(r)), key(r)).toBe(true);
+    }
+    expect(after.rocks.length).toBeLessThanOrEqual(before.rocks.length);
+    for (const r of after.rocks) expect(onLandOrWall([PRIVATE_ISLAND], r.x, r.z, 14)).toBe(false);
   });
 });
