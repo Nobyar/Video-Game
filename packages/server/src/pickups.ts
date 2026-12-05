@@ -84,5 +84,9 @@ export class WeaponPickups {
 }
 
 function near(p: { x: number; y: number; z: number }, k: WeaponPickup): boolean {
-  return Math.abs(p.y - k.y) < 1.5 && Math.hypot(p.x - k.x, p.z - k.z) <= WEAPON_PICKUP_RADIUS;
+  if (Math.abs(p.y - k.y) >= 1.5) return false;
+  const dx = p.x - k.x;
+  const dz = p.z - k.z;
+  // Math.hypot is never below either leg: a leg out of reach answers it without the (slow) hypot.
+  return Math.abs(dx) <= WEAPON_PICKUP_RADIUS && Math.abs(dz) <= WEAPON_PICKUP_RADIUS && Math.hypot(dx, dz) <= WEAPON_PICKUP_RADIUS;
 }
