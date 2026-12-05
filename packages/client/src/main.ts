@@ -80,6 +80,7 @@ import { AirportHangarsView } from './airport-hangars-view';
 import { AirportTowerView } from './airport-tower-view';
 import { AirportTerminalView } from './airport-terminal-view';
 import { NavalPortView } from './naval-port-view';
+import { BattleshipView } from './battleship-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
 import { PromptLine } from './prompt-line';
@@ -892,6 +893,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (navalPortView) {
     world.scene.add(navalPortView.group);
     disposers.push(() => navalPortView.dispose());
+  }
+  // ...and the battleship at its south quay (shared world/battleship.ts).
+  const battleshipView = hasNavalPort(layout.lands) ? new BattleshipView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (battleshipView) {
+    world.scene.add(battleshipView.group);
+    disposers.push(() => battleshipView.dispose());
   }
   const diveView = new DiveView(profile.tier !== 'low', profile.drawDistance);
   world.scene.add(diveView.group);
@@ -6110,6 +6117,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     towerView?.update(camera.position);
     terminalView?.update(camera.position);
     navalPortView?.update(camera.position);
+    battleshipView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
