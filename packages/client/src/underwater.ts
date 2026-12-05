@@ -21,7 +21,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { BAY_BOUNDS, OCEAN_CLEARS, outsideShelf, seabedOutcrops, seabedY, SHELF_BOUNDS, WATER_LEVEL, wallRocks, waterClarity, type Land } from '@game/shared';
+import { BAY_BOUNDS, OCEAN_CLEARS, LAND_REACH, outsideShelf, seabedOutcrops, seabedY, SHELF_BOUNDS, WATER_LEVEL, wallRocks, waterClarity, type Land } from '@game/shared';
 import { deepBedGeometry } from './water/deep-bed';
 import { DropOffRocks } from './reef/drop-off-rocks';
 import type { AssetLibrary } from './assets';
@@ -256,14 +256,65 @@ export class Underwater {
   }
 }
 
-/** The bed over the plateau (the islands' shelves and beaches, and the flat bay floor), on a fine grid. */
-function bedGeometry(lands: readonly Land[]): THREE.BufferGeometry {
-  const { west, east, north, south } = SHELF_BOUNDS;
-  const nx = Math.ceil((east - west) / BED_STEP);
+/** Where the plateau's east edge was before it was widened for the eastern islands (shared water.ts SHELF_BOUNDS). */
+const FIRST_EAST = 270;
+/** East of there the bed's columns are this far apart at most (m), and a shelf's width is cut into this many. */
+const EAST_STEP = 40;
+const SHELF_CUTS = 6;
+
+/**
+ * The bed's columns (x): the fine grid over the plateau as it first was, exactly as it always was, then the widened
+ * east on far fewer. Out there the floor is flat but for the two islands' shelves, so columns go where the bed bends
+ * (each eastern shore and a shelf's reach either side of it, the reach cut into SHELF_CUTS) and no more than EAST_STEP
+ * apart between. A fine grid over all of it was 25,000 triangles of flat sand in every view that draws the bed.
+ */
+export function bedColumns(lands: readonly Land[]): number[] {
+  const { west, east } = SHELF_BOUNDS;
+  const first = Math.min(east, FIRST_EAST);
+  const n = Math.ceil((first - west) / BED_STEP);
+  const xs: number[] = [];
+  for (let i = 0; i <= n; i++) xs.push(west + ((first - west) * i) / n);
+  if (east <= first) return xs;
+  const marks = new Set<number>([east]);
+  for (const l of lands) {
+    for (const [from, to] of [[l.west - LAND_REACH, l.west], [l.east, l.east + LAND_REACH]] as const) {
+      for (let k = 0; k <= SHELF_CUTS; k++) {
+        const x = from + ((to - from) * k) / SHELF_CUTS;
+        if (x > first + 0.5 && x < east - 0.5) marks.add(Math.round(x * 100) / 100);
+      }
+    }
+  }
+  let last = first;
+  for (const x of [...marks].sort((a, b) => a - b)) {
+    const gaps = Math.ceil((x - last) / EAST_STEP);
+    for (let k = 1; k <= gaps; k++) xs.push(last + ((x - last) * k) / gaps);
+    last = x;
+  }
+  return xs;
+}
+
+/** The bed over the plateau (the islands' shelves and beaches, and the flat bay floor): bedColumns across, a fine grid down. */
+export function bedGeometry(lands: readonly Land[]): THREE.BufferGeometry {
+  const { north, south } = SHELF_BOUNDS;
+  const xs = bedColumns(lands);
   const nz = Math.ceil((south - north) / BED_STEP);
-  const g = new THREE.PlaneGeometry(east - west, south - north, nx, nz).rotateX(-Math.PI / 2).translate((west + east) / 2, 0, (north + south) / 2);
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, seabedY(lands, pos.getX(i), pos.getZ(i)));
+  const positions = new Float32Array(xs.length * (nz + 1) * 3);
+  for (let j = 0; j <= nz; j++) {
+    const z = north + ((south - north) * j) / nz;
+    for (let i = 0; i < xs.length; i++) positions.set([xs[i]!, seabedY(lands, xs[i]!, z), z], (j * xs.length + i) * 3);
+  }
+  const index: number[] = [];
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < xs.length - 1; i++) {
+      const a = j * xs.length + i;
+      const c = a + xs.length;
+      // Faces up (as the plane it replaces did).
+      index.push(a, c, a + 1, a + 1, c, c + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  g.setIndex(index);
   g.computeVertexNormals();
   return g;
 }

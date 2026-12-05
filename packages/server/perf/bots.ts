@@ -8,8 +8,13 @@ const car = CRASH_CAR;
 /** Metres along the run in: how far ahead of itself the car aims, and how far short of the gap it backs out to for another go. */
 const LOOK_AHEAD = 8;
 const BACK_OUT = 9;
-/** Longest the bot waits for the run in to clear before going anyway (seconds): the server perf gives it 20 s in all. */
-const MAX_WAIT = 6;
+/**
+ * Longest the bot waits for the run in to clear before going anyway (seconds): the server perf gives it 20 s in all.
+ * Longer than a signal's red (15 s, lanes.ts): at 6 s it rammed a car that was only waiting at the light on the cross
+ * street, shoved it into the gap by the café and never broke the café (traffic's places moved when the Isla Highway's
+ * roads joined the layout). A car that waits out a red has gone by then; the run in and the hit take about 4 s.
+ */
+const MAX_WAIT = 16;
 /** How far short of SWING the bot waits, so it reaches the turn at speed (metres). */
 const STAGE = 16;
 /**
