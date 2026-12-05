@@ -3,6 +3,7 @@ import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
 import { AIRPORT_FORECOURT_ROADS, AIRPORT_RAMP_VIADUCTS, AIRPORT_RAMPS } from './airport-interchange';
+import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Mooring, type Pose, type Road } from './block';
 import { MARE_DOCK } from '../estates/palazzo-mare';
@@ -207,7 +208,8 @@ const AVENUE_0: Road = { axis: 'ns', at: 0, width: ROAD_WIDTH, from: LANTERN_TOP
 const CORE_ROADS: Road[] = [...MAINLAND_ROADS.filter((r) => !(r.axis === 'ns' && r.at === 0)), AVENUE_0, ...HARBOR_ROADS, ...LANTERN_ROADS];
 const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS];
 const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS];
-const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS];
+// (The Mudshark Tunnel's portal island last, so every land before it keeps its index.)
+const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...TUNNEL_PORTAL_LANDS];
 
 /** The playable world: the mainland, the causeway, Harbor Key, the Lantern Bridge, Lantern Point and East Quay. */
 export const CITY: BlockLayout = {
@@ -215,7 +217,8 @@ export const CITY: BlockLayout = {
   lands: LANDS,
   roads: ROADS,
   // The Isla Larga highway: two carriageways on structure, and the road traffic follows along them.
-  viaducts: [...HIGHWAY_VIADUCTS, ...AIRPORT_RAMP_VIADUCTS],
+  // ...and the Mudshark Tunnel's two bores, under the bay to the airport (mudshark-tunnel.ts).
+  viaducts: [...HIGHWAY_VIADUCTS, ...AIRPORT_RAMP_VIADUCTS, ...TUNNEL_BORES],
   highways: [HIGHWAY_ROAD],
   ramps: [...AIRPORT_RAMPS],
   sidewalk: SIDEWALK,

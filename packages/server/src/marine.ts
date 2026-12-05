@@ -33,6 +33,7 @@ import {
   type MarineSnapshot,
   type Ray,
   type Rng,
+  TUNNEL_PORTAL_LANDS,
   type Simulation,
   type Land,
 } from '@game/shared';
@@ -408,8 +409,11 @@ export class Marine {
     return { x: (b.west + b.east) / 2, z: b.north + 10 };
   }
 
-  /** A point just off a seawall, in the shallow shelf where manatees graze. */
-  private shorePoint(among: readonly Land[] = this.lands): { x: number; z: number } {
+  /**
+   * A point just off a seawall, in the shallow shelf where manatees graze. (Not off the Mudshark Tunnel's portal island:
+   * made land with the tube under its shelf, and leaving it out keeps every other group where it was before it came.)
+   */
+  private shorePoint(among: readonly Land[] = this.lands.filter((l) => !TUNNEL_PORTAL_LANDS.includes(l))): { x: number; z: number } {
     for (let i = 0; i < 400; i++) {
       const land = among[this.rng.int(0, among.length)];
       if (!land || land.kind === 'bridge') continue;
