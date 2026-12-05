@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
 import { CITY_WITH_BASE } from '../index';
 import { AIRPORT_ISLAND } from './isla-larga';
-import { AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_APRON_SOUTH, AIRLINE_HANGAR_ROW, airlineHangarBoxes, airlineHangarStatics, hasAirport } from './airport-hangars';
+import { AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_APRON_SOUTH, AIRLINE_HANGAR_ROW, airlineHangarBoxes, airlineHangarStatics, hangarRoofStep, hangarRoofTop, HANGAR_ROOF_STEPS, hasAirport } from './airport-hangars';
 
 beforeAll(() => initPhysics());
 
@@ -12,7 +12,7 @@ describe('the airport hangars', () => {
   it('are the four airlines, west to east, each with its own shed', () => {
     expect(AIRPORT_HANGARS.map((h) => h.airline)).toEqual(['Shiett Airlines', 'Deport Air', 'Divided Airlines', 'Unamerican Airlines']);
     for (let i = 1; i < AIRPORT_HANGARS.length; i++) expect(AIRPORT_HANGARS[i]!.x - AIRPORT_HANGARS[i - 1]!.x).toBeGreaterThan(AIRLINE_HANGAR.width + 20);
-    expect(airlineHangarStatics().length).toBe(AIRPORT_HANGARS.length * 7);
+    expect(airlineHangarStatics().length).toBe(AIRPORT_HANGARS.length * (7 + 2 * HANGAR_ROOF_STEPS));
   });
 
   it('stand on the apron, inside the island and back from the apron road', () => {
@@ -57,13 +57,33 @@ describe('the airport hangars', () => {
     const physics = new PhysicsWorld(layout);
     const h = AIRPORT_HANGARS[2]!;
     const z = (AIRLINE_HANGAR.north + AIRLINE_HANGAR.south) / 2;
+    // On the ridge, the top step (just under the drawn roof there).
     physics.addCharacter(1, h.x, 20, z);
-    expect(20 - physics.groundBelow(1, 30)!).toBeCloseTo(AIRLINE_HANGAR.eave + AIRLINE_HANGAR.roof, 0);
+    expect(20 - physics.groundBelow(1, 30)!).toBeCloseTo(hangarRoofStep(HANGAR_ROOF_STEPS - 1), 3);
+    expect(hangarRoofStep(HANGAR_ROOF_STEPS - 1)).toBeLessThan(AIRLINE_HANGAR.ridge);
     physics.removeCharacter(1);
     physics.addCharacter(2, h.x, 3, z);
     expect(3 - physics.groundBelow(2, 30)!).toBeCloseTo(0, 0);
     // The door's opening is clear of every box up to its head.
     const [lintel] = airlineHangarBoxes(h).slice(5, 6);
     expect(lintel!.y - lintel!.hy).toBeCloseTo(AIRLINE_HANGAR.doorHead, 6);
+  });
+
+  it('have roof steps a walker takes in stride from the eaves to the ridge, each just under the drawn pitch', () => {
+    const physics = new PhysicsWorld(layout);
+    const h = AIRPORT_HANGARS[0]!;
+    const z = (AIRLINE_HANGAR.north + AIRLINE_HANGAR.south) / 2;
+    for (let k = 1; k < HANGAR_ROOF_STEPS; k++) {
+      expect(hangarRoofStep(k) - hangarRoofStep(k - 1)).toBeGreaterThan(0);
+      expect(hangarRoofStep(k) - hangarRoofStep(k - 1)).toBeLessThan(0.3);
+    }
+    expect(hangarRoofStep(0)).toBeLessThan(hangarRoofTop(0));
+    // From the east eaves up to the ridge on foot.
+    const x0 = h.x + AIRLINE_HANGAR.width / 2 - 0.6;
+    physics.addCharacter(1, x0, hangarRoofStep(0), z);
+    let at = { x: x0, y: 0, z };
+    for (let i = 0; i < 400 && at.x > h.x + 0.5; i++) at = physics.moveCharacter(1, -0.1, 0);
+    expect(at.x).toBeLessThan(h.x + 1);
+    expect(at.y).toBeCloseTo(hangarRoofStep(HANGAR_ROOF_STEPS - 1), 1);
   });
 });
