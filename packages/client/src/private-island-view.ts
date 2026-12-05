@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
+import { ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ_BOOTH, ISLAND_SPEAKERS, ISLAND_SPEAKER, ISLAND_STAGE_STEPS, ISLAND_TEMPO, ISLAND_TRUSS, danceStageStatics, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainStairStatics, parapetStatics, PATIO, COURTYARD, GARDEN, GARDEN_BENCH, GARDEN_BENCHES, gardenBeds, gardenHedges, fountainStatics, type Pose, BEACH_HOUSE_EAVE, BEACH_HOUSE_ROOF, BEACH_HOUSE_WALL, BEACH_HOUSES, beachHouseDeck, CART_GARAGE, HOUSE_POOL_RIM, HOUSE_POOL_RIM_TOP, HOUSE_POOL_SURFACE, HOUSE_POOLS, housePoolFloors, type HousePool, CART_PATH_WIDTH, CART_PATHS, CART_RING_RADIUS, cartGarageStatics, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, type BeachHouse, type CartPath } from '@game/shared';
 import { box, paint } from './rental-shack-view';
 
 /**
@@ -65,7 +65,7 @@ export function pathRibbon(path: CartPath, width = CART_PATH_WIDTH, y = PATH_Y):
 export function privateIslandParts(): THREE.BufferGeometry[] {
   // Round the ends of each path where it meets another, with a small disc of paving.
   const caps = CART_PATHS.filter((p) => !p.loop).flatMap((p) => [p.points[0]!, p.points[p.points.length - 1]!]).map(([x, z]) => paint(new THREE.CircleGeometry(CART_PATH_WIDTH / 2, 12).rotateX(-Math.PI / 2).translate(x, PATH_Y - 0.002, z).deleteAttribute('uv').toNonIndexed(), PATH));
-  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts()];
+  return [...CART_PATHS.map((p) => pathRibbon(p)), ...caps, ...garageParts(), ...BEACH_HOUSES.flatMap((h, i) => houseParts(h, i)), ...HOUSE_POOLS.flatMap(poolParts), ...gardenParts(), ...mainBuildingParts(), ...stageParts()];
 }
 
 const BOARD = 0xf2efe6;
@@ -97,6 +97,8 @@ export class PrivateIslandView {
   private readonly material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   private readonly water = new THREE.MeshStandardNodeMaterial({ color: 0x3fb7c9, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55, emissive: 0x1a6f7a, emissiveIntensity: 0.25, depthWrite: false });
   private readonly reach: number;
+  /** The dance floor's two tile sets: unlit, their colour scaled on the beat (the tiles' own colours are vertex colours). */
+  readonly tiles = [0, 1].map(() => new THREE.MeshBasicNodeMaterial({ vertexColors: true }));
 
   constructor(drawDistance: number) {
     this.reach = drawDistance + RADIUS;
@@ -111,16 +113,30 @@ export class PrivateIslandView {
     const water = new THREE.Mesh(poolWater(), this.water);
     water.name = 'private-island-pools';
     this.group.add(water);
+    // The dance floor's tiles, in two checkered sets that flash in turn on the DJ's beat.
+    danceTiles().forEach((g, i) => {
+      const tiles = new THREE.Mesh(g, this.tiles[i]!);
+      tiles.name = 'private-island-dance-floor';
+      this.group.add(tiles);
+    });
   }
 
-  update(camera: THREE.Vector3): void {
+  /** Hides the island past the draw distance; near it, flashes the dance floor on the beat (`seconds` on the world clock). */
+  update(camera: THREE.Vector3, seconds = 0): void {
     this.group.visible = Math.hypot(camera.x - PRIVATE_ISLAND_CENTRE.x, camera.z - PRIVATE_ISLAND_CENTRE.z) < this.reach;
+    if (!this.group.visible) return;
+    const beat = (seconds * ISLAND_TEMPO) / 60;
+    const kick = Math.exp(-(beat % 1) * 4);
+    const odd = Math.floor(beat) % 2;
+    this.tiles[0]!.color.setScalar(0.35 + 0.9 * (odd ? kick : 0.15));
+    this.tiles[1]!.color.setScalar(0.35 + 0.9 * (odd ? 0.15 : kick));
   }
 
   dispose(): void {
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.material.dispose();
     this.water.dispose();
+    for (const m of this.tiles) m.dispose();
     this.group.removeFromParent();
   }
 }
@@ -349,4 +365,65 @@ export function mainBuildingParts(): THREE.BufferGeometry[] {
     out.push(box(1.0, 0.5, 0.45, x, MAIN_ROOF + 0.85, b.north + 0.6, PLANT));
   }
   return out.map(flat);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The stage and dance floor
+
+const STAGE_DECK = 0x2b2b2e;
+const STAGE_SKIRT = 0x18181a;
+const TRUSS_METAL = 0x9aa0a6;
+const SPEAKER_BOX = 0x151517;
+const SPEAKER_CONE = 0x3a3a3e;
+const DECKS = 0x0f0f10;
+const TILE_COLOURS = [0xff3d7f, 0x3dd6ff, 0xffd23d, 0x8a5cff, 0x3dff9a] as const;
+
+/** The stage: its deck and skirt, steps, the DJ's booth with decks on it, the speaker stacks, and the truss over all. */
+export function stageParts(): THREE.BufferGeometry[] {
+  const st = ISLAND_STAGE;
+  const out: THREE.BufferGeometry[] = [];
+  const [stage, floor, booth, ...rest] = danceStageStatics();
+  out.push(turned(stage!, STAGE_SKIRT));
+  out.push(box(st.east - st.west, 0.04, st.south - st.north, (st.west + st.east) / 2, st.rise + 0.02, (st.north + st.south) / 2, STAGE_DECK));
+  // The floor's base under the tiles: a dark frame showing round their edge.
+  out.push(turned(floor!, STAGE_SKIRT));
+  out.push(turned(booth!, DECKS));
+  const b = ISLAND_DJ_BOOTH;
+  for (const k of [-1, 1]) out.push(paint(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16).translate((b.west + b.east) / 2, st.rise + b.height + 0.015, (b.north + b.south) / 2 + k * 0.8), SPEAKER_CONE));
+  const steps = rest.slice(0, ISLAND_STAGE_STEPS.count - 1);
+  for (const s of steps) out.push(turned(s, STAGE_DECK));
+  for (const s of ISLAND_SPEAKERS) {
+    const h = ISLAND_SPEAKER.height;
+    out.push(box(ISLAND_SPEAKER.half * 2, h, ISLAND_SPEAKER.half * 2, s.x, st.rise + h / 2, s.z, SPEAKER_BOX));
+    // Two cones on the face toward the floor (east).
+    for (const y of [0.55, 1.45]) out.push(paint(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 16).rotateZ(Math.PI / 2).translate(s.x + ISLAND_SPEAKER.half + 0.02, st.rise + y, s.z), SPEAKER_CONE));
+  }
+  for (const p of rest.slice(ISLAND_STAGE_STEPS.count - 1 + ISLAND_SPEAKERS.length)) out.push(turned(p, TRUSS_METAL));
+  // The truss's top: a beam along each side over the posts.
+  const top = st.rise + ISLAND_TRUSS.height;
+  const [x0, x1, z0, z1] = [st.west + 0.2, st.east - 0.2, st.north + 0.2, st.south - 0.2];
+  out.push(box(x1 - x0 + 0.3, 0.3, 0.3, (x0 + x1) / 2, top, z0, TRUSS_METAL), box(x1 - x0 + 0.3, 0.3, 0.3, (x0 + x1) / 2, top, z1, TRUSS_METAL));
+  out.push(box(0.3, 0.3, z1 - z0, x0, top, (z0 + z1) / 2, TRUSS_METAL), box(0.3, 0.3, z1 - z0, x1, top, (z0 + z1) / 2, TRUSS_METAL));
+  // Lamps hung along the front beam, aimed down at the floor.
+  for (let z = z0 + 1.5; z < z1 - 1; z += 2) out.push(box(0.3, 0.4, 0.3, x1, top - 0.35, z, SPEAKER_BOX));
+  return out.map(flat);
+}
+
+/** The dance floor's tiles, in two checkered sets (each one geometry), coloured round a palette. */
+export function danceTiles(): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const f = ISLAND_DANCE_FLOOR;
+  const sets: THREE.BufferGeometry[][] = [[], []];
+  const nx = Math.round((f.east - f.west) / f.tile);
+  const nz = Math.round((f.south - f.north) / f.tile);
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++) {
+      const g = new THREE.PlaneGeometry(f.tile - 0.06, f.tile - 0.06).rotateX(-Math.PI / 2).translate(f.west + (i + 0.5) * f.tile, f.top + 0.005, f.north + (j + 0.5) * f.tile);
+      sets[(i + j) % 2]!.push(flat(paint(g, TILE_COLOURS[(i * 3 + j * 2) % TILE_COLOURS.length]!)));
+    }
+  }
+  return sets.map((parts) => {
+    const g = mergeGeometries(parts, false)!;
+    for (const p of parts) p.dispose();
+    return g;
+  }) as [THREE.BufferGeometry, THREE.BufferGeometry];
 }

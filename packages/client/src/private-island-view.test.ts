@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
+import { CART_GARAGE, CART_PATH_WIDTH, CART_PATHS, GOLF_CART, HOUSE_POOLS, GOLF_CART_SPOTS, COURTYARD, GARDEN, CART_RING_RADIUS, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, ISLAND_DANCE_FLOOR, ISLAND_STAGE, ISLAND_TEMPO, insideLand, PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from '@game/shared';
 import { buildGolfCartModel, CART_TYRE } from './golf-cart-model';
-import { fountainWater, gardenParts, mainBuildingParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
+import { danceTiles, fountainWater, gardenParts, mainBuildingParts, stageParts, garageParts, PrivateIslandView, pathRibbon } from './private-island-view';
 import { isleParts } from './beach-shore';
 
 const meshesOf = (view: PrivateIslandView): THREE.Mesh[] => {
@@ -15,7 +15,7 @@ describe('the private island view', () => {
   it('draws the island\'s parts as one mesh and the pools\' water as another, all on the island', () => {
     const view = new PrivateIslandView(720);
     const meshes = meshesOf(view);
-    expect(meshes.map((m) => m.name)).toEqual(['private-island-ground', 'private-island-pools']);
+    expect(meshes.map((m) => m.name)).toEqual(['private-island-ground', 'private-island-pools', 'private-island-dance-floor', 'private-island-dance-floor']);
     const pos = meshes[0]!.geometry.getAttribute('position');
     expect(pos.count / 3).toBeLessThan(8000);
     for (let i = 0; i < pos.count; i++) expect(insideLand(PRIVATE_ISLAND, pos.getX(i), pos.getZ(i))).toBe(true);
@@ -123,5 +123,36 @@ describe('the private island view', () => {
     expect(b.max.z).toBeGreaterThan(COURTYARD.z - CART_RING_RADIUS - 1.3);
     expect(b.min.y).toBeGreaterThan(-0.01);
     expect(b.max.y).toBeGreaterThan(MAIN_ROOF + 2.5);
+  });
+
+  it('draws the stage over its plan and tiles the whole dance floor in two checkered sets', () => {
+    const b = new THREE.Box3();
+    for (const p of stageParts()) {
+      p.computeBoundingBox();
+      b.union(p.boundingBox!);
+    }
+    expect(b.min.x).toBeGreaterThan(ISLAND_STAGE.west - 0.3);
+    expect(b.max.x).toBeLessThan(ISLAND_DANCE_FLOOR.east + 0.01);
+    expect(b.max.y).toBeGreaterThan(ISLAND_STAGE.rise + 4.5);
+    const f = ISLAND_DANCE_FLOOR;
+    const [a, c] = danceTiles();
+    const tiles = (a.getAttribute('position').count + c.getAttribute('position').count) / 6;
+    expect(tiles).toBe(((f.east - f.west) / f.tile) * ((f.south - f.north) / f.tile));
+    expect(Math.abs(a.getAttribute('position').count - c.getAttribute('position').count)).toBeLessThanOrEqual(6);
+  });
+
+  it('flashes the dance floor\'s two sets in turn on the beat, and only while the island is near', () => {
+    const view = new PrivateIslandView(720);
+    const near = new THREE.Vector3(PRIVATE_ISLAND_CENTRE.x, 2, PRIVATE_ISLAND_CENTRE.z);
+    const beat = 60 / ISLAND_TEMPO;
+    view.update(near, beat * 1.01);
+    const [odd0, odd1] = view.tiles.map((m) => m.color.r);
+    view.update(near, beat * 2.01);
+    const [even0, even1] = view.tiles.map((m) => m.color.r);
+    expect(odd0).toBeGreaterThan(odd1!);
+    expect(even1).toBeGreaterThan(even0!);
+    view.update(new THREE.Vector3(PRIVATE_ISLAND_CENTRE.x - 2000, 2, PRIVATE_ISLAND_CENTRE.z), beat * 3.01);
+    expect(view.group.visible).toBe(false);
+    view.dispose();
   });
 });

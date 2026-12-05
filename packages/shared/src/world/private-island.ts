@@ -206,9 +206,9 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
   return [h.x + hw, h.x + hw + k, h.z - hd, h.z + hd];
 }
 
-/** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims, the garden and the main building. */
+/** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims, the garden, the main building and the stage. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics()];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -462,6 +462,58 @@ export function mainBuildingStatics(): StaticBox[] {
   const b = MAIN_BUILDING;
   const body: StaticBox = { x: (b.west + b.east) / 2, y: MAIN_ROOF / 2, z: (b.north + b.south) / 2, hx: (b.east - b.west) / 2, hy: MAIN_ROOF / 2, hz: (b.south - b.north) / 2 };
   return [body, ...parapetStatics(), ...mainStairStatics(), ...patioStatics()];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The stage and dance floor
+
+/**
+ * The open-air stage and dance floor at the west spoke's end: a raised stage on the west with the DJ's booth on it
+ * under a lighting truss, speaker stacks at its front corners, and a lit dance floor in front of it where the spoke
+ * arrives. The DJ plays original synthesized house music (client audio/club-music.ts) at ISLAND_TEMPO, on the world
+ * clock like the Beach Club's, and the floor's tiles flash on its beat.
+ */
+export const ISLAND_STAGE = { west: 352, east: 359, north: -472, south: -460, rise: 1.0 } as const;
+export const ISLAND_DANCE_FLOOR = { west: 361, east: 373, north: -474, south: -458, top: 0.08, tile: 1 } as const;
+/** The DJ's booth on the stage, facing east over the floor. */
+export const ISLAND_DJ_BOOTH = { west: 355.4, east: 356.4, north: -467.6, south: -464.4, height: 1.05 } as const;
+/** Where the music plays from: the DJ's decks. */
+export const ISLAND_DJ = { x: (ISLAND_DJ_BOOTH.west + ISLAND_DJ_BOOTH.east) / 2, z: (ISLAND_DJ_BOOTH.north + ISLAND_DJ_BOOTH.south) / 2, y: ISLAND_STAGE.rise + 1.4 } as const;
+export const ISLAND_TEMPO = 124;
+/** The stage's steps, up its back (west) half's south end: from the grass up to the stage's top. */
+export const ISLAND_STAGE_STEPS = { west: 352.6, east: 354.8, count: 4 } as const;
+/** The speaker stacks: one each side of the stage's front. */
+export const ISLAND_SPEAKERS: readonly { x: number; z: number }[] = [
+  { x: ISLAND_STAGE.east - 1, z: ISLAND_STAGE.north + 0.6 },
+  { x: ISLAND_STAGE.east - 1, z: ISLAND_STAGE.south - 0.6 },
+];
+export const ISLAND_SPEAKER = { half: 0.5, height: 2.2 } as const;
+/** The truss's four posts (at the stage's corners) and its height. */
+export const ISLAND_TRUSS = { height: 5, post: 0.15 } as const;
+
+export function danceStageStatics(): StaticBox[] {
+  const st = ISLAND_STAGE;
+  const f = ISLAND_DANCE_FLOOR;
+  const b = ISLAND_DJ_BOOTH;
+  const steps = ISLAND_STAGE_STEPS;
+  const rise = st.rise / steps.count;
+  const out: StaticBox[] = [
+    { x: (st.west + st.east) / 2, y: st.rise / 2, z: (st.north + st.south) / 2, hx: (st.east - st.west) / 2, hy: st.rise / 2, hz: (st.south - st.north) / 2 },
+    { x: (f.west + f.east) / 2, y: f.top / 2, z: (f.north + f.south) / 2, hx: (f.east - f.west) / 2, hy: f.top / 2, hz: (f.south - f.north) / 2 },
+    { x: (b.west + b.east) / 2, y: st.rise + b.height / 2, z: (b.north + b.south) / 2, hx: (b.east - b.west) / 2, hy: b.height / 2, hz: (b.south - b.north) / 2 },
+  ];
+  // The steps: each a run of 0.35 m south of the stage, the lowest furthest out.
+  for (let i = 1; i < steps.count; i++) {
+    const top = i * rise;
+    const z = st.south + (steps.count - i - 0.5) * 0.35;
+    out.push({ x: (steps.west + steps.east) / 2, y: top / 2, z, hx: (steps.east - steps.west) / 2, hy: top / 2, hz: 0.175 });
+  }
+  for (const s of ISLAND_SPEAKERS) out.push({ x: s.x, y: st.rise + ISLAND_SPEAKER.height / 2, z: s.z, hx: ISLAND_SPEAKER.half, hy: ISLAND_SPEAKER.height / 2, hz: ISLAND_SPEAKER.half });
+  for (const x of [st.west + 0.2, st.east - 0.2]) for (const z of [st.north + 0.2, st.south - 0.2]) {
+    // The front posts stand on the stage beside the speakers; the back ones too.
+    out.push({ x, y: st.rise + ISLAND_TRUSS.height / 2, z, hx: ISLAND_TRUSS.post, hy: ISLAND_TRUSS.height / 2, hz: ISLAND_TRUSS.post });
+  }
+  return out;
 }
 
 /** The island as a land: an isle, its bounds the outline's box, with the houses' pools cut into its ground. */

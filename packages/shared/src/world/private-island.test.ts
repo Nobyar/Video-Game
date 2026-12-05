@@ -7,7 +7,7 @@ import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
 import { seabedOutcrops } from '../seabed-outcrops';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, PRIVATE_ISLAND_LANDS } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS, CART_PATHS, CART_PATH_WIDTH, CART_RING_RADIUS, COURTYARD, BEACH_HOUSES, BEACH_HOUSE_EAVE, beachHouseDeck, CART_GARAGE, privateIslandStatics, HOUSE_POOLS, HOUSE_POOL_RIM, HOUSE_POOL_SURFACE, housePoolFloor, GARDEN, GARDEN_PALMS, GARDEN_BENCHES, gardenStatics, gardenHedges, MAIN_BUILDING, MAIN_ROOF, MAIN_STAIR, MAIN_LANDING, mainBuildingStatics, ISLAND_STAGE, ISLAND_DANCE_FLOOR, ISLAND_DJ, danceStageStatics, HOUSE_POOL_RIM as RIM, PRIVATE_ISLAND_LANDS } from './private-island';
 import { palmTrees } from './trees';
 import { isleField, ISLE_FIELD_STEP } from '../viaduct-physics';
 import { poolAt } from '../pools';
@@ -375,5 +375,49 @@ describe('Cayo Sereno, the private island', () => {
     physics.addCharacter(2, MAIN_BUILDING.east - 3, MAIN_ROOF, MAIN_BUILDING.south - 4);
     for (let i = 0; i < 80; i++) at = physics.moveCharacter(2, 0.08, 0);
     expect(at.x).toBeLessThan(MAIN_BUILDING.east);
+  });
+
+  it('puts the stage and dance floor at the west spoke\'s end, on the grass, clear of the houses and their pools', () => {
+    const st = ISLAND_STAGE;
+    const f = ISLAND_DANCE_FLOOR;
+    const coast = (x: number, z: number) => -polygonDistance(PRIVATE_ISLAND_OUTLINE, x, z);
+    const west = Math.min(st.west, f.west);
+    const east = Math.max(st.east, f.east);
+    const north = Math.min(st.north, f.north);
+    const south = Math.max(st.south + 1.5, f.south);
+    for (const [x, z] of [[west, north], [east, north], [west, south], [east, south]] as const) expect(coast(x, z)).toBeGreaterThan(9.5);
+    // The west spoke ends on the floor's east edge; the floor faces the stage.
+    const spoke = CART_PATHS[2]!.points.at(-1)!;
+    expect(spoke[0]).toBeGreaterThan(f.east - CART_PATH_WIDTH);
+    expect(spoke[1]).toBeGreaterThan(f.north);
+    expect(spoke[1]).toBeLessThan(f.south);
+    expect(st.east).toBeLessThan(f.west);
+    expect(ISLAND_DJ.x).toBeGreaterThan(st.west);
+    expect(ISLAND_DJ.x).toBeLessThan(st.east);
+    const clear = (x0: number, x1: number, z0: number, z1: number) => x1 < west || x0 > east || z1 < north || z0 > south;
+    for (const h of BEACH_HOUSES) expect(clear(h.x - h.w / 2 - 2, h.x + h.w / 2 + 2, h.z - h.d / 2 - 2, h.z + h.d / 2 + 2), h.id).toBe(true);
+    for (const p of HOUSE_POOLS) expect(clear(p.west - RIM, p.east + RIM, p.north - RIM, p.south + RIM), p.house).toBe(true);
+    for (const b of danceStageStatics()) {
+      expect(b.x - b.hx).toBeGreaterThan(west - 0.01);
+      expect(b.x + b.hx).toBeLessThan(east + 0.01);
+      expect(b.z - b.hz).toBeGreaterThan(north - 0.01);
+      expect(b.z + b.hz).toBeLessThan(south + 0.01);
+    }
+  });
+
+  it('lets a walker step onto the dance floor and climb the stage\'s steps', () => {
+    const physics = new PhysicsWorld({ ...world(), lands: [PRIVATE_ISLAND] });
+    const f = ISLAND_DANCE_FLOOR;
+    physics.addCharacter(1, f.east + 1.5, 0, (f.north + f.south) / 2);
+    let at = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 40; i++) at = physics.moveCharacter(1, -0.08, 0);
+    expect(at.x).toBeLessThan(f.east - 1);
+    expect(at.y).toBeCloseTo(f.top, 1);
+    physics.removeCharacter(1);
+    // Up the steps at the stage's south end, north onto the stage.
+    physics.addCharacter(2, 353.7, 0, ISLAND_STAGE.south + 2);
+    for (let i = 0; i < 60; i++) at = physics.moveCharacter(2, 0, -0.08);
+    expect(at.z).toBeLessThan(ISLAND_STAGE.south - 1);
+    expect(at.y).toBeCloseTo(ISLAND_STAGE.rise, 1);
   });
 });
