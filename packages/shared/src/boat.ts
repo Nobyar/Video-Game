@@ -187,7 +187,7 @@ export const RIB: BoatSpec = {
 };
 
 /**
- * The submarine (sub.ts): a 9.6 m three-seat submersible (the model at SUB_SCALE) with a clear dome forward and a ducted
+ * The submarine (sub.ts): a 9.6 m six-seat submersible (the model at SUB_SCALE) with a clear dome forward and a ducted
  * propeller astern. Slow for a boat (7 m/s, about 14 kn, reached in about five seconds) but it goes down. The box runs
  * from its keel to the top of its hatch tower, and from the dome to the back of the propeller's duct.
  */
