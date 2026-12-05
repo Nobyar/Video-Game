@@ -39,10 +39,15 @@ export const AIRPORT_ROADS: readonly Road[] = [
 /**
  * Isla Larga's coast, from the owner's drawing (islands-proposed-layout.svg) carried 1,207 m west when the crossing was
  * shortened by three quarters of a mile: an irregular island about 250 m across and 320 m long, its west shore at
- * x 4593 where the highway lands. The drawing's corners are the outline; seeded splits (as the far land's coasts)
+ * ISLA_X (the west shore) where the highway lands. The drawing's corners are the outline; seeded splits (as the far land's coasts)
  * make the shore wander like a real one.
  */
 const ISLA_SHIFT = -1207;
+/**
+ * The island's own x origin: its west shore, where the highway lands. Everything placed on the island (streets, districts,
+ * buildings, beaches) is measured from this, so moving the island (ISLA_SHIFT) carries the whole city with it.
+ */
+export const ISLA_X = 5800 + ISLA_SHIFT;
 const ISLA_DRAWN: readonly (readonly [number, number])[] = [
   [5879, -150], [5935, -163], [5982, -150], [6006, -135], [6024, -120], [6038, -85], [6050, -30], [6048, 15], [6037, 55],
   [6028, 110], [6034, 140], [5984, 150], [5920, 154], [5874, 135], [5835, 120], [5823, 90], [5810, 50], [5799, 5],
@@ -73,7 +78,7 @@ export const ISLA_LARGA: Land = {
 };
 
 /** Where the highway lands on Isla Larga: its west shore on the crossing's centre line. */
-export const ISLA_WEST_SHORE = 4593;
+export const ISLA_WEST_SHORE = ISLA_X;
 /** The crossing's centre line (z), which carries on as Isla Larga's boulevard. */
 export const CROSSING_Z = -9;
 
@@ -88,12 +93,12 @@ export const CROSSING_Z = -9;
 const BOULEVARD_WIDTH = 24.2;
 const BOULEVARD_LANE = 7.275;
 /** The first grid's avenues (x) and streets (z). */
-export const ISLA_AV_WEST = 4680;
-export const ISLA_AV_EAST = 4775;
+export const ISLA_AV_WEST = ISLA_X + 87;
+export const ISLA_AV_EAST = ISLA_X + 182;
 export const ISLA_ST_NORTH = -75;
 export const ISLA_ST_SOUTH = 60;
 /** The neighbourhood streets: the west avenue (x) and the north street (z). */
-export const ISLA_AV_SHORE = 4640;
+export const ISLA_AV_SHORE = ISLA_X + 47;
 export const ISLA_ST_FAR_NORTH = -120;
 /** Every Isla street but the boulevard is a 10 m two-laner. */
 export const ISLA_STREET_WIDTH = 10;
