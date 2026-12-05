@@ -73,7 +73,7 @@ Cayo Hierro, out in the Isla Larga crossing north of the highway (x 1400..1700, 
 
 1. The island and its port: quays, a dredged battleship berth, gantry cranes, warehouses, headquarters, a container yard and a helipad; map marker. **Built** (`shared/world/naval-port.ts`, `client/src/naval-port-view.ts`).
 2. A battleship moored at the south quay that players can walk aboard and explore: decks, turrets, the bridge and rooms below. **Built** (`shared/world/battleship.ts`, `client/src/battleship-view.ts`).
-3. Patrol gunboats at the east quay: a new boat with a bow-mounted .50 cal that a second player works while another drives.
+3. Patrol gunboats at the east quay: a new boat with a bow-mounted .50 cal that a second player works while another drives. **Built** (`shared/deck-guns.ts`, `shared/boat.ts` GUNBOAT, `client/src/gunboat-model.ts`).
 
 ## Lessons from the first attempt (on `fork-before-rebase`)
 

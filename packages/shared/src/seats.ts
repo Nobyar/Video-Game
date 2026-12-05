@@ -1,5 +1,6 @@
 import { aircraftSpec, isAircraft } from './aircraft';
 import { doorGun } from './door-guns';
+import { deckGun } from './deck-guns';
 import { isHumvee, isTank } from './armor';
 import { isHimars } from './himars';
 import { boatSpec, isBoat, VehicleModel } from './boat';
@@ -58,6 +59,14 @@ const BOAT_SEATS: Readonly<Record<number, readonly SeatPoint[]>> = {
     { kind: 'seat', at: [0.75, -1.3, -0.9 + SUB_ROW] },
     { kind: 'seat', at: [-0.75, -1.3, -0.9 + SUB_ROW * 2] },
   ],
+  // The gunboat: the helmsman at the console amidships, the gunner standing behind the .50 cal on the foredeck
+  // (deck-guns.ts), and two crew at the stern rail.
+  [VehicleModel.Gunboat]: [
+    { kind: 'stand', at: [0, 0.45, 0.6] },
+    { kind: 'stand', at: [0, 0.5, -2.55] },
+    { kind: 'stand', at: [-0.7, 0.45, 3.6] },
+    { kind: 'stand', at: [0.7, 0.45, 3.6] },
+  ],
   [VehicleModel.Rib]: [
     { kind: 'stand', at: [0, -0.1, 1.45] },
     { kind: 'stand', at: [-0.42, -0.1, 2.35] },
@@ -108,6 +117,7 @@ export const seatKeys = (v: Pick<VehicleState, 'id' | 'model' | 'police'>): bool
 export function seatName(v: Pick<VehicleState, 'id' | 'model' | 'police'>, seat: number): string {
   if (isAircraft(v) && v.model === VehicleModel.BlackHawk) return BLACK_HAWK_SEAT_NAMES[seat] ?? 'Cabin';
   if (seat === 0) return isAircraft(v) ? 'Pilot' : isBoat(v) ? 'Helm' : 'Driver';
+  if (deckGun(v, seat)) return 'Gunner';
   return 'Passenger';
 }
 
@@ -118,8 +128,11 @@ function boatSeats(v: Pick<VehicleState, 'model'>): readonly SeatPoint[] {
   return BOAT_SEATS[v.model ?? VehicleModel.Paloma] ?? BOAT_SEATS[VehicleModel.Paloma]!;
 }
 
-/** Seats boarding fills first, nearest first among them: the Black Hawk's door gunners'. */
-export const preferredSeat = (v: Pick<VehicleState, 'model'>, seat: number): boolean => doorGun(v, seat) !== null;
+/** Seats boarding fills first, nearest first among them: the Black Hawk's door gunners', the gunboat's deck gunner's. */
+export const preferredSeat = (v: Pick<VehicleState, 'model'>, seat: number): boolean => gunnerSeat(v, seat);
+
+/** Whether seat `seat` works a gun that turns to its occupant's aim (a door gun or a deck gun): they face their aim. */
+export const gunnerSeat = (v: Pick<VehicleState, 'model'>, seat: number | undefined): boolean => doorGun(v, seat) !== null || deckGun(v, seat) !== null;
 
 /** How many seats a vehicle has, the driver's included. A police boat carries its crew only: just the helm. */
 export function seatCount(v: Pick<VehicleState, 'id' | 'model' | 'police'>): number {

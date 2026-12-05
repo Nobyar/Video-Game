@@ -2,7 +2,7 @@ import { clearOfLuceroDoor, LUCERO_CARS } from './club-lucero';
 import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
-import { NAVAL_PORT_LANDS } from './naval-port';
+import { GUNBOAT_BERTHS, NAVAL_PORT_LANDS } from './naval-port';
 import { AIRPORT_FORECOURT_ROADS, AIRPORT_RAMP_VIADUCTS, AIRPORT_RAMPS } from './airport-interchange';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Mooring, type Pose, type Road } from './block';
@@ -240,6 +240,8 @@ export const CITY: BlockLayout = {
     ...MARE_BERTHS,
     // The submarine at the jetty head (SUB_BERTHS), last so no other boat's id moves.
     ...SUB_BERTHS,
+    // The naval port's patrol gunboats at its east quay (GUNBOAT_BERTHS), after the sub.
+    ...GUNBOAT_BERTHS,
   ],
   // The crossing's islands light their own streets, after the city's (whose lamps, and the street furniture rolled
   // beside them, keep their places).
