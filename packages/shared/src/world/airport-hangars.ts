@@ -4,8 +4,10 @@ import { AIRPORT_APRON_Z, AIRPORT_ISLAND } from './isla-larga';
 /**
  * The airport's airline hangars: four maintenance sheds in a row on the apron's west half, north of the apron road,
  * each an airline's own with its name and mark over the door. Plan (metres, x east, z south): a hangar is 64 wide and
- * 30 deep, its back to the island's north shore and its door (44 wide, 9.5 high, always open) looking south over the
- * apron road to the runway. A walker, a car or a taxiing aircraft that fits the door goes straight in.
+ * 36 deep, its back to the island's north shore and its door (44 wide, 13.5 high, always open) looking south over the
+ * apron road to the runway. Sized for a narrow-body airliner (AIRLINER_ENVELOPE, a 737-700's): it parks inside nose
+ * to the door with room all round, and taxis straight out under the door's head. A walker, a car or a taxiing
+ * aircraft that fits the door goes straight in.
  *
  * Everything solid is a collider (airlineHangarStatics), so the server, prediction and bullets agree on it; the client draws
  * the same parts (client airport-hangars-view.ts). The airlines are the airport's own invented carriers; their marks
@@ -13,18 +15,24 @@ import { AIRPORT_APRON_Z, AIRPORT_ISLAND } from './isla-larga';
  */
 export const AIRLINE_HANGAR = {
   width: 64,
-  north: AIRPORT_ISLAND.north + 10,
+  north: AIRPORT_ISLAND.north + 4,
   south: AIRPORT_ISLAND.north + 40,
   /** Wall thickness, the eaves' height and the ridge's (the gable above the eaves is drawn, and under the roof slab's collider). */
   wall: 0.5,
-  eave: 11,
-  ridge: 15,
+  eave: 15,
+  ridge: 19,
   /** The door in the south wall: its width (centred) and its head. */
   door: 44,
-  doorHead: 9.5,
+  doorHead: 13.5,
   /** The roof slab's thickness (collision; the drawn roof is a shallow gable over it). */
   roof: 0.5,
 } as const;
+
+/**
+ * The aircraft a hangar is built to take: a narrow-body twinjet the size of a 737-700 (33.6 m long, 34.3 m across the
+ * winglets, 12.5 m to the top of the fin). The hangars' depth, door and head are checked against it.
+ */
+export const AIRLINER_ENVELOPE = { length: 33.6, span: 34.3, height: 12.5 } as const;
 
 export interface AirlineHangar {
   /** The airline's name as painted over the door. */

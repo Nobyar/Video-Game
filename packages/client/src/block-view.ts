@@ -322,9 +322,9 @@ export function airportPavement(): Rect[] {
   return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
 }
 
-/** The apron: concrete between the island's north edge and the apron road, where the terminal and hangars will stand. */
+/** The apron: concrete between the island's north edge and the apron road, under the terminal and the hangars' floors. */
 export function airportApron(): Rect[] {
-  return [[AIRPORT_ISLAND.west + 20, AIRPORT_ISLAND.east - 10, AIRPORT_ISLAND.north + 6, AIRPORT_APRON_Z - 5]];
+  return [[AIRPORT_ISLAND.west + 20, AIRPORT_ISLAND.east - 10, AIRPORT_ISLAND.north + 3, AIRPORT_APRON_Z - 5]];
 }
 
 /** The airport island's grass: all of it but the apron (side by side, not overlapping, so they can't flicker). */
