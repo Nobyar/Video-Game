@@ -21,7 +21,7 @@ export const ISLA_DOWNTOWN: Area = { west: ISLA_AV_WEST + 5, east: ISLA_AV_EAST 
 /** South of the grid's south street: the sports complex and its fields. */
 export const ISLA_SPORTS: Area = { west: ISLA_AV_SHORE - 40, east: ISLA_AV_EAST + 60, north: ISLA_ST_SOUTH + 5, south: 200 };
 /** East of the east avenue: the beach, the boardwalk and the casinos and resorts along it. */
-export const ISLA_EAST_SHORE: Area = { west: ISLA_AV_EAST + 5, east: 4900, north: ISLA_ST_NORTH - 5, south: 200 };
+export const ISLA_EAST_SHORE: Area = { west: ISLA_AV_EAST + 5, east: 4900, north: ISLA_ST_NORTH - 5, south: ISLA_ST_SOUTH + 5 };
 /** The boulevard's west end, west of the shore avenue: under the highway's landing. */
 export const ISLA_LANDING: Area = { west: ISLA_WEST_SHORE - 20, east: ISLA_AV_SHORE - 5, north: CROSSING_Z - 35, south: CROSSING_Z + 35 };
 
