@@ -1,4 +1,5 @@
 import type { StaticBox } from '../casino/geometry';
+import { VehicleModel } from '../boat';
 import { AIRPORT_RUNWAY } from './isla-larga';
 
 /**
@@ -161,3 +162,12 @@ export function jetHangarBoxes(): StaticBox[] {
 export function jetCenterStatics(): StaticBox[] {
   return [...jetLoungeBoxes(), ...jetHangarBoxes()];
 }
+
+/**
+ * The private jets parked on the stands (aircraft.ts PRIVATE_JET), nose to the runway: four of the five stands, the
+ * one east of the link left free for a jet coming back. They respawn on their stands like every aircraft.
+ */
+export const PRIVATE_JETS: readonly { x: number; z: number; yaw: number; model: number }[] = [0, 1, 3, 4].map((i) => {
+  const s = JET_STANDS[i]!;
+  return { x: s.x, z: s.z, yaw: s.yaw, model: VehicleModel.PrivateJet };
+});
