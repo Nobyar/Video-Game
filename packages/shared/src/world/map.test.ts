@@ -13,8 +13,9 @@ describe('map places', () => {
   const find = (id: string) => pois.find((p) => p.id === id)!;
 
   it('marks the military base only in its own rooms, on the island', () => {
-    expect(pois.some((p) => p.kind === PoiKind.Base)).toBe(false);
-    const base = mapPois(CITY_WITH_BASE).find((p) => p.kind === PoiKind.Base)!;
+    // (The naval port out in the crossing is a base too, in every room: naval-port.test.ts.)
+    expect(pois.some((p) => p.kind === PoiKind.Base && p.id === 'military-base')).toBe(false);
+    const base = mapPois(CITY_WITH_BASE).find((p) => p.kind === PoiKind.Base && p.id === 'military-base')!;
     expect(onLand({ lands: [MILITARY_ISLAND] }, base.x, base.z)).toBe(true);
   });
 

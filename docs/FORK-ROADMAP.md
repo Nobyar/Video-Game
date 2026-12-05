@@ -67,6 +67,14 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 13. Big-yacht docks and a yacht.
 14. A mouth of the Blackwater Caves on one side.
 
+### D. Naval port island (boat or air only)
+
+Cayo Hierro, out in the Isla Larga crossing north of the highway (x 1400..1700, z -500..-340), with no bridge.
+
+1. The island and its port: quays, a dredged battleship berth, gantry cranes, warehouses, headquarters, a container yard and a helipad; map marker. **Built** (`shared/world/naval-port.ts`, `client/src/naval-port-view.ts`).
+2. A battleship moored at the south quay that players can walk aboard and explore: decks, turrets, the bridge and rooms below.
+3. Patrol gunboats at the east quay: a new boat with a bow-mounted .50 cal that a second player works while another drives.
+
 ## Lessons from the first attempt (on `fork-before-rebase`)
 
 - Anything merged into the city's big meshes is drawn in every view. New districts need their own meshes with a distance range, or Low's triangle budgets fail from across the bay.
