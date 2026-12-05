@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
 import { BAY_BOUNDS, beachProfile, carGround, onLandOrWall, seabedY, WATER_LEVEL } from '../water';
 import { CITY } from './city';
+import { islaStatics } from './isla-city';
 import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../index';
 import { ISLA_LARGA, ISLA_OUTLINE, ISLA_WEST_SHORE, ISLA_ROADS, CROSSING_Z, ISLA_AV_SHORE, ISLA_ST_FAR_NORTH } from './isla-larga';
 
@@ -51,6 +52,8 @@ describe('Isla Larga', () => {
         const [x, z] = [(ax + bx) / 2 + nx * o, (az + bz) / 2 + nz * o];
         const want = o < 0 ? 0 : beachProfile(Math.max(0, polygonDistance(ISLA_OUTLINE, x, z)));
         expect(o < 0 ? carGround(lands, x, z).y : seabedY(lands, x, z)).toBeCloseTo(want, 6);
+        // Not where one of the island's buildings stands over the ground.
+        if (islaStatics().some((b) => Math.abs(x - b.x) < b.hx + 1 && Math.abs(z - b.z) < b.hz + 1)) continue;
         physics.addCharacter(id, x, 4, z);
         const drop = physics.groundBelow(id, 30)!;
         expect(Math.abs(4 - drop - want), `${k} ${o}`).toBeLessThan(0.35);
