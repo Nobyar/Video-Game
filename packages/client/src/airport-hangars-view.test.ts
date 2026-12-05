@@ -51,6 +51,23 @@ describe('the airport hangars view', () => {
     });
   });
 
+  it('paints Shiett Airlines yellow on every coloured part of its hangar', () => {
+    expect(AIRPORT_HANGARS[0]!.airline).toBe('Shiett Airlines');
+    const l = LIVERIES[0]!;
+    const hsl = { h: 0, s: 0, l: 0 };
+    for (const c of [new THREE.Color(l.ground), new THREE.Color(l.accent), new THREE.Color(l.stripe)]) {
+      c.getHSL(hsl, THREE.SRGBColorSpace);
+      // Yellow: a hue between amber and lemon, well saturated and bright.
+      expect(hsl.h * 360).toBeGreaterThan(40);
+      expect(hsl.h * 360).toBeLessThan(60);
+      expect(hsl.s).toBeGreaterThan(0.7);
+      expect(hsl.l).toBeGreaterThan(0.45);
+    }
+    // Its lettering stays dark against the yellow, so the name reads.
+    new THREE.Color(l.ink).getHSL(hsl, THREE.SRGBColorSpace);
+    expect(hsl.l).toBeLessThan(0.2);
+  });
+
   it('hides past its draw distance from the row and shows inside it', () => {
     const view = new AirportHangarsView(false, 300);
     view.update(new THREE.Vector3(AIRLINE_HANGAR_ROW.west - 301, 2, AIRLINE_HANGAR.south));
