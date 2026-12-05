@@ -208,7 +208,7 @@ export function beachHouseDeck(h: BeachHouse): [number, number, number, number] 
 
 /** Every solid on the island, for physics: the cart garage, the beach houses, the pools' rims, the garden, the main building and the stage. */
 export function privateIslandStatics(): StaticBox[] {
-  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics()];
+  return [...cartGarageStatics(), ...BEACH_HOUSES.flatMap(beachHouseStatics), ...HOUSE_POOLS.flatMap(housePoolRim), ...gardenStatics(), ...mainBuildingStatics(), ...danceStageStatics(), ...islandBarStatics()];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -514,6 +514,32 @@ export function danceStageStatics(): StaticBox[] {
     out.push({ x, y: st.rise + ISLAND_TRUSS.height / 2, z, hx: ISLAND_TRUSS.post, hy: ISLAND_TRUSS.height / 2, hz: ISLAND_TRUSS.post });
   }
   return out;
+}
+
+/**
+ * The beach bar beside the dance floor, on its north side: a counter facing south over the floor, the bartender
+ * behind it and stools-free standing room in front for the patrons.
+ */
+export const ISLAND_BAR = { west: 363, east: 371, north: -478.6, south: -477.6, height: 1.1 } as const;
+
+/** The bar's shade: a canvas roof on four posts over the counter and the bartender (its corners and height). */
+export const ISLAND_BAR_SHADE = { west: ISLAND_BAR.west - 0.5, east: ISLAND_BAR.east + 0.5, north: ISLAND_BAR.north - 2, south: ISLAND_BAR.south + 1.6, height: 3 } as const;
+
+/** The counter and the shade's four posts. */
+export function islandBarStatics(): StaticBox[] {
+  const b = ISLAND_BAR;
+  const sh = ISLAND_BAR_SHADE;
+  const posts = [sh.west, sh.east].flatMap((x) => [sh.north, sh.south].map((z): StaticBox => ({ x, y: sh.height / 2, z, hx: 0.1, hy: sh.height / 2, hz: 0.1 })));
+  return [{ x: (b.west + b.east) / 2, y: b.height / 2, z: (b.north + b.south) / 2, hx: (b.east - b.west) / 2, hy: b.height / 2, hz: (b.south - b.north) / 2 }, ...posts];
+}
+
+/** The floor's height at (x, z) where it isn't the grass: on the stage or the dance floor (null elsewhere). */
+export function islandFloor(x: number, z: number): number | null {
+  const st = ISLAND_STAGE;
+  if (x >= st.west && x <= st.east && z >= st.north && z <= st.south) return st.rise;
+  const f = ISLAND_DANCE_FLOOR;
+  if (x >= f.west && x <= f.east && z >= f.north && z <= f.south) return f.top;
+  return null;
 }
 
 /** The island as a land: an isle, its bounds the outline's box, with the houses' pools cut into its ground. */

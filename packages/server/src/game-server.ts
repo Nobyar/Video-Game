@@ -9,6 +9,7 @@ import { warmUp } from './warmup';
 import { Room } from './room';
 import { BeachClub } from './beach-club';
 import { LuceroCrowd } from './club-lucero';
+import { IslandCrowd } from './island-crowd';
 import { DEFAULT_ROOM_OPTIONS, RoomManager, type RoomSlot } from './room-manager';
 import { createStaticHandler } from './static';
 import type { AccountService } from './accounts/service';
@@ -203,15 +204,17 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     // The Beach Club's party and Club Lucero's people go only to players near enough to see them: the rest get the snapshot without them.
     const party = room.beachClub ? new Set(room.beachClub.partiers().map((p) => p.id)) : null;
     const lucero = new Set(room.luceroCrowd.present());
+    const island = new Set(room.islandCrowd.present());
     const pedsAway: Record<string, PedSnapshot[]> = {};
     const pedsFor = (id: number): PedSnapshot[] => {
       const p = room.sim.players.get(id);
       if (!p) return peds;
       const noParty = !!party && !BeachClub.seesParty(p.x, p.z);
       const noLucero = lucero.size > 0 && !LuceroCrowd.sees(p.x, p.z);
-      if (!noParty && !noLucero) return peds;
-      const key = `${noParty ? 1 : 0}${noLucero ? 1 : 0}`;
-      return (pedsAway[key] ??= peds.filter((q) => !(noParty && party!.has(q.id)) && !(noLucero && lucero.has(q.id))));
+      const noIsland = island.size > 0 && !IslandCrowd.sees(p.x, p.z);
+      if (!noParty && !noLucero && !noIsland) return peds;
+      const key = `${noParty ? 1 : 0}${noLucero ? 1 : 0}${noIsland ? 1 : 0}`;
+      return (pedsAway[key] ??= peds.filter((q) => !(noParty && party!.has(q.id)) && !(noLucero && lucero.has(q.id)) && !(noIsland && island.has(q.id))));
     };
     const swings = room.combat.takeSwings();
     const pickups = room.pickups.list();

@@ -86,6 +86,7 @@ import { ArmoredTruck } from './armored-truck';
 import { Market } from './market';
 import { LanternCafe } from './lantern-cafe';
 import { LuceroCrowd } from './club-lucero';
+import { IslandCrowd } from './island-crowd';
 import { Basketball } from './basketball';
 import { Volleyball } from './volleyball';
 import { SkatePark } from './skate-park';
@@ -259,6 +260,7 @@ export class Room {
   /** Caffè Lanterna's barista, scooper and customer. */
   readonly cafe: LanternCafe;
   readonly luceroCrowd: LuceroCrowd;
+  readonly islandCrowd: IslandCrowd;
   readonly clerks: ShopClerks;
   /** Gear players own and wear (the scuba set). */
   readonly gear: Gear;
@@ -584,15 +586,17 @@ export class Room {
       pay: (id, amount, reason) => this.economy.pay(id, amount, reason),
     });
     this.cafe = new LanternCafe(this.sim, { post: (x, z, yaw, look) => this.peds.post(x, z, yaw, look), isAlive: (id) => this.peds.isAlive(id) });
-    this.luceroCrowd = new LuceroCrowd(this.sim, {
-      postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
-      stage: (id, x, z, yaw, speed, act, y, stance) => this.peds.stage(id, x, z, yaw, speed, act, y, stance),
-      hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
-      fright: (id, tick) => this.peds.fright(id, tick),
-      where: (id) => this.peds.partierAt(id),
-      isAlive: (id) => this.peds.isAlive(id),
+    const crowdHooks = {
+      postPartier: (x: number, z: number, yaw: number, look: number, y: number) => this.peds.postPartier(x, z, yaw, look, y),
+      stage: (id: number, x: number, z: number, yaw: number, speed: number, act: number, y: number, stance?: number) => this.peds.stage(id, x, z, yaw, speed, act, y, stance),
+      hunker: (id: number, tick: number, ticks: number) => this.peds.hunker(id, tick, ticks),
+      fright: (id: number, tick: number) => this.peds.fright(id, tick),
+      where: (id: number) => this.peds.partierAt(id),
+      isAlive: (id: number) => this.peds.isAlive(id),
       players: () => this.sim.players.values(),
-    });
+    };
+    this.luceroCrowd = new LuceroCrowd(this.sim, crowdHooks);
+    this.islandCrowd = new IslandCrowd(this.sim, crowdHooks);
     this.clerks = new ShopClerks(this.sim, {
       postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
       stage: (id, x, z, yaw, speed, act, y, stance) => this.peds.stage(id, x, z, yaw, speed, act, y, stance),
@@ -968,6 +972,7 @@ export class Room {
     this.volleyball?.step(this.tick);
     this.beachClub?.step(this.tick);
     this.luceroCrowd.step(this.tick);
+    this.islandCrowd.step(this.tick);
     this.clerks.step(this.tick);
     this.skatePark?.step(this.tick);
     this.bank.step(this.tick);
