@@ -60,7 +60,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 6. Pools. **Built**: four 4 x 6 m swimming pools beside the houses with room for one (`HOUSE_POOLS`), cut into the isle's heightfield (`Land.pits`, on its grid so the walls are sheer), with treads, a stone rim, and water you wade and swim in (`SWIM_POOLS`).
 7. Central courtyard garden. **Built**: inside the cart ring, a paved round plaza with a two-tier stone fountain, a clipped hedge with a gap and walkway for every spoke, flower beds, four benches and eight royal palms (`GARDEN`, `gardenStatics`, `GARDEN_PALMS` in the city's palms).
 8. Main building with a rooftop patio. **Built**: two white storeys north of the garden with a glass front and an entrance canopy, an open stair up the east side to a teak roof patio behind a parapet, with a pergola, a bar and loungers looking over the garden (`MAIN_BUILDING`, `mainBuildingStatics`); solid from outside, no walk-in yet.
-9. Stage and dance floor with a DJ and house music.
+9. Stage and dance floor with a DJ and house music. **Built**: at the west spoke's end, a raised stage under a lighting truss with the DJ's booth, speaker stacks and steps up its back, and a lit dance floor whose tiles flash on the beat. The DJ plays original synthesized house music at 124 BPM on the world clock, like the Beach Club's (`ISLAND_STAGE`, `ISLAND_DANCE_FLOOR`, `ISLAND_DJ`; client `audio/club-music.ts`).
 10. Dancing crowd, and the bar with its patrons.
 11. Casino building.
 12. Casino games inside.

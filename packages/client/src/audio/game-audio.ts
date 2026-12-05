@@ -1,4 +1,4 @@
-import { CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent } from '@game/shared';
+import { CLUB_DJ, CLUB_TEMPO, ISLAND_DJ, ISLAND_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent } from '@game/shared';
 import { Chain, type Bus } from './chain';
 import { robotSlot } from './robot-cadence';
 import { ClubMusic } from './club-music';
@@ -247,6 +247,8 @@ export class GameAudio {
   /** Only where the page can't set its own audio session: see keep-alive.ts. */
   private keepAlive = hasAudioSession() ? null : new SilentKeepAlive();
   private club: ClubMusic | null = null;
+  /** Cayo Sereno's DJ: the synthesized house loop, on the same world clock. */
+  private islandClub: ClubMusic | null = null;
   private ambience: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private listener: Listener | null = null;
   private indoors = false;
@@ -366,6 +368,7 @@ export class GameAudio {
     // The club streams the same songs as the car radio, scheduled from the world clock; no durations means the house loop.
     const playlist = manifest.music.every((m) => m.duration && m.duration > 0) ? manifest.music.map((m) => ({ url: AUDIO_BASE + m.file, duration: m.duration! })) : [];
     this.club = new ClubMusic(this.bus, CLUB_TEMPO, CLUB_DJ, 0.9, playlist);
+    this.islandClub = new ClubMusic(this.bus, ISLAND_TEMPO, ISLAND_DJ, 0.85);
     this.horns = new HornSounds(this.bus);
     this.radio = new Radio(this.ctx, this.master!, manifest.music.map((m) => ({ id: m.id, url: AUDIO_BASE + m.file })));
     await this.bank.load(SOUND_NAMES);
@@ -1222,7 +1225,10 @@ export class GameAudio {
     this.sirens?.update(frame.cars, frame.listener);
     this.horns?.update(frame.cars, frame.listener, this.ctx?.currentTime ?? 0);
     this.radio?.setOn(driving && this.station !== RADIO_OFF);
-    if (frame.clock !== undefined) this.club?.update(frame.listener, frame.clock);
+    if (frame.clock !== undefined) {
+      this.club?.update(frame.listener, frame.clock);
+      this.islandClub?.update(frame.listener, frame.clock);
+    }
     this.crashes(frame);
   }
 
@@ -1311,6 +1317,7 @@ export class GameAudio {
     this.horns?.dispose();
     this.radio?.dispose();
     this.club?.dispose();
+    this.islandClub?.dispose();
     try { this.ambience?.src.stop(); } catch { /* not started */ }
     this.ambience?.src.disconnect();
     this.ambience?.gain.disconnect();

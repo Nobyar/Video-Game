@@ -6101,7 +6101,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     diveView.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
-    islandView?.update(camera.position);
+    islandView?.update(camera.position, (estimatedTick - INTERP_DELAY_TICKS) * TICK_DT);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
