@@ -9,6 +9,8 @@ import type { Kit } from './kit/kit-view';
 import type { Placement } from './kit/plan';
 
 export const PALM_MODEL = 'marina-palm';
+/** How far (m) the camera moves before the signals in range are picked again, and the slack past the range they keep. */
+const SIGNAL_REPICK = 20;
 /** The same palm with about 40% of its fronds, drawn past the tier's `palmNear`. */
 export const PALM_FAR_MODEL = 'marina-palm-far';
 /** The same palm with about 12% of its fronds (1,073 triangles), drawn past the tier's `palmDistant` (Low only). */
@@ -67,6 +69,11 @@ export class StreetProps {
   private readonly lastView = new THREE.Matrix4();
   /** The signals: one instanced mesh per kit material, and each signal's standing matrix. */
   private signals: { meshes: THREE.InstancedMesh[]; rest: THREE.Matrix4[]; lit: THREE.InstancedBufferAttribute | null } = { meshes: [], rest: [], lit: null };
+  /**
+   * Picking the signals by range (`streetPropRange`): each signal's drawn matrix and phase group, whether it has power,
+   * the instance slot it is drawn in (-1 out of range), and where the camera was at the last pick.
+   */
+  private signalState: { current: THREE.Matrix4[]; group: number[]; power: number[]; slot: number[]; at: THREE.Vector2; dirty: boolean } = { current: [], group: [], power: [], slot: [], at: new THREE.Vector2(1e9, 1e9), dirty: true };
   /** Knocked palms waiting for the palm model (placed as it loads). */
   private pendingPalms = new Map<number, FallPose>();
   /** Each palm's standing pose (before the sub-mesh's own transform). */
@@ -79,7 +86,7 @@ export class StreetProps {
   private readonly at = new THREE.Vector3();
   private readonly size = new THREE.Vector3();
 
-  constructor(kit: Kit, layout: BlockLayout, private quality: { propShadows: boolean; palmRange: number; palmNear: number; palmDistant: number }) {
+  constructor(kit: Kit, layout: BlockLayout, private quality: { propShadows: boolean; palmRange: number; palmNear: number; palmDistant: number; streetPropRange?: number }) {
     this.group.name = 'street-props';
     const signals = signalPoses(layout);
     if (signals.length) {
@@ -91,6 +98,10 @@ export class StreetProps {
       this.signals.lit = lit;
       const up = new THREE.Vector3(0, 1, 0);
       this.signals.rest = signals.map((s) => new THREE.Matrix4().compose(new THREE.Vector3(s.x, 0, s.z), new THREE.Quaternion().setFromAxisAngle(up, s.yaw), new THREE.Vector3(1, 1, 1)));
+      this.signalState.current = this.signals.rest.map((m) => m.clone());
+      this.signalState.group = signals.map((s) => s.group);
+      this.signalState.power = signals.map(() => 1);
+      this.signalState.slot = signals.map((_, i) => i);
       // The three lamps share one mesh (one draw, not three): each vertex knows its lamp (0 red, 1 amber, 2 green).
       const lamps = ['signal-red', 'signal-amber', 'signal-green'];
       const state = instancedBufferAttribute(lit, 'vec2' as const);
@@ -143,6 +154,14 @@ export class StreetProps {
     const rest = this.signals.rest[i];
     if (!rest || !this.signals.lit) return;
     const m = pose ? this.scratch.compose(this.at.set(pose.x, pose.y, pose.z), this.turn.set(pose.qx, pose.qy, pose.qz, pose.qw), this.size.set(1, 1, 1)) : rest;
+    const state = this.signalState;
+    state.current[i]!.copy(m);
+    state.power[i] = pose ? 0 : 1;
+    // Picked by range: the next cull redraws the set with this signal where it now stands.
+    if (this.signalsLimited) {
+      state.dirty = true;
+      return;
+    }
     for (const mesh of this.signals.meshes) {
       mesh.setMatrixAt(i, m);
       mesh.instanceMatrix.needsUpdate = true;
@@ -153,11 +172,48 @@ export class StreetProps {
     this.signals.lit.needsUpdate = true;
   }
 
+  private get signalsLimited(): boolean {
+    return Number.isFinite(this.quality.streetPropRange ?? Infinity);
+  }
+
+  /**
+   * Draws only the signals within `streetPropRange` of (x, z) (Low: 300 m, not all 228 on the map, 146 of them on Cayo
+   * Pilar). Re-picked once the camera has moved 20 m (with 20 m of slack, so none blinks at the edge) or a signal was
+   * knocked. Call once a frame; does nothing with no range.
+   */
+  cullSignals(x: number, z: number): void {
+    const state = this.signalState;
+    const lit = this.signals.lit;
+    if (!this.signalsLimited || !lit) return;
+    if (!state.dirty && Math.hypot(x - state.at.x, z - state.at.y) < SIGNAL_REPICK) return;
+    state.dirty = false;
+    state.at.set(x, z);
+    const reach = this.quality.streetPropRange! + SIGNAL_REPICK;
+    let n = 0;
+    for (let i = 0; i < state.current.length; i++) {
+      const rest = this.signals.rest[i]!.elements;
+      if (Math.hypot(rest[12]! - x, rest[14]! - z) > reach) {
+        state.slot[i] = -1;
+        continue;
+      }
+      for (const mesh of this.signals.meshes) mesh.setMatrixAt(n, state.current[i]!);
+      lit.setXY(n, state.group[i]!, state.power[i]!);
+      state.slot[i] = n++;
+    }
+    for (const mesh of this.signals.meshes) {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingSphere = null;
+    }
+    lit.needsUpdate = true;
+  }
+
   /** Whether signal `i` is drawn standing (tests). */
   signalStanding(i: number): boolean {
     const mesh = this.signals.meshes[0];
-    if (!mesh) return false;
-    mesh.getMatrixAt(i, this.scratch);
+    const slot = this.signalState.slot[i] ?? -1;
+    if (!mesh || slot < 0) return false;
+    mesh.getMatrixAt(slot, this.scratch);
     return this.scratch.elements[5]! > 0.9;
   }
 

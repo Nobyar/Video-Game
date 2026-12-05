@@ -545,7 +545,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const world = new World(renderer, profile);
   // Not over a bridge: its own lamp posts stand on its parapets (water/causeway.ts). The same list the knockable
   // lamp props come from, so lamp prop ids index these instances.
-  const lamps = new StreetLights(streetLamps(layout), profile.streetLights, profile.shadowsSoft, CLUB_LAMPS);
+  const lamps = new StreetLights(streetLamps(layout), profile.streetLights, profile.shadowsSoft, CLUB_LAMPS, profile.streetPropRange);
   lamps.group.name = 'street-lamps';
   world.scene.add(lamps.group);
   // Point lights come and go (interiors, light bars, flashes); the scene only ever holds this fixed set (light-pool.ts).
@@ -5868,6 +5868,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const truckShown = truckCar && truckWhy.shown && truckWhy.cab ? fleet.bodyMatrix(truckCar, truckBody) : null;
     truckView.update(hideTraffic ? null : truckShown, truckState?.phase === TruckPhase.Open, truckState?.bags ?? 0, frameDt);
     props?.cullPalms(camera);
+    // Low: only the lamp posts and signals near the camera (streetPropRange).
+    props?.cullSignals(camera.position.x, camera.position.z);
+    lamps.cull(camera.position.x, camera.position.z);
     // Hulls are drawn round the viewer: the screenshot camera's target when it's set, like the streamed cells.
     tankRide.apply(armorPoses, carPoses, frameDt);
     armorView.update(armorPoses, frameDt);
