@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_ROW, airlineHangarBoxes, type AirlineHangar } from '@game/shared';
+import { AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_ROW, airlineHangarBoxes, HANGAR_EAVES_OUT, type AirlineHangar } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
@@ -65,7 +65,7 @@ export function hangarParts(h: AirlineHangar, livery: number): THREE.BufferGeome
   // The roof: two pitches from the eaves up to a ridge along the hangar's depth, oversailing the walls, and a gable
   // each end closing them.
   const rise = ridge - eave - roof;
-  const half = width / 2 + 0.8;
+  const half = width / 2 + HANGAR_EAVES_OUT;
   const slope = Math.atan2(rise, half);
   const len = Math.hypot(half, rise);
   for (const side of [-1, 1]) {
