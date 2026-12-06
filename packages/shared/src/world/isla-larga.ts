@@ -46,10 +46,15 @@ export const AIRPORT_ROADS: readonly Road[] = [
 /**
  * Isla Larga's coast, from the owner's drawing (islands-proposed-layout.svg) carried 1,207 m west when the crossing was
  * shortened by three quarters of a mile: an irregular island about 250 m across and 320 m long, its west shore at
- * x 4593 where the highway lands. The drawing's corners are the outline; seeded splits (as the far land's coasts)
+ * ISLA_X (the west shore) where the highway lands. The drawing's corners are the outline; seeded splits (as the far land's coasts)
  * make the shore wander like a real one.
  */
 const ISLA_SHIFT = -1207;
+/**
+ * The island's own x origin: its west shore, where the highway lands. Everything placed on the island (streets, districts,
+ * buildings, beaches) is measured from this, so moving the island (ISLA_SHIFT) carries the whole city with it.
+ */
+export const ISLA_X = 5800 + ISLA_SHIFT;
 const ISLA_DRAWN: readonly (readonly [number, number])[] = [
   [5879, -150], [5935, -163], [5982, -150], [6006, -135], [6024, -120], [6038, -85], [6050, -30], [6048, 15], [6037, 55],
   [6028, 110], [6034, 140], [5984, 150], [5920, 154], [5874, 135], [5835, 120], [5823, 90], [5810, 50], [5799, 5],
@@ -80,28 +85,43 @@ export const ISLA_LARGA: Land = {
 };
 
 /** Where the highway lands on Isla Larga: its west shore on the crossing's centre line. */
-export const ISLA_WEST_SHORE = 4593;
+export const ISLA_WEST_SHORE = ISLA_X;
 /** The crossing's centre line (z), which carries on as Isla Larga's boulevard. */
 export const CROSSING_Z = -9;
 
 /**
- * Isla Larga's first streets: the boulevard the highway becomes (2 + 2 lanes) running east across the island, two
- * avenues across it and a street each side, every end a T into another, so traffic loops with no dead end.
+ * Isla Larga's streets: the boulevard the highway becomes (2 + 2 lanes) running east across the island, two avenues
+ * across it and a street each side (the first grid), and the neighbourhood streets past it: a west avenue nearer the
+ * shore, the grid's streets carried west to meet it, and a north street closing the avenues' far ends. Every end is a
+ * T or a corner into another, so traffic loops with no dead end. The south of the island is left open for the sports
+ * fields and the east shore for the boardwalk (docs/FORK-ROADMAP.md, line A).
  */
 /** The boulevard's width and traffic lane (the highway's: isla-highway.ts HIGHWAY_WIDTH and HIGHWAY_LANE_OFFSET). */
 const BOULEVARD_WIDTH = 24.2;
 const BOULEVARD_LANE = 7.275;
-const AV_WEST = 4680;
-const AV_EAST = 4775;
-const ST_NORTH = -75;
-const ST_SOUTH = 60;
+/** The first grid's avenues (x) and streets (z). */
+export const ISLA_AV_WEST = ISLA_X + 87;
+export const ISLA_AV_EAST = ISLA_X + 182;
+export const ISLA_ST_NORTH = -75;
+export const ISLA_ST_SOUTH = 60;
+/** The neighbourhood streets: the west avenue (x) and the north street (z). */
+export const ISLA_AV_SHORE = ISLA_X + 47;
+export const ISLA_ST_FAR_NORTH = -120;
+/** Every Isla street but the boulevard is a 10 m two-laner. */
+export const ISLA_STREET_WIDTH = 10;
+const W = ISLA_STREET_WIDTH;
 export const ISLA_ROADS: readonly Road[] = [
   // The boulevard carries the highway's 2 + 2 lanes and median on: as wide, its traffic in the same outer lanes.
-  { axis: 'ew', at: CROSSING_Z, width: BOULEVARD_WIDTH, from: ISLA_WEST_SHORE + 8, to: AV_EAST + 5, laneOffset: BOULEVARD_LANE },
-  { axis: 'ns', at: AV_WEST, width: 10, from: ST_NORTH - 5, to: ST_SOUTH + 5 },
-  { axis: 'ns', at: AV_EAST, width: 10, from: ST_NORTH - 5, to: ST_SOUTH + 5 },
-  { axis: 'ew', at: ST_NORTH, width: 10, from: AV_WEST - 5, to: AV_EAST + 5 },
-  { axis: 'ew', at: ST_SOUTH, width: 10, from: AV_WEST - 5, to: AV_EAST + 5 },
+  { axis: 'ew', at: CROSSING_Z, width: BOULEVARD_WIDTH, from: ISLA_WEST_SHORE + 8, to: ISLA_AV_EAST + 5, laneOffset: BOULEVARD_LANE },
+  // The avenues run on north past the grid to the north street.
+  { axis: 'ns', at: ISLA_AV_WEST, width: W, from: ISLA_ST_FAR_NORTH - 5, to: ISLA_ST_SOUTH + 5 },
+  { axis: 'ns', at: ISLA_AV_EAST, width: W, from: ISLA_ST_FAR_NORTH - 5, to: ISLA_ST_SOUTH + 5 },
+  // The grid's streets run on west to the shore avenue.
+  { axis: 'ew', at: ISLA_ST_NORTH, width: W, from: ISLA_AV_SHORE - 5, to: ISLA_AV_EAST + 5 },
+  { axis: 'ew', at: ISLA_ST_SOUTH, width: W, from: ISLA_AV_SHORE - 5, to: ISLA_AV_EAST + 5 },
+  // The neighbourhood streets.
+  { axis: 'ns', at: ISLA_AV_SHORE, width: W, from: ISLA_ST_NORTH - 5, to: ISLA_ST_SOUTH + 5 },
+  { axis: 'ew', at: ISLA_ST_FAR_NORTH, width: W, from: ISLA_AV_WEST - 5, to: ISLA_AV_EAST + 5 },
 ];
 
 /** Every land the crossing adds to the city (after the city's own, so nothing earlier moves its index). */
