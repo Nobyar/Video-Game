@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, PRIVATE_ISLAND_LANDS, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, PRIVATE_ISLAND_LANDS, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -152,6 +152,8 @@ export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
+/** How far past Isla Larga's land a part may reach and still be drawn with the island (its seawall, its beach). */
+const FAR_MARGIN = 40;
 /** How far past an offshore island's land a part may reach and still be drawn with the island (its beach). */
 const OFFSHORE_MARGIN = 40;
 /**
@@ -192,10 +194,21 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const decks = bridgesOf(layout.lands);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => groundRect(x0, x1, z0, z1, y, decks);
   const geometries: THREE.BufferGeometry[] = [];
+  // Isla Larga's ground and streets, out across the crossing, merge into meshes of their own too (drawn with the
+  // streets, not range-limited like an offshore island's): in one with the mainland's they'd share its bounds and be
+  // drawn from everywhere.
+  const isla = layout.lands.includes(ISLA_LARGA) ? ISLA_LARGA : null;
+  const onIsla = (g: THREE.BufferGeometry): boolean => {
+    if (!isla) return false;
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    return b.min.x >= isla.west - FAR_MARGIN && b.max.x <= isla.east + FAR_MARGIN && b.min.z >= isla.north - FAR_MARGIN && b.max.z <= isla.south + FAR_MARGIN;
+  };
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
     const away = parts.filter(onFar);
-    const near = parts.filter((p) => !away.includes(p));
-    for (const [list, parent, suffix] of [[near, group, ''], [away, offshore, '-offshore']] as const) {
+    const onIslaParts = parts.filter((p) => !away.includes(p) && onIsla(p));
+    const near = parts.filter((p) => !away.includes(p) && !onIslaParts.includes(p));
+    for (const [list, parent, suffix] of [[near, group, ''], [onIslaParts, group, '-isla'], [away, offshore, '-offshore']] as const) {
       if (!list.length) continue;
       const merged = mergeGeometries(list);
       for (const p of list) p.dispose();

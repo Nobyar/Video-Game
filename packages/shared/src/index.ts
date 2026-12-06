@@ -41,7 +41,7 @@ export * from './world/isla-larga';
 export * from './world/fort-island';
 export * from './world/private-island';
 export * from './world/isla-highway';
-export * from './world/airport-interchange';
+export * from './world/airport-roads';
 export * from './world/airport-hangars';
 export * from './world/airport-tower';
 export * from './world/mudshark-tunnel';

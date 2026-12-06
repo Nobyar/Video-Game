@@ -106,11 +106,30 @@ test('two players take a side each on the Harbor Key court (three a side), pass 
   await expect(async () => {
     await expect.poll(() => game(a, (g) => g.court?.holder), { timeout: 60_000 }).toBe(idA);
     const before = await game(a, (g) => g.court?.pass?.serial ?? 0);
-    await tap(a, 'KeyR');
-    // The second tap waits for the first pass to show: two taps inside one of a loaded page's slow frames are one press
-    // to the input sampler (Reload is an edge), so the server saw a single pass and no call back (CI: serial 10, not 11).
-    await expect.poll(() => game(a, (g) => g.court?.pass?.serial ?? 0), { timeout: 5_000 }).toBeGreaterThan(before);
-    await tap(a, 'KeyR');
+    // Face away from B first. Both players stand still where they joined, a step apart, and R passes to the teammate
+    // most squarely in front: facing the wrong way, the pass went through B, who took it out of the air every time
+    // (INTERCEPT_RANGE), so the one-two never came back (CI and locally: the pass went to B, serial 10, not 11).
+    const [me, them] = await Promise.all([game(a, (g) => g.self), game(b, (g) => g.self)]);
+    if (me && them) await a.evaluate((yaw) => (window as unknown as { __game: GameDebug }).__game.setYaw(yaw), Math.atan2(-(me.x - them.x), -(me.z - them.z)));
+    // Both taps run in the page. The second waits for the first pass to show: two taps inside one of a loaded page's
+    // slow frames are one press to the input sampler (Reload is an edge), so the server saw a single pass and no call
+    // back. It goes the moment the pass shows, since the regular holds a player's pass only 1.2 s before shooting it
+    // (GIVE_AND_GO), and expect.poll's backing-off round trips from here can spend that on a slow runner.
+    const shown = await a.evaluate(async (from) => {
+      const g = (window as unknown as { __game: GameDebug }).__game;
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const tapR = async () => {
+        g.press('KeyR', true);
+        await wait(150);
+        g.press('KeyR', false);
+      };
+      await wait(100);
+      await tapR();
+      for (const end = Date.now() + 5_000; (g.court?.pass?.serial ?? 0) <= from; await wait(10)) if (Date.now() > end) return false;
+      await tapR();
+      return true;
+    }, before);
+    expect(shown, 'the first pass shows').toBe(true);
     await expect.poll(() => game(a, (g) => g.court?.pass), { timeout: 5_000 }).toMatchObject({ serial: before + 2, to: idA });
     expect(mates).toContain(await game(a, (g) => g.court!.pass!.from));
     serial = before + 2;
