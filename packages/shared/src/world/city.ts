@@ -7,6 +7,7 @@ import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
 import { CAYO_PILAR_LANDS, CAYO_PILAR_ROADS } from './cayo-pilar';
+import { PILAR_RAMP_ROADS, PILAR_RAMP_VIADUCTS, PILAR_RAMPS } from './pilar-ramps';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Mooring, type Pose, type Road } from './block';
 import { MARE_DOCK } from '../estates/palazzo-mare';
 import { PALMA_QUAY, RESORT_BUILDINGS } from './resort';
@@ -208,7 +209,7 @@ export const LANTERN_BUILDINGS: Footprint[] = [
 const AVENUE_0: Road = { axis: 'ns', at: 0, width: ROAD_WIDTH, from: LANTERN_TOP, to: MAINLAND_ROADS.find((r) => r.axis === 'ns' && r.at === 0)!.to };
 
 const CORE_ROADS: Road[] = [...MAINLAND_ROADS.filter((r) => !(r.axis === 'ns' && r.at === 0)), AVENUE_0, ...HARBOR_ROADS, ...LANTERN_ROADS];
-const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS, ...CAYO_PILAR_ROADS];
+const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS, ...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS];
 const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS];
 const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...CAYO_PILAR_LANDS];
 
@@ -219,8 +220,10 @@ export const CITY: BlockLayout = {
   roads: ROADS,
   // The Isla Larga highway: one deck on structure carrying both carriageways, and the road traffic follows along it.
   // ...and the Mudshark Tunnel's two bores, under the bay to the airport (mudshark-tunnel.ts).
-  viaducts: [...HIGHWAY_VIADUCTS, ...TUNNEL_BORES],
+  viaducts: [...HIGHWAY_VIADUCTS, ...TUNNEL_BORES, ...PILAR_RAMP_VIADUCTS],
   highways: [HIGHWAY_ROAD],
+  // Cayo Pilar's diamond (pilar-ramps.ts): on and off the highway both ways.
+  ramps: [...PILAR_RAMPS],
   sidewalk: SIDEWALK,
   buildings: BUILDINGS,
   spawn: MAINLAND.spawn,

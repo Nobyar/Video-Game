@@ -2,9 +2,10 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cameraFar, cameraPosition, color, exp, float, mix, positionGeometry, select, smoothstep, texture, uniform, uv, vec3 } from 'three/tsl';
 import { HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from './skyline';
+import { rampParts, rampProxyParts } from './ramp-geometry';
 import {
   CARRIAGEWAY, CROSSING_Z, DIVIDER_HEIGHT, EB_Z, girderDepth, HIGHWAY_DECK_WIDTH, HIGHWAY_PIER_XS, PIER_COLUMN, HIGHWAY_EAST, HIGHWAY_PROFILE, HIGHWAY_WEST, HIGHWAY_WIDTH,
-  INNER_SHOULDER, ISLA_WEST_SHORE, LANE_WIDTH, MEDIAN, MEDIAN_BARRIER_WIDTH, PARAPET_END, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, WB_Z,
+  type Viaduct, INNER_SHOULDER, ISLA_WEST_SHORE, LANE_WIDTH, MEDIAN, MEDIAN_BARRIER_WIDTH, PARAPET_END, RAMP_OPENINGS, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, WB_Z,
 } from '@game/shared';
 
 /**
@@ -133,6 +134,20 @@ function jersey(u: number, width: number, height: number): [number, number][] {
   return [[u - w, 0], [u - w * 0.55, height * 0.4], [u - 0.08, height], [u + 0.08, height], [u + w * 0.55, height * 0.4], [u + w, 0]];
 }
 
+/** The stretches of x0..x1 that have the deck's edge barriers: all of it but the ramps' openings (both sides alike). */
+export function closedRuns(x0: number, x1: number): [number, number][] {
+  const runs: [number, number][] = [];
+  let at = x0;
+  for (const o of RAMP_OPENINGS) {
+    const [a, b] = [HIGHWAY_WEST + o.s0, HIGHWAY_WEST + o.s1];
+    if (b <= at || a >= x1) continue;
+    if (a > at) runs.push([at, a]);
+    at = b;
+  }
+  if (x1 > at) runs.push([at, x1]);
+  return runs.filter(([a, b]) => b - a > 0.1);
+}
+
 /** The girder, sidewalks, barriers, parapets and rails over x0..x1. */
 export function deckParts(x0: number, x1: number): Part[] {
   const parts: Part[] = [];
@@ -159,13 +174,17 @@ export function deckParts(x0: number, x1: number): Part[] {
     const f: [number, number][] = [[e - side * w, 0], [e - side * (w - 0.12), 0.33], [e - side * 0.18, VIADUCT_BARRIER], [e, VIADUCT_BARRIER], [e, 0]];
     // Its faces look out of its own section, so the face towards the sidewalk faces the sidewalk (drawn the other way
     // round, the road side was culled and the parapet looked see-through).
-    parts.push(...sweep(pxs, f, [side * (DECK_HALF - VIADUCT_BARRIER_WIDTH / 2), 0.5]));
     const r = e - side * 0.1;
     // Its outer face, top and inner face (nobody sees under it).
     const rail: [number, number][] = [[r + side * 0.05, VIADUCT_BARRIER + 0.12], [r + side * 0.05, VIADUCT_BARRIER + 0.24], [r - side * 0.05, VIADUCT_BARRIER + 0.24], [r - side * 0.05, VIADUCT_BARRIER + 0.12]];
-    parts.push(...sweep(pxs, rail, [r, VIADUCT_BARRIER + 0.18]));
-    // The sidewalk's own barrier, a low jersey between it and the traffic.
-    parts.push(...sweep(pxs, jersey(side * KERB_BARRIER, VIADUCT_BARRIER_WIDTH, DIVIDER_HEIGHT), [side * KERB_BARRIER, 0.3], 0.005));
+    // Open where Cayo Pilar's ramps run alongside (shared RAMP_OPENINGS): no parapet, rail or sidewalk barrier there.
+    for (const [a, b] of closedRuns(x0, px1)) {
+      const rxs = stations(a, b);
+      parts.push(...sweep(rxs, f, [side * (DECK_HALF - VIADUCT_BARRIER_WIDTH / 2), 0.5]));
+      parts.push(...sweep(rxs, rail, [r, VIADUCT_BARRIER + 0.18]));
+      // The sidewalk's own barrier, a low jersey between it and the traffic.
+      parts.push(...sweep(rxs, jersey(side * KERB_BARRIER, VIADUCT_BARRIER_WIDTH, DIVIDER_HEIGHT), [side * KERB_BARRIER, 0.3], 0.005));
+    }
   }
   // The median: a low jersey barrier, jumpable.
   parts.push(...sweep(pxs, jersey(0, MEDIAN_BARRIER_WIDTH, DIVIDER_HEIGHT), [0, 0.3], 0.005));
@@ -471,6 +490,8 @@ export class HighwayView {
     materials: HighwayMaterials,
     seabed: (x: number, z: number) => number,
     private readonly near: number,
+    /** Ramps off the highway (Cayo Pilar's, shared pilar-ramps.ts): drawn in the cells their stretches fall in, in the same meshes. */
+    ramps: readonly Viaduct[] = [],
   ) {
     this.group.name = 'highway';
     // The road over the last metres on Isla Larga lies on the boulevard's asphalt: offset so it wins.
@@ -496,9 +517,13 @@ export class HighwayView {
       const { faces, frames } = signParts(x0, x1);
       const group = new THREE.Group();
       group.name = `highway-${x0}`;
+      // The ramps' stretches in this cell go into its own road and structure meshes: no draws of their own.
+      const here = ramps.map((v) => rampParts(v, x0, x1, seabed, () => false));
+      let [z0, z1] = [CROSSING_Z - DECK_HALF, CROSSING_Z + DECK_HALF];
+      for (const v of ramps) for (const p of v.points) if (p.x >= x0 && p.x < x1) [z0, z1] = [Math.min(z0, p.z - v.width / 2), Math.max(z1, p.z + v.width / 2)];
       const meshes: [Part[], THREE.Material, string][] = [
-        [roadParts(x0, x1), road, 'road'],
-        [[...deckParts(x0, x1), ...pierParts(x0, x1, seabed), ...lampParts(x0, x1), ...frames], materials.concrete, 'structure'],
+        [[...roadParts(x0, x1), ...here.flatMap((r) => r.road)], road, 'road'],
+        [[...deckParts(x0, x1), ...pierParts(x0, x1, seabed), ...lampParts(x0, x1), ...frames, ...here.flatMap((r) => r.structure)], materials.concrete, 'structure'],
         [[...faces, ...paintParts(x0, x1)], signs, 'signs'],
       ];
       for (const [parts, material, part] of meshes) {
@@ -513,12 +538,12 @@ export class HighwayView {
         mesh.receiveShadow = part !== 'signs';
         group.add(mesh);
       }
-      this.cells.push({ x0, x1, z0: CROSSING_Z - DECK_HALF, z1: CROSSING_Z + DECK_HALF, group });
+      this.cells.push({ x0, x1, z0, z1, group });
       this.group.add(group);
     }
 
     // The far proxy: one mesh, squeezed past the far plane, cut out where the near cells draw.
-    const proxy = mergeGeometries(proxyParts());
+    const proxy = mergeGeometries([...proxyParts(), ...ramps.flatMap(rampProxyParts)]);
     this.geometries.push(proxy);
     this.proxyTriangles = proxy.index!.count / 3;
     const far = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });

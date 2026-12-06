@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CAYO_PILAR_ROADS, CAYO_PILAR_LANDS } from './cayo-pilar';
 import { CITY } from './city';
+import { PILAR_RAMP_ROADS } from './pilar-ramps';
 import { palmPoses } from './trees';
 
 describe('curb palms', () => {
   it("are the same along the city's streets with Cayo Pilar's streets laid out or not", () => {
     // Pilar's streets once counted as crossings on any mainland road on the same line, however far off, and took the
     // palm by Hotel Maravela's door (which the hotel e2e walk had always gone round).
-    const pilar = new Set(CAYO_PILAR_ROADS);
+    const pilar = new Set([...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS]);
     const without = palmPoses({ ...CITY, roads: CITY.roads.filter((r) => !pilar.has(r)), lands: CITY.lands.filter((l) => !CAYO_PILAR_LANDS.includes(l)) });
     const withPilar = palmPoses(CITY);
     const key = (p: { x: number; z: number; yaw: number; scale: number }) => `${p.x.toFixed(2)},${p.z.toFixed(2)},${p.yaw.toFixed(4)},${p.scale.toFixed(4)}`;
