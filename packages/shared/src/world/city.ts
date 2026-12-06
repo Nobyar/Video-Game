@@ -3,7 +3,7 @@ import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
 import { PRIVATE_ISLAND_LANDS } from './private-island';
-import { AIRPORT_FORECOURT_ROADS, AIRPORT_RAMP_VIADUCTS, AIRPORT_RAMPS } from './airport-interchange';
+import { AIRPORT_FORECOURT_ROADS } from './airport-roads';
 import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
@@ -218,11 +218,10 @@ export const CITY: BlockLayout = {
   bounds: landBounds(LANDS),
   lands: LANDS,
   roads: ROADS,
-  // The Isla Larga highway: two carriageways on structure, and the road traffic follows along them.
+  // The Isla Larga highway: one deck on structure carrying both carriageways, and the road traffic follows along it.
   // ...and the Mudshark Tunnel's two bores, under the bay to the airport (mudshark-tunnel.ts).
-  viaducts: [...HIGHWAY_VIADUCTS, ...AIRPORT_RAMP_VIADUCTS, ...TUNNEL_BORES],
+  viaducts: [...HIGHWAY_VIADUCTS, ...TUNNEL_BORES],
   highways: [HIGHWAY_ROAD],
-  ramps: [...AIRPORT_RAMPS],
   sidewalk: SIDEWALK,
   buildings: BUILDINGS,
   spawn: MAINLAND.spawn,
