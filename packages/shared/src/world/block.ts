@@ -269,5 +269,52 @@ export function onFarIsland(layout: Pick<BlockLayout, 'lands'>, x: number, z: nu
 /** Whether (x, z) is on a land: inside its outline for an isle, its rectangle otherwise. */
 export function insideLand(l: Land, x: number, z: number): boolean {
   if (x < l.west || x > l.east || z < l.north || z > l.south) return false;
-  return l.outline ? polygonDistance(l.outline, x, z) <= 0 : true;
+  if (!l.outline) return true;
+  // Most points are well inside or well outside the coast: the land's cell grid answers those without the coast.
+  const g = outlineGrid(l);
+  const cx = Math.floor((x - l.west) / OUTLINE_CELL);
+  const cz = Math.floor((z - l.north) / OUTLINE_CELL);
+  const state = g.cells[cx * g.rows + cz];
+  if (state === CELL_IN) return true;
+  if (state === CELL_OUT) return false;
+  return polygonDistance(l.outline, x, z) <= 0;
+}
+
+/** The outline grid's cell size (m), and what a cell is: wholly outside the coast, wholly inside, or crossed by it. */
+const OUTLINE_CELL = 8;
+const CELL_OUT = 0;
+const CELL_IN = 1;
+const CELL_COAST = 2;
+
+/**
+ * Each outlined land's cells over its box, marked outside, inside or coast. A cell no edge of the outline comes into
+ * (by the edge's bounding box, so a cell only near one counts as coast too) is all on one side of it, which its middle
+ * says; points in coast cells ask the outline itself. So insideLand answers exactly as polygonDistance would, a
+ * thousand times faster on Cayo Pilar's 500-point coast (the camp's people and dogs ask it every tick). A pure function
+ * of the land (a constant of the layout), worked out once per process, like the isle heightfields.
+ */
+const OUTLINE_GRIDS = new WeakMap<Land, { rows: number; cells: Uint8Array }>();
+
+function outlineGrid(l: Land): { rows: number; cells: Uint8Array } {
+  let g = OUTLINE_GRIDS.get(l);
+  if (g) return g;
+  const poly = l.outline!;
+  const cols = Math.floor((l.east - l.west) / OUTLINE_CELL) + 1;
+  const rows = Math.floor((l.south - l.north) / OUTLINE_CELL) + 1;
+  const cells = new Uint8Array(cols * rows);
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]!;
+    const [xj, zj] = poly[j]!;
+    const [c0, c1] = [Math.floor((Math.min(xi, xj) - l.west) / OUTLINE_CELL) - 1, Math.floor((Math.max(xi, xj) - l.west) / OUTLINE_CELL) + 1];
+    const [r0, r1] = [Math.floor((Math.min(zi, zj) - l.north) / OUTLINE_CELL) - 1, Math.floor((Math.max(zi, zj) - l.north) / OUTLINE_CELL) + 1];
+    for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) for (let r = Math.max(0, r0); r <= Math.min(rows - 1, r1); r++) cells[c * rows + r] = CELL_COAST;
+  }
+  for (let c = 0; c < cols; c++)
+    for (let r = 0; r < rows; r++) {
+      if (cells[c * rows + r] === CELL_COAST) continue;
+      cells[c * rows + r] = polygonDistance(poly, l.west + (c + 0.5) * OUTLINE_CELL, l.north + (r + 0.5) * OUTLINE_CELL) <= 0 ? CELL_IN : CELL_OUT;
+    }
+  g = { rows, cells };
+  OUTLINE_GRIDS.set(l, g);
+  return g;
 }
