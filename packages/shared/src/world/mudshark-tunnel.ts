@@ -191,6 +191,16 @@ export const TUNNEL_CUTS: readonly { west: number; east: number; north: number; 
 ];
 
 /**
+ * The separate tunnels, each with its bores and cuts: the Mudshark Tunnel, and the apron road's underpass at the airport.
+ * The client draws each as its own meshes, hidden past the draw distance from its own bounds, so the underpass isn't
+ * drawn (or counted) from the mainland just because the Mudshark Tunnel is near.
+ */
+export const TUNNEL_SITES: readonly { name: string; bores: readonly Viaduct[]; cuts: typeof TUNNEL_CUTS }[] = [
+  { name: 'mudshark-tunnel', bores: [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND], cuts: TUNNEL_CUTS.slice(0, 2) },
+  { name: 'apron-underpass', bores: [APRON_UNDERPASS], cuts: TUNNEL_CUTS.slice(2) },
+];
+
+/**
  * What the tunnel is at a point of its road (x, z, the road's height h): down in an open cut, still at street level
  * on the mainland before the first cut (just road), or under its roof.
  */
@@ -249,9 +259,9 @@ export interface TunnelBox {
  * outer wall (from under the road up to the roof where it's covered, or to a parapet over the ground in a cut), its
  * inner wall and its roof where it's covered. Runs are split where a cut ends, so a wall is the right one either side.
  */
-export function tunnelStatics(): TunnelBox[] {
+export function tunnelStatics(bores: readonly Viaduct[] = TUNNEL_BORES): TunnelBox[] {
   const out: TunnelBox[] = [];
-  for (const v of TUNNEL_BORES) {
+  for (const v of bores) {
     for (const { i0, i1 } of splitRuns(v)) {
       const [a, b] = [v.points[i0]!, v.points[i1]!];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
