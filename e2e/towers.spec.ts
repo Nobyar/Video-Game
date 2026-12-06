@@ -42,25 +42,36 @@ async function join(page: Page): Promise<number> {
 /**
  * Walks to within `reach` metres of a point, steering at it as it goes. With `until`, steers at (x, z) but stops within
  * `reach` of `until` instead (for a point behind a wall, so the wall stops the walk).
+ *
+ * The steering runs in the page, on a timer between its frames, and lets go of W on the first check inside `reach`. Polled
+ * from the test instead, each check was two round trips into a software-rendered page (a frame each, about a second on
+ * CI), so a walker released "within 0.6 m" had walked on 3 m: past the lift core's corner and down its side, where the
+ * walk at the doors pushed on the side wall for good (CI: stuck at (-21.82, -22.26)).
  */
 async function walkTo(page: Page, x: number, z: number, reach = 1, until?: { x: number; z: number }): Promise<void> {
-  await game(page, (g) => g.press('KeyW', true));
   const stop = until ?? { x, z };
-  await expect
-    .poll(
-      async () => {
-        const s = (await game(page, (g) => g.self))!;
-        await page.evaluate(([dx, dz]) => (window as unknown as { __game: GameDebug }).__game.setYaw(Math.atan2(-dx!, -dz!)), [x - s.x, z - s.z]);
-        return Math.hypot(s.x - stop.x, s.z - stop.z);
-      },
-      { timeout: 90_000, intervals: [100] },
-    )
-    .toBeLessThan(reach)
-    .catch(async (e: Error) => {
-      const s = (await game(page, (g) => g.self))!;
-      throw new Error(`stuck at (${s.x.toFixed(2)}, ${s.z.toFixed(2)}) on the way to (${x}, ${z})\n${e.message}`);
-    });
-  await game(page, (g) => g.press('KeyW', false));
+  const end = await page.evaluate(
+    ([tx, tz, sx, sz, r]) =>
+      new Promise<{ x: number; z: number; reached: boolean }>((resolve) => {
+        const g = (window as unknown as { __game: GameDebug }).__game;
+        const t0 = performance.now();
+        g.press('KeyW', true);
+        const timer = setInterval(() => {
+          const s = g.self;
+          if (!s) return;
+          const reached = Math.hypot(s.x - sx!, s.z - sz!) < r!;
+          if (reached || performance.now() - t0 > 90_000) {
+            g.press('KeyW', false);
+            clearInterval(timer);
+            resolve({ x: s.x, z: s.z, reached });
+            return;
+          }
+          g.setYaw(Math.atan2(-(tx! - s.x), -(tz! - s.z)));
+        }, 30);
+      }),
+    [x, z, stop.x, stop.z, reach],
+  );
+  if (!end.reached) throw new Error(`stuck at (${end.x.toFixed(2)}, ${end.z.toFixed(2)}) on the way to (${x}, ${z})`);
 }
 
 const tapUse = async (page: Page): Promise<void> => {
@@ -104,7 +115,7 @@ test('a player goes into Hotel Maravela, rides the lift, and comes back down; th
   // First square up in front of the core's doors, 1.6 m out from its north face: from there the walk at the doors meets
   // that face. Stopping within 1 m of the lift-out spot (1 m out) let a lagging page overrun past the core's corner and
   // down its side, and the walk at the doors then pushed on the side wall (CI: stuck at (-21.82, -22.26), beside the
-  // west wall, for 90 s).
+  // west wall, for 90 s); walkTo now steers and stops in the page, so the overrun is a frame's walk at most.
   lap('in the lobby');
   await walkTo(a, hotel.lift.x, hotel.core.z0 - 1.6, 0.6);
   lap('square to the core');
