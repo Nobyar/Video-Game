@@ -10,7 +10,7 @@ import { TUNNEL_SHORE_END, TUNNEL_SHORE_Z } from './mudshark-tunnel';
  * city's (`highway`).
  */
 // Its east side joins the apron road's end at a bend: the apron road runs on to this road's far kerb.
-const FORECOURT = { north: 262, east: AIRPORT_ISLAND.east - 15 } as const;
+const FORECOURT = { north: AIRPORT_ISLAND.north + 22, east: AIRPORT_ISLAND.east - 15 } as const;
 export const AIRPORT_FORECOURT_ROADS: readonly Road[] = [
   { axis: 'ew', at: FORECOURT.north, width: 10, from: AIRPORT_SPUR_X - 5, to: FORECOURT.east + 5, highway: true },
   // On south past the runway's east end to the south shore's kerb road, which it meets at a bend.

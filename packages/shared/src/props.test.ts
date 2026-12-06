@@ -751,13 +751,15 @@ describe('loose chairs and stools', () => {
   it('a seat sent flying stops at its room\'s wall', () => {
     const chair = knockableProps(CITY).find((p) => isSeatKind(p.kind) && p.seat?.model === 'props/casino/bar-stool-leather' && p.seat.h === 1.0)!;
     const room = chair.seat!.room!;
-    // Knocked hard to the north, through the Fan Hall's north wall.
-    const frames = simulateKnock(chair, { at: 1, vx: 0, vz: -11 }, ground);
+    // Knocked hard to the north, through the Fan Hall's north wall. (Hard enough that the open knock below clears the
+    // wall whatever the stool's id: the id seeds the knock's jitter, and at 11 m/s it once fell 2 cm short when other
+    // props moved the stool's id.)
+    const frames = simulateKnock(chair, { at: 1, vx: 0, vz: -13 }, ground);
     let north = Infinity;
     for (let i = 0; i < frames.length; i += 7) north = Math.min(north, frames[i + 2]!);
     expect(north).toBeGreaterThan(room.north);
     // The same knock with no room flies through it.
-    const open = simulateKnock({ ...chair, seat: { model: chair.seat!.model, h: chair.seat!.h } }, { at: 1, vx: 0, vz: -11 }, ground);
+    const open = simulateKnock({ ...chair, seat: { model: chair.seat!.model, h: chair.seat!.h } }, { at: 1, vx: 0, vz: -13 }, ground);
     let far = Infinity;
     for (let i = 0; i < open.length; i += 7) far = Math.min(far, open[i + 2]!);
     expect(far).toBeLessThan(room.north);
