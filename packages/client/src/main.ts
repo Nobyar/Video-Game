@@ -3568,6 +3568,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** The newest snapshot's tick, and the vehicles as received, sampled at any tick still buffered: tests compare two
      * clients at one moment from what each received, whether or not the page has drawn a frame since. */
     get snapshotTick() { return buffer.latestTick; },
+    /** Freezes the snapshots sampled (as photo mode does) and gives the ticks they span, so a test can compare two clients at
+     * a tick both still hold however far apart their pages run; releaseSnapshots lets them go on. */
+    holdSnapshots: (): { oldest: number; latest: number } => {
+      buffer.hold();
+      return { oldest: buffer.oldestTick, latest: buffer.latestTick };
+    },
+    releaseSnapshots: () => buffer.release(),
     vehiclesAt: (tick: number): VehicleSnapshot[] => buffer.sampleVehicles(tick, TICK_DT),
     peds: [] as PedSnapshot[],
     get pedsDrawn() { return pedView.drawn; },
