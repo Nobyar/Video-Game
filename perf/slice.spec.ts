@@ -477,6 +477,10 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // aren't owned by cells; the soak below covers them coming and going.
   await game(page, 'g.holdPeople = true');
   await expect.poll(() => game<number>(page, 'return g.peopleHeld'), { timeout: 60_000 }).toBe(0);
+  // Cells stream round the player, who can be shoved along by a passing car (traffic still runs on the server): a
+  // reload around a spot a few metres on loaded 37 cells instead of 38 (#66's run). Pin the camera, and so the streaming
+  // centre, where the player stands now.
+  await game(page, 'const me = g.self; g.view = [me.x, 3, me.z + 25, me.x, 2, me.z]');
   const memory = () => game<RenderInfo>(page, 'return g.renderInfo()');
   const cells = () => game<string[]>(page, 'return g.cells');
   const settle = async (radius: number) => {
