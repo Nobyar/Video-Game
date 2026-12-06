@@ -30,7 +30,7 @@ const PLINTH = 0x6c7072;
 const FRAME = 0x2a2e31;
 
 /** The sign board over each door: metres wide and tall, its centre's height, and how far it stands off the wall. */
-export const HANGAR_SIGN = { width: 32, height: 4, y: 11.6, proud: 0.12 } as const;
+export const HANGAR_SIGN = { width: 32, height: 4, y: AIRLINE_HANGAR.doorHead + 2.4, proud: 0.12 } as const;
 /** The sign sheet: one row per airline, top to bottom in AIRPORT_HANGARS order. */
 const SHEET = { width: 1024, row: 128 } as const;
 
