@@ -37,6 +37,7 @@ import { HolsterUi } from './holster-ui';
 import type { CardAmmo, HolsterId } from './holsters';
 import { DrunkUi } from './drunk-ui';
 import { DrinkView } from './drink-view';
+import { PilarMarchView } from './pilar-march-view';
 import { FishMarketUi, haulInput } from './fish-market-ui';
 import { FishProps, FishStallView, HaulView } from './fish-stall-view';
 import { bodySway, cameraWobble, DrunkInput, easeStrength } from './drunk-fx';
@@ -1469,6 +1470,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   world.scene.add(dogView.group);
   const dogVoices = new DogVoices();
   // Officers carry the sidearm, posed like a player's.
+  // The march on Cayo Pilar's placards and banner, in the hands of the marchers drawn.
+  const marchView = new PilarMarchView(world.scene);
+  pedView.marchers = marchView;
   pedView.armed = { pose: (id, avatar, dt) => weapons.pose(id, avatar, 1, 0, false, dt), remove: (id) => weapons.remove(id) };
   /** True once the pedestrian and officer cast is loaded and compiled (or there is nothing to warm). */
   let pedsWarm = !haveAssets;
@@ -3581,6 +3585,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     vehicles: [] as VehicleSnapshot[],
     peds: [] as PedSnapshot[],
     get pedsDrawn() { return pedView.drawn; },
+    /** Quads of the march's placards and banner drawn this frame (pilar-march-view.ts). */
+    get marchSigns() { return marchView.shown; },
     dogs: [] as DogSnapshot[],
     get dogsDrawn() { return dogView.drawn; },
     /** A drawn dog's root (screenshots and tests). */
@@ -6293,6 +6299,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     fishingUi.dispose();
     fishingView.dispose();
     pedView.dispose();
+    marchView.dispose();
     dogView.dispose();
     pickupsView.dispose();
     zombieShop.dispose();
