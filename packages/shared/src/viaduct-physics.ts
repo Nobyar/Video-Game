@@ -71,6 +71,16 @@ export function viaductColliders(viaducts: readonly Viaduct[]): ViaductCollider[
           out.push({ kind: 'barrier', x: cx + ux * bh, y: ch + uy * bh, z: cz + uz * bh, hx: ((f1 - f0) * len * slope) / 2 + 0.1, hy: bh, hz: VIADUCT_BARRIER_WIDTH / 2, q });
         }
       }
+      // The low barriers on the deck, over the part of this run each one covers.
+      for (const d of v.dividers ?? []) {
+        const [c0, c1] = [Math.max(s0, d.s0), Math.min(s1, d.s1)];
+        if (c1 - c0 < 0.05) continue;
+        const fm = ((c0 + c1) / 2 - s0) / (s1 - s0);
+        const [cx, cz] = [a.x + (b.x - a.x) * fm - dz * d.offset, a.z + (b.z - a.z) * fm + dx * d.offset];
+        const ch = a.h + (b.h - a.h) * fm;
+        const bh = d.height / 2;
+        out.push({ kind: 'barrier', x: cx + ux * bh, y: ch + uy * bh, z: cz + uz * bh, hx: ((c1 - c0) * slope) / 2 + 0.1, hy: bh, hz: d.width / 2, q });
+      }
     }
   }
   return out;
