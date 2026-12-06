@@ -50,7 +50,7 @@ export * from './world/isla-beach-people';
 export * from './world/isla-boardwalk';
 export * from './world/isla-casinos';
 export * from './world/isla-city';
-export * from './world/airport-interchange';
+export * from './world/airport-roads';
 export * from './world/airport-hangars';
 export * from './world/airport-tower';
 export * from './world/mudshark-tunnel';
