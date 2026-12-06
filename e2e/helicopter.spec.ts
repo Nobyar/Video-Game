@@ -61,10 +61,12 @@ test('a four-star suspect brings out the police helicopter, and both players see
     throw new Error(`${e.message}\n${seen}`);
   });
   await expect.poll(() => game(b, (g) => g.helisDrawn)).toBeGreaterThan(0);
-  // It flies: within a few seconds a helicopter has moved a long way (in towards its suspect, or round them).
-  const before = await game(a, (g) => g.helis);
+  // It flies: within a few seconds a helicopter has moved a long way (in towards its suspect, or round them). Read from
+  // the snapshots A receives, not the drawn positions: those move only when the page draws a frame, and a loaded
+  // runner's software-rendered page can go most of the wait without one (CI: moved 0 m in 20 s).
+  const before = await game(a, (g) => g.heliSnap.helis);
   await expect.poll(async () => {
-    const now = await game(a, (g) => g.helis);
+    const now = await game(a, (g) => g.heliSnap.helis);
     return Math.max(0, ...now.map((h) => {
       const was = before.find((o) => o.id === h.id);
       return was ? Math.hypot(h.x - was.x, h.z - was.z) : 0;
