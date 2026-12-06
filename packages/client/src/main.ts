@@ -164,7 +164,7 @@ import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
-import { GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
+import { CLUB_CAST, GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
 import { HeliView } from './heli-view';
 import { AircraftPanel, type AircraftKind } from './aircraft-controls';
@@ -3569,6 +3569,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
     },
     vehicles: [] as VehicleSnapshot[],
+    /** The newest snapshot's tick, and the vehicles as received, sampled at any tick still buffered: tests compare two
+     * clients at one moment from what each received, whether or not the page has drawn a frame since. */
+    get snapshotTick() { return buffer.latestTick; },
+    /** Freezes the snapshots sampled (as photo mode does) and gives the ticks they span, so a test can compare two clients at
+     * a tick both still hold however far apart their pages run; releaseSnapshots lets them go on. */
+    holdSnapshots: (): { oldest: number; latest: number } => {
+      buffer.hold();
+      return { oldest: buffer.oldestTick, latest: buffer.latestTick };
+    },
+    releaseSnapshots: () => buffer.release(),
+    vehiclesAt: (tick: number): VehicleSnapshot[] => buffer.sampleVehicles(tick, TICK_DT),
     peds: [] as PedSnapshot[],
     get pedsDrawn() { return pedView.drawn; },
     dogs: [] as DogSnapshot[],
@@ -3632,6 +3643,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     warmSea: () => warmSea(),
     /** Loads the cash truck guards' bodies onto the GPU (done when the first truck sets out; the soak does it up front). */
     warmGuards: () => warmGuards(),
+    /**
+     * Loads Club Lucero's bodies onto the GPU. Its queue and staff stand on the street in bodies outside the street cast
+     * (and outside a lower tier's cast), so a walker who first passed the club in a later soak lap read as 3 geometries
+     * and 3 textures of growth. Players load them as they meet them; the soak does it up front.
+     */
+    warmClub: () => pedsWarmed.catch(() => undefined).then(() => (haveAssets ? pedView.warm(renderer, world.scene, camera, shaderBuilds.hurry, CLUB_CAST) : undefined)),
     get backend() { return (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2'; },
     get tier() { return profile.tier; },
     get assets() { return haveAssets; },
@@ -3755,10 +3772,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      */
     async drawAll(): Promise<void> {
       const culled: THREE.Object3D[] = [];
+      // Meshes hidden until the camera comes near (the pocket buoys, aircraft out of range) go on the GPU when first
+      // shown: show them for this frame too, or one first seen in a later lap read as growth in the soak.
+      const hidden: THREE.Object3D[] = [];
       world.scene.traverse((o) => {
         if (o.frustumCulled) {
           o.frustumCulled = false;
           culled.push(o);
+        }
+        if (!o.visible) {
+          o.visible = true;
+          hidden.push(o);
         }
       });
       try {
@@ -3768,6 +3792,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         await shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera));
       } finally {
         for (const o of culled) o.frustumCulled = true;
+        for (const o of hidden) o.visible = false;
       }
     },
     /** Debug: draws the view once with every shader in it built at once (deferred-builds.ts), so counts taken next see it whole. */
