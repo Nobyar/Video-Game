@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAYO_PILAR, CAYO_PILAR_ROADS, hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { CAYO_PILAR, CAYO_PILAR_ROADS, hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge, jetCenterPavement, jetStandMarkings } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -313,6 +313,8 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   }
   if (airport) for (const [w, e, n, so] of airportMarkings()) stripe(w, e, n, so, 'ew', white);
   if (airport) for (const [w, e, n, so] of gateCrossingStripes()) stripe(w, e, n, so, 'ew', white);
+  if (airport) for (const [w, e, n, so] of airportTaxiMarkings()) stripe(w, e, n, so, 'ew', yellow);
+  if (airport) for (const [w, e, n, so] of jetStandMarkings()) stripe(w, e, n, so, 'ew', yellow);
   // Paint and asphalt sit a centimetre or two over the ground; polygon offset keeps them from flickering far away.
   const paintMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   add(paint, paintMaterial, 'road-paint');
@@ -336,13 +338,13 @@ function islaSidewalks(r: Road): Rect[] {
   return r.axis === 'ew' ? [[r.from, r.to, a - W, a], [r.from, r.to, b, b + W]] : [[a - W, a, r.from, r.to], [b, b + W, r.from, r.to]];
 }
 
-/** The airport's runway, the two taxiways from the apron road down to it, and the terminal's gate stand. */
-const TAXIWAYS = [300, 610] as const;
+/** The airport's runway, the two taxiways from the apron road down to it, the jet centre's apron and link south of it, and the terminal's gate stand (last). */
+const TAXIWAYS = [AIRPORT_ORIGIN.x + 140, AIRPORT_ORIGIN.x + 450] as const;
 const TAXI_WIDTH = 18;
 export function airportPavement(): Rect[] {
   const R = AIRPORT_RUNWAY;
   const [n, s] = [R.z - R.width / 2, R.z + R.width / 2];
-  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
+  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), ...jetCenterPavement().map((r): Rect => [...r]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
 }
 
 /** The apron: concrete between the island's north edge and the apron road, where the terminal and hangars will stand. */
@@ -381,6 +383,24 @@ export function airportMarkings(): Rect[] {
   }
   return out;
 }
+
+/**
+ * Taxiway paint (ICAO, yellow): a centre line down each taxiway from the apron road to the runway, and a hold-short
+ * bar across it (two solid lines) short of the runway's edge, where an aircraft waits for clearance.
+ */
+export function airportTaxiMarkings(): Rect[] {
+  const R = AIRPORT_RUNWAY;
+  const n = R.z - R.width / 2;
+  const out: Rect[] = [];
+  for (const x of TAXIWAYS) {
+    out.push([x - 0.15, x + 0.15, AIRPORT_APRON_Z + 6, n - 0.5]);
+    for (const z of [n - 9, n - 8.2]) out.push([x - TAXI_WIDTH / 2 + 0.6, x + TAXI_WIDTH / 2 - 0.6, z, z + 0.3]);
+  }
+  return out;
+}
+
+/** The taxiways' centre lines (x) and width (m), for the lights along their edges (airport-lights-view.ts). */
+export const AIRPORT_TAXIWAYS = { xs: TAXIWAYS, width: TAXI_WIDTH } as const;
 
 /** Lawn surface height, and the concrete edging strip round each lawn. */
 const LAWN_TOP = 0.03;
