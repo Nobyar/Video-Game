@@ -38,8 +38,8 @@ export const MARCH = {
 /** Where the block's middle is, for the ranges above. */
 export const MARCH_CENTRE = { x: (WEST + EAST) / 2, z: (NORTH + SOUTH) / 2 } as const;
 
-/** Marchers' `look` (the snapshot's) runs from here for MARCH_LOOKS: an index into MARCHER_LOOKS. Below the camp's 96. */
-export const MARCH_LOOK = 80;
+/** Marchers' `look` (the snapshot's) runs from here for MARCH_LOOKS: an index into MARCHER_LOOKS. 64..79: the bank's protesters have 80..95 and the camp 96..111. */
+export const MARCH_LOOK = 64;
 export const MARCH_LOOKS = 16;
 export const isMarchLook = (look: number): boolean => look >= MARCH_LOOK && look < MARCH_LOOK + MARCH_LOOKS;
 
