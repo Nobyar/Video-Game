@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { deepWater, isGuardLook, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
-import { Placards, protesterCast, protesterLook } from './protest-placards';
+import { Placards, protesterCast, protesterLook, protesterScale } from './protest-placards';
 import { dyeBody } from './outfit-dye';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
@@ -265,7 +265,10 @@ export class PedestrianView {
           castCharacterShadows(model, this.cardShadows);
           view.model = model;
           if (isInfected(look)) this.infectView(id, view, model);
-          else if (protester >= 0) dyeBody(model, protesterLook(protester));
+          else if (protester >= 0) {
+            dyeBody(model, protesterLook(protester));
+            model.scale.multiplyScalar(protesterScale(protester));
+          }
           else if (isClubLook(look) && look - LUCERO_LOOK >= LUCERO_INDOOR_BODY && this.venueLight) {
             void this.venueLight().then(({ env, intensity }) => {
               if (this.views.get(id) !== view || this.disposed) return;
