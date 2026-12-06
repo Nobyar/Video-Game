@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET } from '@game/shared';
+import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_SITES } from '@game/shared';
 import { TunnelView, tunnelLights, tunnelParts } from './tunnel-view';
 
 const meshesOf = (view: TunnelView): THREE.Mesh[] => {
@@ -10,14 +10,16 @@ const meshesOf = (view: TunnelView): THREE.Mesh[] => {
 };
 
 describe('the Mudshark Tunnel view', () => {
-  it('is two draws, from under the deepest road to the cuts’ parapets, within its route', () => {
+  it('is two draws per tunnel, from under the deepest road to the cuts’ parapets, within its route', () => {
     const view = new TunnelView(false, 720);
     const meshes = meshesOf(view);
-    expect(meshes.length).toBe(2);
-    const shell = meshes.find((m) => m.name === 'tunnel-shell')!.geometry;
-    expect(shell.getAttribute('position').count / 3).toBeLessThan(20000);
-    shell.computeBoundingBox();
-    const b = shell.boundingBox!;
+    expect(meshes.length).toBe(2 * TUNNEL_SITES.length);
+    const shell = view.group.getObjectByName('mudshark-tunnel')!.getObjectByName('tunnel-shell') as THREE.Mesh;
+    expect(shell.geometry.getAttribute('position').count / 3).toBeLessThan(20000);
+    expect((view.group.getObjectByName('apron-underpass')!.getObjectByName('tunnel-shell') as THREE.Mesh).geometry.getAttribute('position').count).toBeGreaterThan(0);
+    const all = new THREE.Box3();
+    for (const m of meshes) if (m.name === 'tunnel-shell') all.union(new THREE.Box3().setFromBufferAttribute(m.geometry.getAttribute('position') as THREE.BufferAttribute));
+    const b = all;
     expect(b.min.y).toBeLessThan(TUNNEL_LOW);
     expect(b.min.y).toBeGreaterThan(TUNNEL_LOW - 2);
     expect(b.max.y).toBeLessThan(TUNNEL_PARAPET + 0.5);
@@ -52,14 +54,25 @@ describe('the Mudshark Tunnel view', () => {
   it('is drawn for its first frames wherever the camera is, then hides past its draw distance and shows inside it', () => {
     const view = new TunnelView(false, 300);
     // Its first frames upload it to the GPU, so it doesn't count as growth the first time someone drives near.
+    const tunnel = view.group.getObjectByName('mudshark-tunnel')!;
     for (let i = 0; i < 3; i++) {
       view.update(new THREE.Vector3(-1000, 2, 61));
-      expect(view.group.visible).toBe(true);
+      expect(tunnel.visible).toBe(true);
     }
     view.update(new THREE.Vector3(-1000, 2, 61));
-    expect(view.group.visible).toBe(false);
+    expect(tunnel.visible).toBe(false);
     view.update(new THREE.Vector3(100, 2, 61));
-    expect(view.group.visible).toBe(true);
+    expect(tunnel.visible).toBe(true);
+    view.dispose();
+  });
+
+  it('hides the apron underpass from the mainland spawn while the Mudshark Tunnel shows (Low draws 180 m)', () => {
+    // Regression: one merged mesh drew the underpass's ~5k triangles from the spawn and put Low over its budget.
+    const view = new TunnelView(false, 180);
+    const site = (name: string) => view.group.getObjectByName(name)!;
+    for (let i = 0; i < 4; i++) view.update(new THREE.Vector3(0, 2, 0));
+    expect(site('mudshark-tunnel').visible).toBe(true);
+    expect(site('apron-underpass').visible).toBe(false);
     view.dispose();
   });
 });
