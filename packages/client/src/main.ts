@@ -82,6 +82,7 @@ import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
 import { AirportLightsView } from './airport-lights-view';
 import { AirportTerminalView } from './airport-terminal-view';
+import { JetCenterView } from './jet-center-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
 import { PromptLine } from './prompt-line';
@@ -907,6 +908,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (terminalView) {
     world.scene.add(terminalView.group);
     disposers.push(() => terminalView.dispose());
+  }
+  // ...and the jet centre's lounge and private hangar south of the runway (shared world/private-aviation.ts).
+  const jetCenterView = hasAirport(layout.lands) ? new JetCenterView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (jetCenterView) {
+    world.scene.add(jetCenterView.group);
+    disposers.push(() => jetCenterView.dispose());
   }
   const diveView = new DiveView(profile.tier !== 'low', profile.drawDistance);
   world.scene.add(diveView.group);
@@ -6133,6 +6140,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     tunnelView?.update(camera.position);
     airfieldView?.update(camera.position);
     terminalView?.update(camera.position);
+    jetCenterView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
