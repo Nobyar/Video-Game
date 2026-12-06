@@ -9,11 +9,6 @@ interface Animal {
 }
 
 const animals = (page: Page) => page.evaluate(() => ((window as unknown as { __game: { marine: Animal[] } }).__game.marine ?? []).map((a) => ({ id: a.id, species: a.species, x: a.x, y: a.y, z: a.z })));
-/** The animals as a page last drew them, and the tick it drew them at. */
-const sample = (page: Page) => page.evaluate(() => {
-  const g = (window as unknown as { __game: { marine: Animal[]; marineTick: number } }).__game;
-  return { tick: g.marineTick, seen: (g.marine ?? []).map((a) => ({ id: a.id, species: a.species, x: a.x, y: a.y, z: a.z })) };
-});
 /** The animals as one page would draw them at server tick `tick`: both pages are asked about the same tick. */
 const sampleAt = (page: Page, tick: number) => page.evaluate((t) => (window as unknown as { __game: { marineAt(t: number): Animal[] } }).__game.marineAt(t), tick);
 
@@ -31,10 +26,15 @@ test('two players see the same sea life in the same places', async ({ browser })
   // Both spawn on the mainland, within sending range of the same animals (the manatees by its seawalls at least).
   await expect.poll(async () => (await animals(a!)).length, { timeout: 20_000 }).toBeGreaterThan(0);
   await expect.poll(async () => (await animals(b!)).length, { timeout: 20_000 }).toBeGreaterThan(0);
-  // On a busy runner one page can lag the other by many ticks, so compare them at one tick: the older of the two last drawn.
-  const [{ tick: tickA }, { tick: tickB }] = await Promise.all([sample(a!), sample(b!)]);
-  const tick = Math.min(tickA, tickB);
+  // On a busy runner one page can lag the other by many ticks, and each holds only about two seconds of snapshots, which
+  // evict while the test asks: comparing at the older page's last drawn tick sampled a frame the other page had already
+  // dropped (a manatee 1.5 to 2 m off). So both pages freeze their snapshots first, and are compared at a tick both hold.
+  const spans = await Promise.all([a!, b!].map((p) => p.evaluate(() => (window as unknown as { __game: { holdSnapshots(): { oldest: number; latest: number } } }).__game.holdSnapshots())));
+  const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
+  expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
+  const tick = Math.floor((lo + hi) / 2);
   const [seenA, seenB] = await Promise.all([sampleAt(a!, tick), sampleAt(b!, tick)]);
+  await Promise.all([a!, b!].map((p) => p.evaluate(() => (window as unknown as { __game: { releaseSnapshots(): void } }).__game.releaseSnapshots())));
   const shared = seenA.filter((x) => seenB.some((y) => y.id === x.id));
   expect(shared.length).toBeGreaterThan(0);
   for (const x of shared) {
