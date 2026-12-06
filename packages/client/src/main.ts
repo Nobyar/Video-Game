@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { releaseClone } from './release';
 import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_BUILDING_ID, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankPersonIndex, bankRoomAt, type BankStateMessage, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth } from '@game/shared';
 import { isSwimming, swimDepth, UNDERWATER, type CritterKind, type JellyKind, type RayKind, cellOf, toppleBlock, toppleLandTicks, toppleObstacles, toppleStop, TOPPLE_SOFT, towerWalkIn, climbingLadder, climbProgress, DivePhase, dockLadders, type DockLadder, LADDER_STEP_IN } from '@game/shared';
-import { DEFAULT_LOOK, hasAirport, hasTunnel, lookToHex, normalizeLook, TUNNEL_CUTS, TUNNEL_HEADROOM, tunnelCutAt, tunnelRoadAt, type Look } from '@game/shared';
+import { CAYO_PILAR_NAME, DEFAULT_LOOK, hasAirport, hasTunnel, lookToHex, normalizeLook, TUNNEL_CUTS, TUNNEL_HEADROOM, tunnelCutAt, tunnelRoadAt, type Look } from '@game/shared';
 import { BUYER_LEVEL, BUYER_PED_ID, BUYER_REACH, SmugglePhase, ZONE_RADIUS, type SmuggleStateMessage } from '@game/shared';
 import { MARE_MAIN, MARE_WING, FireCells } from '@game/shared';
 import { disposeDyes, dyeBody } from './outfit-dye';
@@ -77,6 +77,7 @@ import { PointLightPool } from './light-pool';
 import { FuelView } from './fuel-view';
 import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
+import { PilarCampView } from './pilar-camp-view';
 import { AirportTowerView } from './airport-tower-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
@@ -876,6 +877,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (hangarsView) {
     world.scene.add(hangarsView.group);
     disposers.push(() => hangarsView.dispose());
+  }
+  // The camp under the highway on Cayo Pilar (shared world/pilar-camp.ts); its abandoned cars download once it is near.
+  const campView = layout.lands.some((l) => l.name === CAYO_PILAR_NAME) ? new PilarCampView(profile.drawDistance) : null;
+  if (campView) {
+    world.scene.add(campView.group);
+    disposers.push(() => campView.dispose());
+    campView.onNear = () => {
+      if (haveAssets) void campView.addCars(assets, stylesFor(profile.carStyles), profile.carLod).catch((e: unknown) => console.warn('camp cars failed to load', e));
+    };
   }
   // ...and its control tower (shared world/airport-tower.ts).
   const towerView = hasAirport(layout.lands) ? new AirportTowerView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -2036,7 +2046,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   throwablesView.onBreak = (x, y, z) => audio.carGlass({ x, y: y + 0.3, z }, true);
   world.scene.add(throwablesView.group);
   // Burning buildings' rooms burn with the same flame sheets as the Molotovs' fuel (one draw for both).
-  throwablesView.moreFires = (add) => buildingFireView?.flames(add);
+  throwablesView.moreFires = (add) => {
+    buildingFireView?.flames(add);
+    // ...and the fires in the oil drums under the highway on Cayo Pilar.
+    campView?.flames(add);
+  };
   // F takes out a throw weapon: the grenade, then the Molotov, then round again.
   input.nextThrowable = () => {
     const owned = selfSnap?.owned ?? 0;
@@ -6128,6 +6142,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     pointLights.update(camera, frameDt);
     diveView.update(camera.position);
     hangarsView?.update(camera.position);
+    campView?.update(camera.position);
     towerView?.update(camera.position);
     groundVehiclesView?.update(camera.position);
     tunnelView?.update(camera.position);
