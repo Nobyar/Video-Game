@@ -17,6 +17,7 @@ import { LUCERO_IN, LUCERO_LOOSE } from './world/club-interior';
 import { LUCERO } from './world/club-lucero';
 import { PALMA_QUAY } from './world/resort';
 import { BANK_BUILDING_ID } from './bank/geometry';
+import { bankSitesIn } from './bank/sites';
 import { BANK_LAYOUT } from './bank/building';
 
 /**
@@ -439,6 +440,15 @@ export function looseSeats(layout: BlockLayout): LooseSeat[] {
   if (layout.buildings.some((b) => b.id === LUCERO.id && b.open)) {
     const room: SeatRoom = { west: LUCERO_IN.west, east: LUCERO_IN.east, north: LUCERO_IN.north, south: LUCERO_IN.south };
     for (const p of LUCERO_LOOSE) out.push(p.kind === 'bar-stool' ? { model: STOOL, seat: 'stool', x: p.x, z: p.z, yaw: p.yaw, h: 0.82, room } : { model: TUB, seat: 'chair', x: p.x, z: p.z, yaw: p.yaw, h: 0.78, room });
+  }
+  // The other branches' chairs (Ephue Bank): the same, moved with the building. Last, so no earlier seat's index (its
+  // prop id and the seed of its knocks) moves.
+  for (const site of bankSitesIn(layout.buildings)) {
+    if (site.index === 0) continue;
+    for (const f of BANK_LAYOUT.loose) {
+      const r = inRoom(BANK_LAYOUT.rooms, f.x, f.z);
+      out.push({ model: LOOSE_SEATS[f.kind]!.model, seat: LOOSE_SEATS[f.kind]!.seat, x: f.x + site.dx, z: f.z + site.dz, yaw: f.yaw, h: f.h, room: r && { west: r.west + site.dx, east: r.east + site.dx, north: r.north + site.dz, south: r.south + site.dz } });
+    }
   }
   return out;
 }
