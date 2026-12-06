@@ -40,6 +40,14 @@ test('a player opens the canopy, falls through the first ring and lands on the p
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game !== undefined), { timeout: 120_000 }).toBe(true);
   await page.evaluate(() => {
     const g = (window as unknown as { __game: GameDebug }).__game;
+    // The same timer latches the run's start and the ring's prompt as the page sees them: a slow page's player can be
+    // through the ring and down on the pad between two of the test's polls, so polling for them from outside raced.
+    const seen = setInterval(() => {
+      const w = window as unknown as { __sawRunning?: boolean; __sawRing?: boolean };
+      if (g.skydive.you?.phase === 'running') w.__sawRunning = true;
+      if (w.__sawRunning && g.skydive.text.includes('ring')) w.__sawRing = true;
+      if (w.__sawRunning && w.__sawRing) clearInterval(seen);
+    }, 10);
     const timer = setInterval(() => {
       const s = g.self;
       if (s && s.mode === 6 && s.side === 1) {
@@ -52,8 +60,8 @@ test('a player opens the canopy, falls through the first ring and lands on the p
   });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 120_000 }).toBeGreaterThan(2);
   // The ring is 6 m below the start, so the run is on within a few seconds.
-  await expect.poll(() => game(page, (g) => g.skydive.you?.phase ?? ''), { timeout: 120_000 }).toBe('running');
-  await expect.poll(() => game(page, (g) => g.skydive.text)).toContain('ring');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __sawRunning?: boolean }).__sawRunning ?? false), { timeout: 120_000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __sawRing?: boolean }).__sawRing ?? false)).toBe(true);
   // The canopy opened (latched by the page's timer: by now a slow page's player may already be down on the pad).
   expect(await page.evaluate(() => (window as unknown as { __canopyOpen?: boolean }).__canopyOpen)).toBe(true);
   await expect.poll(() => game(page, (g) => g.skydive.you?.phase ?? ''), { timeout: 120_000 }).not.toBe('running');
