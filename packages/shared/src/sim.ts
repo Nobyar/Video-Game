@@ -192,6 +192,11 @@ export class Simulation {
   readonly physics: PhysicsWorld;
   readonly players = new Map<number, SimPlayer>();
   readonly vehicles = new Map<number, VehicleState>();
+  /**
+   * Counts vehicles added to or removed from `vehicles` (not moves). A system that copies the map into a list for a
+   * hot loop keeps the list while this is unchanged. Anything that edits the map directly must bump it too.
+   */
+  vehiclesVersion = 0;
   /** Vehicles nobody can get into (the cash truck on its run). The client fills it from the truck's state, so prediction agrees. */
   readonly locked = new Set<number>();
   readonly destruction: Destruction;
@@ -636,6 +641,7 @@ export class Simulation {
     }
     else {
       this.vehicles.set(v.id, shaped(VEHICLE_FIELDS, v));
+      this.vehiclesVersion++;
       if (isAircraft(v)) {
         const spec = aircraftSpec(v);
         this.physics.addBox(v.id, spec, v.x, v.z, v.yaw, spec.centre, spec.hull);
@@ -696,6 +702,7 @@ export class Simulation {
     if (v.driver) this.exitVehicle(v.driver);
     for (const pid of this.passengers(id)) this.exitVehicle(pid);
     this.vehicles.delete(id);
+    this.vehiclesVersion++;
     this.physics.removeBox(id);
   }
 
