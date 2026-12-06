@@ -431,14 +431,6 @@ export function looseSeats(layout: BlockLayout): LooseSeat[] {
   if (layout.buildings.some((b) => b.id === BANK_BUILDING_ID && b.open)) {
     for (const f of BANK_LAYOUT.loose) out.push({ model: LOOSE_SEATS[f.kind]!.model, seat: LOOSE_SEATS[f.kind]!.seat, x: f.x, z: f.z, yaw: f.yaw, h: f.h, room: inRoom(BANK_LAYOUT.rooms, f.x, f.z) });
   }
-  // The other branches' chairs (Ephue Bank): the same, moved with the building.
-  for (const site of bankSitesIn(layout.buildings)) {
-    if (site.index === 0) continue;
-    for (const f of BANK_LAYOUT.loose) {
-      const r = inRoom(BANK_LAYOUT.rooms, f.x, f.z);
-      out.push({ model: LOOSE_SEATS[f.kind]!.model, seat: LOOSE_SEATS[f.kind]!.seat, x: f.x + site.dx, z: f.z + site.dz, yaw: f.yaw, h: f.h, room: r && { west: r.west + site.dx, east: r.east + site.dx, north: r.north + site.dz, south: r.south + site.dz } });
-    }
-  }
   if (layout.lands.some((l) => l.name === PALMA_QUAY.name)) {
     const wing = (w: { x: number; z: number; hx: number; hz: number }): SeatRoom => ({ west: w.x - w.hx, east: w.x + w.hx, north: w.z - w.hz, south: w.z + w.hz });
     for (const c of SUPPER_CHAIRS) out.push({ model: TUB, seat: 'chair', ...c, h: 0.78, room: wing(CASINO_WINGS.supperClub), pocket: true });
@@ -448,6 +440,15 @@ export function looseSeats(layout: BlockLayout): LooseSeat[] {
   if (layout.buildings.some((b) => b.id === LUCERO.id && b.open)) {
     const room: SeatRoom = { west: LUCERO_IN.west, east: LUCERO_IN.east, north: LUCERO_IN.north, south: LUCERO_IN.south };
     for (const p of LUCERO_LOOSE) out.push(p.kind === 'bar-stool' ? { model: STOOL, seat: 'stool', x: p.x, z: p.z, yaw: p.yaw, h: 0.82, room } : { model: TUB, seat: 'chair', x: p.x, z: p.z, yaw: p.yaw, h: 0.78, room });
+  }
+  // The other branches' chairs (Ephue Bank): the same, moved with the building. Last, so no earlier seat's index (its
+  // prop id and the seed of its knocks) moves.
+  for (const site of bankSitesIn(layout.buildings)) {
+    if (site.index === 0) continue;
+    for (const f of BANK_LAYOUT.loose) {
+      const r = inRoom(BANK_LAYOUT.rooms, f.x, f.z);
+      out.push({ model: LOOSE_SEATS[f.kind]!.model, seat: LOOSE_SEATS[f.kind]!.seat, x: f.x + site.dx, z: f.z + site.dz, yaw: f.yaw, h: f.h, room: r && { west: r.west + site.dx, east: r.east + site.dx, north: r.north + site.dz, south: r.south + site.dz } });
+    }
   }
   return out;
 }
