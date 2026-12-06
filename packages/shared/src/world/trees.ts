@@ -12,9 +12,10 @@ import { onBase } from './military';
 import { FORT_ISLAND_ROADS } from './fort-island';
 import { CASA_PALMS } from '../estates/casa-luma';
 import { CAYO_PILAR_ROADS } from './cayo-pilar';
+import { PILAR_RAMP_ROADS } from './pilar-ramps';
 
-/** Cayo Pilar's streets: they came last, so they space only the palms they actually cross. */
-const PILAR_ROADS: ReadonlySet<Road> = new Set(CAYO_PILAR_ROADS);
+/** Cayo Pilar's streets, its ramps' among them: they came last, so they space only the palms they actually cross. */
+const PILAR_ROADS: ReadonlySet<Road> = new Set([...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS]);
 
 /**
  * The street's fixed furniture that the client draws and cars meet: the traffic signals at every junction and the
