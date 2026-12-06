@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
-import { BAY_BOUNDS, beachProfile, carGround, onLandOrWall, seabedY, WATER_LEVEL } from '../water';
-import { CITY } from './city';
+import { beachProfile, carGround, onLandOrWall, seabedY, WATER_LEVEL } from '../water';
+import { islaStatics } from './isla-city';
 import { insideLand, polygonDistance, signedArea, type BlockLayout } from '../index';
-import { ISLA_LARGA, ISLA_OUTLINE, ISLA_WEST_SHORE, ISLA_ROADS, CROSSING_Z } from './isla-larga';
+import { ISLA_LARGA, ISLA_OUTLINE, ISLA_WEST_SHORE, ISLA_ROADS, CROSSING_Z, ISLA_AV_SHORE, ISLA_ST_FAR_NORTH } from './isla-larga';
 
 beforeAll(() => initPhysics());
 
@@ -13,19 +13,19 @@ const world = (): BlockLayout => ({
   roads: [],
   sidewalk: 3,
   buildings: [],
-  spawn: { x: 4700, z: 0, yaw: 0 },
+  spawn: { x: ISLA_WEST_SHORE + 107, z: 0, yaw: 0 },
   vehicles: [],
   lamps: [],
 });
 
 describe('Isla Larga', () => {
-  it('has an irregular coast where the drawing put it, shortened 0.75 mi west', () => {
+  it('has an irregular coast where the drawing put it, carried west so the bridge is 1,140 m', () => {
     expect(signedArea(ISLA_OUTLINE)).toBeGreaterThan(0);
     expect(ISLA_OUTLINE.length).toBeGreaterThan(120);
-    expect(ISLA_LARGA.west).toBeGreaterThan(4570);
-    expect(ISLA_LARGA.west).toBeLessThan(4600);
-    expect(ISLA_LARGA.east).toBeGreaterThan(4820);
-    expect(ISLA_LARGA.east).toBeLessThan(4870);
+    expect(ISLA_LARGA.west).toBeGreaterThan(1160);
+    expect(ISLA_LARGA.west).toBeLessThan(1190);
+    expect(ISLA_LARGA.east).toBeGreaterThan(1410);
+    expect(ISLA_LARGA.east).toBeLessThan(1460);
     // The highway's landfall is on the shore.
     expect(Math.abs(polygonDistance(ISLA_OUTLINE, ISLA_WEST_SHORE, CROSSING_Z))).toBeLessThan(8);
     // Not a box: its bounds' corners are all at sea.
@@ -38,7 +38,7 @@ describe('Isla Larga', () => {
   it('stands at street level inside its coast and shelves out as a beach all round, in water.ts and in the collider alike', () => {
     const physics = new PhysicsWorld(world());
     const lands = [ISLA_LARGA];
-    expect(carGround(lands, 4700, 0).y).toBe(0);
+    expect(carGround(lands, ISLA_WEST_SHORE + 107, 0).y).toBe(0);
     let id = 1;
     // Out from the coast along each outline normal: the beach's profile, and the heightfield under a dropped walker matches.
     for (let k = 0; k < ISLA_OUTLINE.length; k += 9) {
@@ -51,6 +51,8 @@ describe('Isla Larga', () => {
         const [x, z] = [(ax + bx) / 2 + nx * o, (az + bz) / 2 + nz * o];
         const want = o < 0 ? 0 : beachProfile(Math.max(0, polygonDistance(ISLA_OUTLINE, x, z)));
         expect(o < 0 ? carGround(lands, x, z).y : seabedY(lands, x, z)).toBeCloseTo(want, 6);
+        // Not where one of the island's buildings stands over the ground.
+        if (islaStatics().some((b) => Math.abs(x - b.x) < b.hx + 1 && Math.abs(z - b.z) < b.hz + 1)) continue;
         physics.addCharacter(id, x, 4, z);
         const drop = physics.groundBelow(id, 30)!;
         expect(Math.abs(4 - drop - want), `${k} ${o}`).toBeLessThan(0.35);
@@ -58,7 +60,7 @@ describe('Isla Larga', () => {
       }
     }
     // Far out, the deep sea.
-    expect(WATER_LEVEL - seabedY(lands, 4400, 0)).toBeGreaterThan(30);
+    expect(WATER_LEVEL - seabedY(lands, ISLA_LARGA.east + 300, 0)).toBeGreaterThan(30);
   });
 
   it('lays its first streets inside its coast, with a sidewalk of ground beside them', () => {
@@ -72,14 +74,31 @@ describe('Isla Larga', () => {
           expect(insideLand(ISLA_LARGA, x, z), `${r.axis} ${r.at} ${t}`).toBe(true);
         }
   });
-});
 
-describe('the cruise channel under the high bridge', () => {
-  it('is at least 15 m deep at reserved low water (a metre under the water level) across its whole 200 m, from the bay wall to the bay wall', () => {
-    for (let x = 2400; x <= 2600; x += 10) {
-      for (let z = BAY_BOUNDS.north; z <= BAY_BOUNDS.south; z += 10) {
-        expect(WATER_LEVEL - 1 - seabedY(CITY.lands, x, z), `x ${x} z ${z}`).toBeGreaterThanOrEqual(15);
+  it("keeps every street and its sidewalks off the beach's dry sand (9 m inland of the coast)", () => {
+    for (const r of ISLA_ROADS)
+      for (let t = r.from; t <= r.to; t += 2)
+        for (const side of [-1, 1]) {
+          const off = r.at + side * (r.width / 2 + 3);
+          const [x, z] = r.axis === 'ns' ? [off, t] : [t, off];
+          if (r.axis === 'ew' && t < ISLA_WEST_SHORE + 12) continue;
+          expect(-polygonDistance(ISLA_OUTLINE, x, z), `${r.axis} ${r.at} ${t}`).toBeGreaterThan(9);
+        }
+  });
+
+  it('builds neighbourhood streets past the first grid, each end meeting another street so traffic never dead-ends', () => {
+    expect(ISLA_ROADS.some((r) => r.axis === 'ns' && r.at === ISLA_AV_SHORE)).toBe(true);
+    expect(ISLA_ROADS.some((r) => r.axis === 'ew' && r.at === ISLA_ST_FAR_NORTH)).toBe(true);
+    // Each end of every road (but the boulevard's west end, where the highway comes in) lies on another road.
+    const on = (r: (typeof ISLA_ROADS)[number], x: number, z: number): boolean => {
+      const [along, across] = r.axis === 'ew' ? [x, z] : [z, x];
+      return Math.abs(across - r.at) <= r.width / 2 + 0.01 && along >= r.from - 0.01 && along <= r.to + 0.01;
+    };
+    for (const r of ISLA_ROADS)
+      for (const end of [r.from, r.to]) {
+        if (r.axis === 'ew' && end < ISLA_WEST_SHORE + 12) continue;
+        const [x, z] = r.axis === 'ew' ? [end, r.at] : [r.at, end];
+        expect(ISLA_ROADS.some((o) => o !== r && on(o, x, z)), `${r.axis} ${r.at} end ${end}`).toBe(true);
       }
-    }
   });
 });

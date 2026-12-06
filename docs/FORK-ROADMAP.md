@@ -25,8 +25,8 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 ### A. Isla Larga city
 
-1. Neighbourhood streets off the highway's boulevard, past the first grid.
-2. Homes.
+1. Neighbourhood streets off the highway's boulevard, past the first grid. **Built**: a west avenue near the shore (x 4640), the grid's streets carried west to it, and a north street (z -120) closing the avenues' far ends (`ISLA_ROADS` in `shared/world/isla-larga.ts`). The south is left for the sports fields and the east shore for the boardwalk.
+2. Homes. **Built**: 34 detached stucco houses of one or two storeys, hip or flat roofs, on lots cut along the neighbourhood streets clear of the beach and of downtown, the sports fields, the east shore and the highway's landing (`shared/world/isla-homes.ts`, `isla-districts.ts`, `client/src/isla-homes-view.ts`).
 3. Businesses.
 4. Sports complex and fields.
 5. Beach furniture: chairs, umbrellas, lifeguard stands.
@@ -55,7 +55,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 ### C. Private island (boat only)
 
-1. Land, beaches and shoreline, with no bridge; map marker.
+1. Land, beaches and shoreline, with no bridge; map marker. **Built**: Cayo Sereno, an isle off the east reef wall, x 330..476, z -534..-406, about 250 m east of East Quay (`shared/world/private-island.ts`). A cave mouth on its west side (C14) means a new branch of the caves running east under the plateau to the wall facing it.
 2. Residents' docks with moored boats and jet skis.
 3. Cart paths.
 4. Golf cart (a new drivable vehicle) and its garage.

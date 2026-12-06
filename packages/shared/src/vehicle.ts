@@ -257,8 +257,8 @@ export const CHEETAH = {
   power: 430000,
   brakeForce: 43500,
   /**
-   * 200 mph (322 km/h): far beyond the family cars. In town the avenues end long before it; the Isla Larga highway's
-   * high bridge is where it's held (the owner's call, docs/PLAN.md).
+   * 200 mph (322 km/h): far beyond the family cars, and the owner's call (docs/PLAN.md). In town the avenues end long
+   * before it, and the Isla Larga bridge is only 455 m since it was cut to a tenth: the airport's runway is the long run.
    */
   maxSpeed: 89.4,
   reverseSpeed: 5.8,
