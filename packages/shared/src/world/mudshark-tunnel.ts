@@ -50,7 +50,7 @@ const LEVEL_RUN = 14;
 /** The two curves' radius (m) along the centreline: 35 mph, and the inside bore's grade a little steeper on them. */
 export const TUNNEL_CURVE = 45;
 const CURVE = TUNNEL_CURVE;
-export const TUNNEL_SHORE_Z = 435;
+export const TUNNEL_SHORE_Z = AIRPORT_ISLAND.north + 195;
 /** The curves: where the first starts (x, on street 61's line), and where the second starts (z, on the run). */
 const FIRST_CURVE_X = START.x + LEVEL_RUN + TUNNEL_COVER / TUNNEL_GRADE;
 export const TUNNEL_RUN_X = FIRST_CURVE_X + CURVE;

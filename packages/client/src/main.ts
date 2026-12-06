@@ -80,7 +80,9 @@ import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { PilarCampView } from './pilar-camp-view';
 import { AirportTowerView } from './airport-tower-view';
+import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
+import { AirportLightsView } from './airport-lights-view';
 import { AirportTerminalView } from './airport-terminal-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
@@ -892,6 +894,18 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.scene.add(towerView.group);
     disposers.push(() => towerView.dispose());
   }
+  // ...and the ground service vehicles parked on its stand and apron (shared world/airport-ground-vehicles.ts).
+  const groundVehiclesView = hasAirport(layout.lands) ? new AirportGroundVehiclesView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (groundVehiclesView) {
+    world.scene.add(groundVehiclesView.group);
+    disposers.push(() => groundVehiclesView.dispose());
+  }
+  // ...its airfield lights and windsock (airport-lights-view.ts).
+  const airfieldView = hasAirport(layout.lands) ? new AirportLightsView(profile.drawDistance) : null;
+  if (airfieldView) {
+    world.scene.add(airfieldView.group);
+    disposers.push(() => airfieldView.dispose());
+  }
   const tunnelView = hasTunnel(layout.lands) ? new TunnelView(profile.tier !== 'low', profile.drawDistance) : null;
   if (tunnelView) {
     world.scene.add(tunnelView.group);
@@ -1500,6 +1514,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The base's aircraft and vehicles download their models only once the camera comes near them (BASE_MODEL_RANGE).
   const nearCamera = (x: number, z: number): boolean => Math.hypot(x - camera.position.x, z - camera.position.z) < BASE_MODEL_RANGE;
   aircraftView.near = nearCamera;
+  // Parked aircraft past the draw distance are hidden like the buildings round them (one in the air always draws).
+  aircraftView.inRange = (x: number, z: number): boolean => Math.hypot(x - camera.position.x, z - camera.position.z) < profile.drawDistance + 40;
   /** The broken-off pieces of wrecks, gathered each frame for their fire. */
   const wreckPieces: WreckPiece[] = [];
   /** An aircraft going up: an aircraft-sized fireball all along the airframe (the jet's bigger), on top of the server's blast. */
@@ -5889,8 +5905,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const truckShown = truckCar && truckWhy.shown && truckWhy.cab ? fleet.bodyMatrix(truckCar, truckBody) : null;
     truckView.update(hideTraffic ? null : truckShown, truckState?.phase === TruckPhase.Open, truckState?.bags ?? 0, frameDt);
     props?.cullPalms(camera);
-    // Low: only the lamp posts and signals near the camera (streetPropRange).
-    props?.cullSignals(camera.position.x, camera.position.z);
+    props?.cullSignals(camera);
+    // Low: only the lamp posts near the camera (streetPropRange).
     lamps.cull(camera.position.x, camera.position.z);
     // Hulls are drawn round the viewer: the screenshot camera's target when it's set, like the streamed cells.
     tankRide.apply(armorPoses, carPoses, frameDt);
@@ -6134,7 +6150,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     hangarsView?.update(camera.position);
     campView?.update(camera.position);
     towerView?.update(camera.position);
+    groundVehiclesView?.update(camera.position);
     tunnelView?.update(camera.position);
+    airfieldView?.update(camera.position);
     terminalView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
