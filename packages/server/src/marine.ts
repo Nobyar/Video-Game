@@ -38,6 +38,7 @@ import {
   type Land,
   createRng,
   FORT_ISLAND_LANDS,
+  PRIVATE_ISLAND_LANDS,
 } from '@game/shared';
 
 /**
@@ -315,7 +316,7 @@ export class Marine {
   prey: () => readonly { x: number; z: number }[] = () => [];
   /**
    * The lands the bay's sea life was first rolled against: every land but Boomer Key's (fort-island.ts), which came
-   * later (and the Mudshark Tunnel's portal island). Homes are drawn against these, in the same draws as before; one the island now covers is drawn again on a
+   * later (and the Mudshark Tunnel's portal island, and Cayo Sereno with its piers). Homes are drawn against these, in the same draws as before; one the island now covers is drawn again on a
    * side generator (`reroll`), so every other animal stays where the same seed always put it.
    */
   private readonly seedLands: readonly Land[];
@@ -328,7 +329,7 @@ export class Marine {
     /** Damage to a player (the shark reads their health after), and keeping a bitten swimmer's wounds open (no regeneration while the shark is still on them). */
     private hooks: { hurt(id: number, amount: number, tick: number): void; wound(id: number, tick: number): void } = { hurt: () => {}, wound: () => {} },
   ) {
-    this.seedLands = this.lands.filter((l) => !FORT_ISLAND_LANDS.includes(l) && !TUNNEL_PORTAL_LANDS.includes(l));
+    this.seedLands = this.lands.filter((l) => !FORT_ISLAND_LANDS.includes(l) && !TUNNEL_PORTAL_LANDS.includes(l) && !PRIVATE_ISLAND_LANDS.includes(l));
     this.reroll = createRng(0xf0_57);
     let id = 1;
     for (let i = 0; i < (counts.sharks ?? SHARK_COUNT); i++) {
