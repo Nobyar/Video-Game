@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAYO_PILAR, CAYO_PILAR_ROADS, hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge, jetCenterPavement, jetStandMarkings } from '@game/shared';
+import { CAYO_PILAR, CAYO_PILAR_ROADS, hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge, jetCenterPavement, jetStandMarkings, PRIVATE_ISLAND_LANDS } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -154,6 +154,14 @@ export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 /** How far past Isla Larga's (or Cayo Pilar's) land a part may reach and still be drawn with the island (its seawall, its beach). */
 const FAR_MARGIN = 40;
+/** How far past an offshore island's land a part may reach and still be drawn with the island (its beach). */
+const OFFSHORE_MARGIN = 40;
+/**
+ * Metres from the camera past which an offshore island's ground (Cayo Sereno's beach and grass) isn't drawn, before the
+ * tier's detail scale (SmallFeatureCull.addRange): out of sight from the mainland on Low and Medium, where the triangle
+ * budget is measured.
+ */
+export const OFFSHORE_GROUND_RANGE = 300;
 /** Water level below the street, and the seawall's height above the street (a low wall you can see over). */
 export const WATER_LEVEL = -0.9;
 export const SEAWALL_TOP = 0.55;
@@ -166,9 +174,22 @@ const SEAWALL_FOOT = WATER_LEVEL - 2.6;
  * The mainland's ground: sidewalk paving over the land, asphalt along each road's own span, paint,
  * and a concrete seawall round the edge. The bay itself is water/water.ts.
  */
-export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Material; sidewalk: THREE.Material; concrete: THREE.Material; sand: THREE.Material; grass: THREE.Material }): { group: THREE.Group; dispose(): void } {
+export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Material; sidewalk: THREE.Material; concrete: THREE.Material; sand: THREE.Material; grass: THREE.Material }): { group: THREE.Group; offshore: THREE.Group; dispose(): void } {
   const group = new THREE.Group();
   group.name = 'streets';
+  // Offshore islands' ground merges into meshes of its own, in a group the caller draws only within range: merged with
+  // the mainland's it would share its bounds and be drawn from everywhere.
+  const offshore = new THREE.Group();
+  offshore.name = 'streets-offshore';
+  group.add(offshore);
+  const far = layout.lands.filter((l) => PRIVATE_ISLAND_LANDS.includes(l));
+  const onFar = (g: THREE.BufferGeometry): boolean => {
+    if (!far.length) return false;
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    const m = OFFSHORE_MARGIN;
+    return far.some((l) => b.min.x >= l.west - m && b.max.x <= l.east + m && b.min.z >= l.north - m && b.max.z <= l.south + m);
+  };
   // Over a bridge the road, sidewalks and paint ride its raised deck.
   const decks = bridgesOf(layout.lands);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => groundRect(x0, x1, z0, z1, y, decks);
@@ -184,21 +205,23 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     return hit ? hit[1] : '';
   };
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
+    // An offshore island's parts (Cayo Sereno's) go in the offshore group; the crossing's islands' in meshes of their own.
     const bySuffix = new Map<string, THREE.BufferGeometry[]>();
     for (const p of parts) {
-      const suffix = farOf(p);
+      const suffix = onFar(p) ? '-offshore' : farOf(p);
       bySuffix.set(suffix, [...(bySuffix.get(suffix) ?? []), p]);
     }
-    for (const suffix of ['', ...fars.map(([, s]) => s)]) {
+    for (const suffix of ['', ...fars.map(([, s]) => s), '-offshore']) {
       const list = bySuffix.get(suffix);
       if (!list?.length) continue;
+      const parent = suffix === '-offshore' ? offshore : group;
       const merged = mergeGeometries(list);
       for (const p of list) p.dispose();
       geometries.push(merged);
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = name + suffix;
       mesh.receiveShadow = true;
-      group.add(mesh);
+      parent.add(mesh);
     }
   };
   // The decks on piles (DOCK_LANDS) are dock-view.ts's, not paving.
@@ -321,6 +344,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
 
   return {
     group,
+    offshore,
     dispose() {
       for (const g of geometries) g.dispose();
       paintMaterial.dispose();

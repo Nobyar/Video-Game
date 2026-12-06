@@ -98,7 +98,7 @@ test('two players take a side each on the Harbor Key court (three a side), pass 
   await expect.poll(() => game(a, (g) => g.court?.holder), { timeout: 60_000 }).toBe(idA);
   await expect.poll(() => game(b, (g) => g.courtPrompt)).toContain('Defence');
 
-  // When A has the ball, R passes it to the regular they face, and R again at once calls for it back (a one-two). A
+  // When A has the ball, R passes it to the regular they face, and R again calls for it back (a one-two). A
   // guard can steal from a player who stands still, so if the ball is gone before the pass, wait for it to come back.
   // The return pass is the second pass after the taps (a steal and a feed would be only one).
   const mates = await game(a, (g) => g.court!.regulars.slice(1, 3));
@@ -107,6 +107,9 @@ test('two players take a side each on the Harbor Key court (three a side), pass 
     await expect.poll(() => game(a, (g) => g.court?.holder), { timeout: 60_000 }).toBe(idA);
     const before = await game(a, (g) => g.court?.pass?.serial ?? 0);
     await tap(a, 'KeyR');
+    // The second tap waits for the first pass to show: two taps inside one of a loaded page's slow frames are one press
+    // to the input sampler (Reload is an edge), so the server saw a single pass and no call back (CI: serial 10, not 11).
+    await expect.poll(() => game(a, (g) => g.court?.pass?.serial ?? 0), { timeout: 5_000 }).toBeGreaterThan(before);
     await tap(a, 'KeyR');
     await expect.poll(() => game(a, (g) => g.court?.pass), { timeout: 5_000 }).toMatchObject({ serial: before + 2, to: idA });
     expect(mates).toContain(await game(a, (g) => g.court!.pass!.from));
