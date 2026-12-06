@@ -21,6 +21,7 @@ import type { BlockLayout, Land } from './block';
 import { RENTAL_DESK } from './city';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './isla-larga';
 import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from './private-island';
 import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -165,5 +166,7 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-larga', kind: PoiKind.Town, name: 'Isla Larga', note: 'over the bridge from the bayfront', x: (ISLA_LARGA.west + ISLA_LARGA.east) / 2, z: (ISLA_LARGA.north + ISLA_LARGA.south) / 2 });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
+  // Cayo Sereno (private-island.ts): the private resort island off the reef wall, no bridge.
+  if (lands.some((l) => l.name === PRIVATE_ISLAND.name)) out.push({ id: 'private-island', kind: PoiKind.Town, name: PRIVATE_ISLAND.name, note: 'private island: boat only', x: PRIVATE_ISLAND_CENTRE.x, z: PRIVATE_ISLAND_CENTRE.z });
   return out;
 }
