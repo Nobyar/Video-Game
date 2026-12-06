@@ -96,8 +96,16 @@ export function baseDistance(x: number, z: number): number {
 }
 
 /**
+ * Pieces smaller than this (bounding radius, m) are left out of the far base: bollards, lamp heads, barrier arms, small
+ * paint. From past the detail range (150 m on Low) they are a pixel or two, yet they were 16k of the far mesh's 30k
+ * triangles, drawn from the mainland spawn (Low's triangle budget is counted there).
+ */
+export const FAR_MIN_RADIUS = 1;
+
+/**
  * The opaque parts merged into one geometry of position, normal and colour (vertex tint times FAR_TONE), for the far
- * base. Runway paint is lifted 10 cm: on one material it has no polygon offset to keep it off the asphalt.
+ * base, without pieces under FAR_MIN_RADIUS. Runway paint is lifted 10 cm: on one material it has no polygon offset to
+ * keep it off the asphalt.
  */
 export function farBaseGeometry(parts: Partial<Record<Part, readonly THREE.BufferGeometry[]>>): THREE.BufferGeometry | null {
   const out: THREE.BufferGeometry[] = [];
@@ -107,6 +115,8 @@ export function farBaseGeometry(parts: Partial<Record<Part, readonly THREE.Buffe
     if (hex === undefined) continue;
     tone.set(hex);
     for (const src of list) {
+      if (!src.boundingSphere) src.computeBoundingSphere();
+      if (src.boundingSphere!.radius < FAR_MIN_RADIUS) continue;
       const g = src.index ? src.toNonIndexed() : src.clone();
       const keep = new THREE.BufferGeometry();
       keep.setAttribute('position', g.getAttribute('position'));
