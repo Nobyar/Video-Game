@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CITY, EB_Z, HIGHWAY_PROFILE, initPhysics, WATER_LEVEL, WB_Z } from '@game/shared';
+import { CITY, CROSSING_Z, EB_Z, HIGHWAY_PROFILE, initPhysics, WB_Z } from '@game/shared';
 import { Room } from './room';
 import { HIGHWAY_CARS, TRAFFIC_COUNT, trafficFor } from './traffic';
 
@@ -33,8 +33,8 @@ describe('traffic on the Isla Larga highway', () => {
   it('has cars of its own round a player out on the bridge: on the deck, at 65 mph, in their lanes, and gone once the player leaves', () => {
     const room = new Room(CITY, { traffic: TRAFFIC_COUNT, seed: 9 });
     const p = room.addPlayer();
-    // Standing on the eastbound deck's shoulder at x 2000, 70 m up.
-    const stand = () => room.sim.setPlayer(p.id, { x: 2000, y: HIGHWAY_PROFILE(2000), z: EB_Z + 4.5, vx: 0, vz: 0, yaw: 0, vehicle: 0 });
+    // Standing on the eastbound shoulder over the hump, half way across.
+    const stand = () => room.sim.setPlayer(p.id, { x: 270, y: HIGHWAY_PROFILE(270), z: EB_Z + 4.5, vx: 0, vz: 0, yaw: 0, vehicle: 0 });
     stand();
     let worstHeight = 0;
     let worstLane = 0;
@@ -43,7 +43,8 @@ describe('traffic on the Isla Larga highway', () => {
       stand();
       for (const id of room.traffic.drivers.keys()) {
         const v = room.sim.vehicles.get(id)!;
-        if (v.x < 200 || v.x > 4500) continue;
+        // On the bridge (not the airport island's roads, which carry the highway's cars too).
+        if (v.x < 100 || v.x > 470 || Math.abs(v.z - CROSSING_Z) > 20) continue;
         worstHeight = Math.max(worstHeight, Math.abs(v.y - HIGHWAY_PROFILE(v.x)));
         worstLane = Math.max(worstLane, Math.min(Math.abs(v.z - (EB_Z + 1.825)), Math.abs(v.z - (WB_Z - 1.825))));
         fastest = Math.max(fastest, v.speed);
@@ -122,42 +123,5 @@ describe('traffic on the Isla Larga highway', () => {
       return out;
     };
     expect(cars(CITY)).toEqual(cars({ ...CITY, highways: [] }));
-  });
-
-  it('drives each airport ramp end to end: on its own level all the way, never down in the water, out onto the island or the highway', () => {
-    const probe = new Room(CITY, { traffic: 0, seed: 3 });
-    const lanes = probe.traffic.lanes;
-    probe.dispose();
-    // Each ramp's first piece: a ramp lane no other ramp lane turns into.
-    const fed = new Set(lanes.filter((l) => l.ya !== undefined).flatMap((l) => l.turns.map((t) => t.to)));
-    const heads = lanes.filter((l) => l.ya !== undefined && !fed.has(l.id));
-    expect(heads.length).toBe(4);
-    for (const head of heads) {
-      const room = new Room(CITY, { traffic: 0, seed: 3 });
-      const p = room.addPlayer();
-      const id = room.traffic.spawn(head, 1, true);
-      expect(id).toBeGreaterThan(0);
-      let worst = 0;
-      let lowest = Infinity;
-      let off = false;
-      run(room, 30 * 70, () => {
-        const v = room.sim.vehicles.get(id);
-        if (!v) return;
-        // The player rides along out of sight, so the car isn't cleared away.
-        room.sim.setPlayer(p.id, { x: v.x + 200, y: v.y, z: v.z, vx: 0, vz: 0, yaw: 0, vehicle: 0 });
-        const d = room.traffic.drivers.get(id);
-        const lane = d && lanes[d.lane];
-        if (lane?.ya !== undefined && d!.turn < 0) {
-          const want = lane.ya + (lane.yb! - lane.ya) * Math.min(1, d!.s / lane.length);
-          worst = Math.max(worst, Math.abs(v.y - want));
-        }
-        lowest = Math.min(lowest, v.y);
-        if (lane && lane.ya === undefined) off = true;
-      });
-      expect(worst, `ramp from ${head.ax.toFixed(0)},${head.az.toFixed(0)}`).toBeLessThan(0.3);
-      expect(lowest).toBeGreaterThan(WATER_LEVEL);
-      expect(off, 'came off the ramp onto the island or the highway').toBe(true);
-      room.dispose();
-    }
   });
 });

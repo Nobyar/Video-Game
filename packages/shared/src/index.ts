@@ -47,7 +47,7 @@ export * from './world/isla-businesses';
 export * from './world/isla-sports';
 export * from './world/isla-beach';
 export * from './world/isla-city';
-export * from './world/airport-interchange';
+export * from './world/airport-roads';
 export * from './world/airport-hangars';
 export * from './world/airport-tower';
 export * from './world/mudshark-tunnel';
