@@ -3,8 +3,8 @@ import { EPHUE_BANK } from '../bank/sites';
 import { PROTEST_LOOK } from '../net/codec';
 
 /**
- * The protest outside Ephue Bank on Cayo Pilar: a dozen angry people on the sidewalk in front of the bank's doors,
- * dressed in black, some with blue or pink hair, holding up placards against the bank. They are posted server
+ * The protest outside Ephue Bank on Cayo Pilar: sixteen angry people on the sidewalk in front of the bank's doors,
+ * mostly in black, many with blue or pink hair, a mixed crowd of builds, heights and styles, holding up placards against the bank. They are posted server
  * pedestrians (server/src/protest.ts), so they cower, can be shot and run over like anyone on the street; the client
  * draws each one's body, dye and placard from their `look` (PROTEST_LOOK + an index into PROTESTERS).
  *
@@ -26,17 +26,31 @@ export const PROTEST_SIGNS: readonly string[] = [
   'STOP THE FORECLOSURES',
   'BREAK UP THE BANKS',
   'WHO BAILS US OUT?',
+  'TAX THE BANKS',
+  'EPHUE OWES US',
+  'STOP PREDATORY LOANS',
+  'NO BONUSES FOR BANKERS',
 ];
 
 export type ProtestHair = 'own' | 'blue' | 'pink';
+/** What they wear: mostly black, some grey, navy or olive, and a few in their own clothes. */
+export type ProtestOutfit = 'black' | 'grey' | 'navy' | 'olive' | 'own';
+/** The placard: white foam board, brown cardboard, yellow or pink poster board. */
+export type ProtestBoard = 'foam' | 'cardboard' | 'yellow' | 'pink';
 
 export interface Protester {
   x: number;
   z: number;
   yaw: number;
-  /** Index into PLAYER_BODIES (shared/look.ts): an everyday body, re-dyed black. */
+  /** Index into PLAYER_BODIES (shared/look.ts): an everyday or office body. */
   body: number;
   hair: ProtestHair;
+  outfit: ProtestOutfit;
+  board: ProtestBoard;
+  /** Placard size: 0 small, 1 standard, 2 wide. */
+  boardSize: 0 | 1 | 2;
+  /** Height relative to the scanned body (shorter and taller people). */
+  scale: number;
   /** Index into PROTEST_SIGNS. */
   sign: number;
 }
@@ -48,30 +62,41 @@ const DOOR_Z = MAIN_DOOR.z + EPHUE_BANK.dz;
 const AT_BANK = Math.PI / 2;
 const AT_STREET = -Math.PI / 2;
 
-/** [dx from the door line, dz from the door, yaw jitter, body, hair, facing the street]. */
-const SPOTS: readonly (readonly [number, number, number, number, ProtestHair, boolean])[] = [
-  // North of the doors: a front row 1.5 m apart, and two behind its gaps.
-  [-0.5, -1.9, 0.1, 0, 'pink', false],
-  [-0.4, -3.4, -0.15, 1, 'own', false],
-  [-0.6, -4.9, 0.05, 4, 'blue', false],
-  [-0.5, -6.4, 0.2, 7, 'own', false],
-  [0.9, -2.65, -0.1, 6, 'blue', true],
-  [0.9, -5.65, 0.15, 11, 'pink', false],
+type Spot = readonly [dx: number, dz: number, jitter: number, body: number, hair: ProtestHair, outfit: ProtestOutfit, board: ProtestBoard, size: 0 | 1 | 2, scale: number, street: boolean];
+
+/** Where each stands and who they are. Bodies are spread over the cast's everyday and office scans, each with its own age, skin and build (not the
+ * sporty ones: their gym kit reads as half-dressed on a street protest). */
+const SPOTS: readonly Spot[] = [
+  // North of the doors: a front row 1.5 m apart, and a row behind its gaps.
+  [-0.5, -1.9, 0.1, 0, 'pink', 'black', 'foam', 1, 0.97, false],
+  [-0.4, -3.4, -0.15, 9, 'own', 'navy', 'cardboard', 2, 1.03, false],
+  [-0.6, -4.9, 0.05, 4, 'blue', 'black', 'yellow', 1, 0.95, false],
+  [-0.5, -6.4, 0.2, 7, 'pink', 'grey', 'foam', 0, 1.0, false],
+  [-0.5, -7.9, -0.1, 17, 'blue', 'black', 'pink', 1, 0.98, false],
+  [0.9, -2.65, -0.1, 1, 'blue', 'black', 'foam', 1, 1.05, true],
+  [0.9, -5.65, 0.15, 11, 'pink', 'own', 'cardboard', 1, 1.02, false],
+  [0.9, -8.65, 0.05, 22, 'own', 'grey', 'foam', 0, 0.99, false],
   // South of the doors.
-  [-0.5, 1.9, -0.1, 12, 'blue', false],
-  [-0.4, 3.4, 0.15, 3, 'own', false],
-  [-0.6, 4.9, -0.05, 10, 'pink', false],
-  [-0.5, 6.4, -0.2, 18, 'own', false],
-  [0.9, 2.65, 0.1, 19, 'pink', true],
-  [0.9, 5.65, -0.15, 20, 'blue', false],
+  [-0.5, 1.9, -0.1, 12, 'blue', 'black', 'pink', 1, 0.94, false],
+  [-0.4, 3.4, 0.15, 5, 'pink', 'black', 'foam', 2, 1.04, false],
+  [-0.6, 4.9, -0.05, 10, 'pink', 'olive', 'cardboard', 0, 0.96, false],
+  [-0.5, 6.4, -0.2, 18, 'own', 'black', 'yellow', 1, 1.01, false],
+  [-0.5, 7.9, 0.1, 2, 'own', 'navy', 'foam', 1, 0.97, false],
+  [0.9, 2.65, 0.1, 19, 'pink', 'black', 'foam', 1, 1.0, true],
+  [0.9, 5.65, -0.15, 3, 'blue', 'black', 'cardboard', 2, 1.06, false],
+  [0.9, 8.65, -0.05, 21, 'blue', 'grey', 'yellow', 1, 0.95, false],
 ];
 
-export const PROTESTERS: readonly Protester[] = SPOTS.map(([dx, dz, jitter, body, hair, street], i) => ({
+export const PROTESTERS: readonly Protester[] = SPOTS.map(([dx, dz, jitter, body, hair, outfit, board, boardSize, scale, street], i) => ({
   x: DOOR_X + dx,
   z: DOOR_Z + dz,
   yaw: (street ? AT_STREET : AT_BANK) + jitter,
   body,
   hair,
+  outfit,
+  board,
+  boardSize,
+  scale,
   sign: i % PROTEST_SIGNS.length,
 }));
 
