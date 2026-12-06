@@ -366,13 +366,13 @@ export function airportPavement(): Rect[] {
 }
 
 /**
- * The apron: concrete between the island's north edge and the apron road, under the terminal and the hangars. West of
+ * The apron: concrete between the island's north edge and the apron road, under the terminal and the hangars' floors. West of
  * the apron road's underpass (shared mudshark-tunnel.ts APRON_UNDERPASS), where the road now runs underground, it
  * carries on south over the road's old line to the runway's edge, so aircraft taxi from the hangars on concrete.
  */
 export function airportApron(): Rect[] {
   const split = AIRPORT_UNDERPASS_EAST - APRON_CUT_LENGTH;
-  const [w, e, n] = [AIRPORT_ISLAND.west + 20, AIRPORT_ISLAND.east - 10, AIRPORT_ISLAND.north + 6];
+  const [w, e, n] = [AIRPORT_ISLAND.west + 20, AIRPORT_ISLAND.east - 10, AIRPORT_ISLAND.north + 3];
   return [[w, split, n, AIRPORT_RUNWAY.z - AIRPORT_RUNWAY.width / 2], [split, e, n, AIRPORT_APRON_Z - 5]];
 }
 
