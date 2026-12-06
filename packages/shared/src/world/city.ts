@@ -2,6 +2,7 @@ import { clearOfLuceroDoor, LUCERO_CARS } from './club-lucero';
 import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
+import { PRIVATE_ISLAND_LANDS } from './private-island';
 import { AIRPORT_FORECOURT_ROADS, AIRPORT_RAMP_VIADUCTS, AIRPORT_RAMPS } from './airport-interchange';
 import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
@@ -210,7 +211,7 @@ const AVENUE_0: Road = { axis: 'ns', at: 0, width: ROAD_WIDTH, from: LANTERN_TOP
 const CORE_ROADS: Road[] = [...MAINLAND_ROADS.filter((r) => !(r.axis === 'ns' && r.at === 0)), AVENUE_0, ...HARBOR_ROADS, ...LANTERN_ROADS];
 const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS];
 const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS];
-const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...ISLA_MARINA_LANDS];
+const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...PRIVATE_ISLAND_LANDS, ...ISLA_MARINA_LANDS];
 
 /** The playable world: the mainland, the causeway, Harbor Key, the Lantern Bridge, Lantern Point and East Quay. */
 export const CITY: BlockLayout = {

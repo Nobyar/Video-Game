@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AIRSPACE_MARGIN } from './aircraft';
 import { CROSSING_LANDS } from './world/isla-larga';
 import { ISLA_MARINA_LANDS } from './world/isla-marina';
+import { PRIVATE_ISLAND_LANDS } from './world/private-island';
 import { CASINO_STATICS } from './casino/geometry';
 import { TOWER_STATICS } from './towers/geometry';
 import { TICK_DT } from './constants';
@@ -38,10 +39,11 @@ const inside = (b: { west: number; east: number; north: number; south: number },
 
 describe('the open sea past the islands', () => {
   it('keeps every land well inside the plateau, so past it no shore shapes the seabed', () => {
-    // (The crossing's islands, the airport and Isla Larga, stand out in the deep on their own shelves: below.)
+    // (The crossing's islands, the airport and Isla Larga, and the private island stand out in the deep on their own
+    // shelves: below.)
     // (An isle on the plateau, Boomer Key, shapes the seabed only as far as its beach reaches.)
     // Isla Larga's marina (isla-marina.ts) is out there with it, off the island's west shore.
-    for (const l of lands.filter((k) => !CROSSING_LANDS.includes(k) && !ISLA_MARINA_LANDS.includes(k))) {
+    for (const l of lands.filter((k) => !CROSSING_LANDS.includes(k) && !PRIVATE_ISLAND_LANDS.includes(k) && !ISLA_MARINA_LANDS.includes(k))) {
       const reach = l.kind === 'isle' ? BEACH_REACH : LAND_REACH;
       expect(inside(SHELF_BOUNDS, l.west, l.north, reach + 10), `${l.west},${l.north}`).toBe(true);
       expect(inside(SHELF_BOUNDS, l.east, l.south, reach + 10), `${l.east},${l.south}`).toBe(true);

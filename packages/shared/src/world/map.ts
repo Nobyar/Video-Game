@@ -27,6 +27,8 @@ import { STAGE_DECK, STAGE_NAME } from './isla-stage';
 import { ISLA_BARS } from './isla-bars';
 import { ISLA_MARINA_LANDS, ISLA_MARINA_NAME, ISLA_MARINA_SPINE } from './isla-marina';
 import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from './private-island';
+import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
 /** How far apart a ramp's points are kept for the map's route graph (m): enough to follow its curve on screen. */
@@ -165,6 +167,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.length) out.push({ id: 'shipwreck', kind: PoiKind.Reef, name: 'Shipwreck', note: '43 m down: scuba, treasure inside', x: DEEP_WRECK_SITE.x, z: DEEP_WRECK_SITE.z, sea: true });
   // The crossing: the airport over its drawbridge, and Isla Larga across the high bridge.
   if (lands.some((l) => l.name === AIRPORT_ISLAND.name)) out.push({ id: 'airport', kind: PoiKind.Airport, name: 'Airport', note: 'Exit 1 off the highway, over the drawbridge', x: AIRPORT_SPUR_X, z: AIRPORT_APRON_Z - 14 });
+  // The airport's private side (private-aviation.ts): the jet centre south of the runway, where the private jets park.
+  if (lands.some((l) => l.name === AIRPORT_ISLAND.name)) out.push({ id: 'jet-center', kind: PoiKind.Airport, name: JET_CENTER.name, note: 'private jets, south of the runway', x: (JET_CENTER.west + JET_CENTER.east) / 2, z: (JET_CENTER.north + JET_CENTER.south) / 2 });
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-larga', kind: PoiKind.Town, name: 'Isla Larga', note: 'across the high bridge', x: (ISLA_LARGA.west + ISLA_LARGA.east) / 2, z: (ISLA_LARGA.north + ISLA_LARGA.south) / 2 });
   // Isla Larga's sports park, south of the grid (isla-sports.ts).
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-sports', kind: PoiKind.Park, name: 'Isla Sports Park', note: 'football, basketball, tennis', x: (ISLA_PITCH.west + ISLA_PITCH.east) / 2, z: (ISLA_PITCH.north + ISLA_PITCH.south) / 2 });
@@ -180,5 +184,7 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.includes(ISLA_MARINA_LANDS[0]!)) out.push({ id: 'puerto-isla', kind: PoiKind.Marina, name: ISLA_MARINA_NAME, note: 'marina off the west shore, north of the highway', x: (ISLA_MARINA_SPINE.west + ISLA_MARINA_SPINE.east) / 2, z: (ISLA_MARINA_SPINE.north + ISLA_MARINA_SPINE.south) / 2 });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
+  // Cayo Sereno (private-island.ts): the private resort island off the reef wall, no bridge.
+  if (lands.some((l) => l.name === PRIVATE_ISLAND.name)) out.push({ id: 'private-island', kind: PoiKind.Town, name: PRIVATE_ISLAND.name, note: 'private island: boat only', x: PRIVATE_ISLAND_CENTRE.x, z: PRIVATE_ISLAND_CENTRE.z });
   return out;
 }
