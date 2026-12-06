@@ -54,7 +54,7 @@ import { JetWingView } from './jet-wing-view';
 import { chutePrompt, underCanopy, flared } from './chute-prompt';
 import { buildDocks } from './dock-view';
 import { HighwayView, NEAR_RANGE } from './highway-view';
-import { buildBlockGreybox, buildStreets, SEAWALL_THICKNESS, WATER_LEVEL } from './block-view';
+import { buildBlockGreybox, buildStreets, OFFSHORE_GROUND_RANGE, SEAWALL_THICKNESS, WATER_LEVEL } from './block-view';
 import { BayWater } from './water/water';
 import { bayLands } from './water/lands';
 import { bridgeOn as bridgeSpec, Causeway, causewayFootprints } from './water/causeway';
@@ -178,7 +178,7 @@ import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
-import { GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
+import { CLUB_CAST, GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
 import { HeliView } from './heli-view';
 import { AircraftPanel, type AircraftKind } from './aircraft-controls';
@@ -794,6 +794,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // The docks' timber (the East Quay marina, Casa Luma's private dock): deck boards, pilings, cleats, fenders, ladders.
     const docks = buildDocks(layout, { deck: kit.material('deck'), timber: kit.material('piling') });
     world.scene.add(streets.group, docks.group);
+    // Offshore islands' beaches and grass are drawn only within range (out of sight from the mainland on Low and Medium).
+    smallCull.addRange(streets.offshore, OFFSHORE_GROUND_RANGE);
     // Cleats and ladders are instanced over every dock: a few pixels each from across the water.
     smallCull.addRange(docks.group, DETAIL.fittings, (m) => (m as THREE.InstancedMesh).isInstancedMesh);
     // Their textures and fittings (cleats, ladders) download once the camera comes within drawing range of any deck.
@@ -1595,6 +1597,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The base's aircraft and vehicles download their models only once the camera comes near them (BASE_MODEL_RANGE).
   const nearCamera = (x: number, z: number): boolean => Math.hypot(x - camera.position.x, z - camera.position.z) < BASE_MODEL_RANGE;
   aircraftView.near = nearCamera;
+  // Parked aircraft past the draw distance are hidden like the buildings round them (one in the air always draws).
+  aircraftView.inRange = (x: number, z: number): boolean => Math.hypot(x - camera.position.x, z - camera.position.z) < profile.drawDistance + 40;
   /** The broken-off pieces of wrecks, gathered each frame for their fire. */
   const wreckPieces: WreckPiece[] = [];
   /** An aircraft going up: an aircraft-sized fireball all along the airframe (the jet's bigger), on top of the server's blast. */
@@ -3659,6 +3663,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
     },
     vehicles: [] as VehicleSnapshot[],
+    /** The newest snapshot's tick, and the vehicles as received, sampled at any tick still buffered: tests compare two
+     * clients at one moment from what each received, whether or not the page has drawn a frame since. */
+    get snapshotTick() { return buffer.latestTick; },
+    /** Freezes the snapshots sampled (as photo mode does) and gives the ticks they span, so a test can compare two clients at
+     * a tick both still hold however far apart their pages run; releaseSnapshots lets them go on. */
+    holdSnapshots: (): { oldest: number; latest: number } => {
+      buffer.hold();
+      return { oldest: buffer.oldestTick, latest: buffer.latestTick };
+    },
+    releaseSnapshots: () => buffer.release(),
+    vehiclesAt: (tick: number): VehicleSnapshot[] => buffer.sampleVehicles(tick, TICK_DT),
     peds: [] as PedSnapshot[],
     get pedsDrawn() { return pedView.drawn; },
     dogs: [] as DogSnapshot[],
@@ -3722,6 +3737,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     warmSea: () => warmSea(),
     /** Loads the cash truck guards' bodies onto the GPU (done when the first truck sets out; the soak does it up front). */
     warmGuards: () => warmGuards(),
+    /**
+     * Loads Club Lucero's bodies onto the GPU. Its queue and staff stand on the street in bodies outside the street cast
+     * (and outside a lower tier's cast), so a walker who first passed the club in a later soak lap read as 3 geometries
+     * and 3 textures of growth. Players load them as they meet them; the soak does it up front.
+     */
+    warmClub: () => pedsWarmed.catch(() => undefined).then(() => (haveAssets ? pedView.warm(renderer, world.scene, camera, shaderBuilds.hurry, CLUB_CAST) : undefined)),
     get backend() { return (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2'; },
     get tier() { return profile.tier; },
     get assets() { return haveAssets; },
@@ -3845,10 +3866,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      */
     async drawAll(): Promise<void> {
       const culled: THREE.Object3D[] = [];
+      // Meshes hidden until the camera comes near (the pocket buoys, aircraft out of range) go on the GPU when first
+      // shown: show them for this frame too, or one first seen in a later lap read as growth in the soak.
+      const hidden: THREE.Object3D[] = [];
       world.scene.traverse((o) => {
         if (o.frustumCulled) {
           o.frustumCulled = false;
           culled.push(o);
+        }
+        if (!o.visible) {
+          o.visible = true;
+          hidden.push(o);
         }
       });
       try {
@@ -3858,6 +3886,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         await shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera));
       } finally {
         for (const o of culled) o.frustumCulled = true;
+        for (const o of hidden) o.visible = false;
       }
     },
     /** Debug: draws the view once with every shader in it built at once (deferred-builds.ts), so counts taken next see it whole. */
@@ -5981,6 +6010,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const truckShown = truckCar && truckWhy.shown && truckWhy.cab ? fleet.bodyMatrix(truckCar, truckBody) : null;
     truckView.update(hideTraffic ? null : truckShown, truckState?.phase === TruckPhase.Open, truckState?.bags ?? 0, frameDt);
     props?.cullPalms(camera);
+    props?.cullSignals(camera);
     // Hulls are drawn round the viewer: the screenshot camera's target when it's set, like the streamed cells.
     tankRide.apply(armorPoses, carPoses, frameDt);
     armorView.update(armorPoses, frameDt);
