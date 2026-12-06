@@ -31,6 +31,7 @@ import {
   type WalkNode,
   type BlockLayout,
   type FootprintKind,
+  type VehicleState,
 } from '@game/shared';
 
 import { slide } from './knockback';
@@ -360,6 +361,9 @@ export class Pedestrians {
     return at;
   }
   private readonly partierScratch = { x: 0, z: 0, free: true };
+  /** keepOutOfCars' scratch: the cars, and their x, z pairs. */
+  private carList: VehicleState[] = [];
+  private carXZ = new Float64Array(128);
 
   /** A partier's fright: the tick it ends and where the danger was, or null when they're calm (or aren't a partier). */
   fright(id: number, tick: number): { until: number; x: number; z: number } | null {
@@ -649,11 +653,11 @@ export class Pedestrians {
     if (speed < SHOVE_SPOOK_SPEED) return 0;
     let knocked = 0;
     for (const p of this.alive) {
-      if ((p.posted && !p.party) || p.downUntil || p.knockAt || Math.abs(p.y - y) > 1) continue;
       const dx = p.x - x;
       const dz = p.z - z;
       // Out of reach on either axis is out of reach (the cheap test first: most people are nowhere near).
       if (dx > SHOVE_REACH || dx < -SHOVE_REACH || dz > SHOVE_REACH || dz < -SHOVE_REACH) continue;
+      if ((p.posted && !p.party) || p.downUntil || p.knockAt || Math.abs(p.y - y) > 1) continue;
       const d = Math.hypot(dx, dz);
       // In reach, and ahead of the runner rather than beside or behind them.
       if (d > SHOVE_REACH || dx * vx + dz * vz < 0) continue;
@@ -890,12 +894,25 @@ export class Pedestrians {
   private keepOutOfCars(): void {
     const cars = this.sim.vehicles;
     if (!cars.size) return;
+    // The cars don't move here: their positions are read once into a flat array, not walked out of the map for
+    // every person (people times cars was the bulk of this).
+    const n = cars.size;
+    if (this.carXZ.length < n * 2) this.carXZ = new Float64Array(n * 4);
+    const xz = this.carXZ;
+    const list = this.carList;
+    list.length = 0;
+    for (const v of cars.values()) {
+      xz[2 * list.length] = v.x;
+      xz[2 * list.length + 1] = v.z;
+      list.push(v);
+    }
     for (const p of this.peds.values()) {
       if (p.health <= 0 || p.posted || p.downUntil || p.knockAt) continue;
-      for (const v of cars.values()) {
-        const dx = p.x - v.x;
-        const dz = p.z - v.z;
+      for (let i = 0; i < n; i++) {
+        const dx = p.x - xz[2 * i]!;
+        const dz = p.z - xz[2 * i + 1]!;
         if (dx > CAR_REACH || dx < -CAR_REACH || dz > CAR_REACH || dz < -CAR_REACH) continue;
+        const v = list[i]!;
         // A car fast enough to run them over does that instead (Combat.runOver), and one gone to wreck still has a body.
         if (isBoat(v) || isAircraft(v) || Math.abs(v.speed) >= RUNOVER_SPEED || Math.abs(p.y - v.y) > 1.5) continue;
         const out = carFootprintExit(v, p.x, p.z, PERSON_RADIUS, Math.abs(v.speed) < 0.5);
