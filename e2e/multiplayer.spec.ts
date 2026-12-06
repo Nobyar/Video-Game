@@ -330,10 +330,18 @@ test('traffic drives the grid and both players see the same cars', async ({ brow
       return !was || Math.hypot(v.x - was.x, v.z - was.z) > 3;
     }).length;
   }, { timeout: 20_000 }).toBeGreaterThanOrEqual(3);
-  // Both clients draw the same cars in the same places (within interpolation slack).
-  const [ca, cb] = [await traffic(a), await traffic(b)];
-  const shared = ca.filter((v) => cb.some((o) => o.id === v.id && Math.hypot(o.x - v.x, o.z - v.z) < 25));
-  expect(shared.length).toBeGreaterThanOrEqual(Math.min(ca.length, cb.length) - 2);
+  // Both clients have the same cars in the same places, compared at one server tick: each page samples what it has
+  // received at that tick (both buffer the last few seconds). Read one page after the other, or from what each last
+  // drew, a loaded runner's pages are seconds apart, and cars at 15 m/s move tens of metres in that time.
+  type Debug = { snapshotTick: number; vehiclesAt(tick: number): Car[] };
+  const at = (page: Page, tick: number) => page.evaluate((t) => (window as unknown as { __game: Debug }).__game.vehiclesAt(t).filter((v) => v.id >= 100).map((v) => ({ id: v.id, x: v.x, z: v.z })), tick);
+  await expect.poll(async () => {
+    const [ta, tb] = await Promise.all([a, b].map((page) => page.evaluate(() => (window as unknown as { __game: Debug }).__game.snapshotTick)));
+    const tick = Math.min(ta!, tb!) - 2;
+    const [ca, cb] = await Promise.all([at(a, tick), at(b, tick)]);
+    const shared = ca.filter((v) => cb.some((o) => o.id === v.id && Math.hypot(o.x - v.x, o.z - v.z) < 25));
+    return shared.length >= Math.min(ca.length, cb.length) - 2 ? 'same cars' : `${shared.length} of ${Math.min(ca.length, cb.length)} shared at tick ${tick}`;
+  }, { timeout: 30_000 }).toBe('same cars');
   // Somebody is at the wheel of every traffic car, the same person on both screens, and the
   // nearest are drawn seated in their cars.
   const occupants = (page: Page) => game(page, (g) => (g as unknown as { vehicles: (Car & { occupant: number })[] }).vehicles.filter((v) => v.id >= 100).map((v) => [v.id, v.occupant] as const));
