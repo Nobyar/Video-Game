@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -194,7 +194,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const paved = layout.lands.filter((l) => l.kind !== 'sand' && !l.outline && l !== AIRPORT_ISLAND && !DOCK_LANDS.includes(l));
   add([
     ...paved.flatMap(paving).map(([w, e, n, s]) => rect(w, e, n, s, 0.01)),
-    ...(airport ? airportApron().map(([w, e, n, s]) => rect(w, e, n, s, 0.01)) : []),
+    ...(airport ? cutOut(airportApron(), cuts).map(([w, e, n, s]) => rect(w, e, n, s, 0.01)) : []),
     // Isla Larga's sidewalks: a strip each side of its streets, over the grass.
     ...(isles.length ? ISLA_ROADS.flatMap((r) => islaSidewalks(r).map(([w, e, n, s]) => rect(w, e, n, s, 0.018))) : []),
   ], materials.sidewalk, 'sidewalk');
@@ -324,16 +324,21 @@ export function airportPavement(): Rect[] {
   return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), ...jetCenterPavement().map((r): Rect => [...r]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
 }
 
-/** The apron: concrete between the island's north edge and the apron road, where the terminal and hangars will stand. */
+/**
+ * The apron: concrete between the island's north edge and the apron road, under the terminal and the hangars. West of
+ * the apron road's underpass (shared mudshark-tunnel.ts APRON_UNDERPASS), where the road now runs underground, it
+ * carries on south over the road's old line to the runway's edge, so aircraft taxi from the hangars on concrete.
+ */
 export function airportApron(): Rect[] {
-  return [[AIRPORT_ISLAND.west + 20, AIRPORT_ISLAND.east - 10, AIRPORT_ISLAND.north + 6, AIRPORT_APRON_Z - 5]];
+  const split = AIRPORT_UNDERPASS_EAST - APRON_CUT_LENGTH;
+  const [w, e, n] = [AIRPORT_ISLAND.west + 20, AIRPORT_ISLAND.east - 10, AIRPORT_ISLAND.north + 6];
+  return [[w, split, n, AIRPORT_RUNWAY.z - AIRPORT_RUNWAY.width / 2], [split, e, n, AIRPORT_APRON_Z - 5]];
 }
 
 /** The airport island's grass: all of it but the apron (side by side, not overlapping, so they can't flicker). */
 export function airportGrass(): Rect[] {
   const L = AIRPORT_ISLAND;
-  const [aw, ae, an, as] = airportApron()[0]!;
-  return [[L.west, L.east, L.north, an], [L.west, L.east, as, L.south], [L.west, aw, an, as], [ae, L.east, an, as]];
+  return cutOut([[L.west, L.east, L.north, L.south]], airportApron().map(([west, east, north, south]) => ({ west, east, north, south })));
 }
 
 /** The zebra crossing from the terminal's airside doors over the apron road to the gate stand: bars along the road. */
