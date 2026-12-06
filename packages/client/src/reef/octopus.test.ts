@@ -32,14 +32,18 @@ describe('octopus', () => {
 
   it('poses arms on the ground (never under it) for minutes of animation, with no NaN', () => {
     const a = arrays();
+    // Checked in plain loops and asserted once per pose: an expect() per vertex (about 400k of them) took the test past
+    // its timeout on a busy CI runner.
+    const bad: string[] = [];
     for (let t = 0; t < 120; t += 0.7) {
       for (const probe of [0, 0.8]) {
         poseOctopus(pose({ time: t, probeArm: 3, probe }), a.pos, a.col, a.fx, a.pattern);
-        for (let i = 0; i < OCTO_VERTS * 3; i++) expect(Number.isFinite(a.pos[i]!)).toBe(true);
+        for (let i = 0; i < OCTO_VERTS * 3; i++) if (!Number.isFinite(a.pos[i]!)) bad.push(`t ${t} probe ${probe}: NaN at ${i}`);
         // The arm vertices (the first block) stay above the ground less the thinnest arm's girth.
-        for (let i = 1; i < 8 * (20 * 8 + 1) * 3; i += 3) expect(a.pos[i]!).toBeGreaterThan(-0.04 - 0.03);
+        for (let i = 1; i < 8 * (20 * 8 + 1) * 3; i += 3) if (!(a.pos[i]! > -0.04 - 0.03)) bad.push(`t ${t} probe ${probe}: vertex ${i} at ${a.pos[i]}`);
       }
     }
+    expect(bad.slice(0, 5)).toEqual([]);
     // Spread over the ground: arms reach a good way out from the crown.
     let reach = 0;
     for (let i = 0; i < 8 * (20 * 8 + 1); i++) reach = Math.max(reach, Math.hypot(a.pos[i * 3]!, a.pos[i * 3 + 2]!));
