@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { CITY, FENCE_RUNS, MILITARY_ISLAND } from '@game/shared';
-import { baseDistance, farBaseGeometry, RAZOR_STRETCH, razorChunks, segmentDistance } from './base-view';
+import { baseDistance, FAR_MIN_RADIUS, farBaseGeometry, RAZOR_STRETCH, razorChunks, segmentDistance } from './base-view';
 import { PROFILES } from './quality';
 
 describe('base razor wire', () => {
@@ -46,7 +46,7 @@ describe('far military base', () => {
 
   it('merges the opaque parts into one coloured geometry, tinting by part and lifting the paint off the asphalt', () => {
     const tinted = (hex: number, y = 0) => {
-      const g = new THREE.BoxGeometry(1, 1, 1).translate(0, y, 0);
+      const g = new THREE.BoxGeometry(2, 2, 2).translate(0, y, 0);
       const c = new THREE.Color(hex);
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).map((_, i) => [c.r, c.g, c.b][i % 3]!), 3));
       return g;
@@ -69,5 +69,14 @@ describe('far military base', () => {
     expect(Math.min(...ys(36)) - Math.min(...ys(0))).toBeCloseTo(0.1, 5);
     // The sources are left for the detailed meshes.
     expect(asphalt.getAttribute('position')).toBeDefined();
+  });
+
+  it('leaves pieces under FAR_MIN_RADIUS out of the far base', () => {
+    const big = new THREE.BoxGeometry(4, 1, 4);
+    const small = new THREE.BoxGeometry(0.3, 1.2, 0.3);
+    small.computeBoundingSphere();
+    expect(small.boundingSphere!.radius).toBeLessThan(FAR_MIN_RADIUS);
+    const g = farBaseGeometry({ concrete: [big, small] })!;
+    expect(g.getAttribute('position').count).toBe(36);
   });
 });

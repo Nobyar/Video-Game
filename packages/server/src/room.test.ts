@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Buttons, initPhysics, Simulation, MAINLAND, TICK_DT, type InputCommand } from '@game/shared';
 import { relativeCost } from './cpu-calibration';
 import { Room } from './room';
+import { warmUp } from './warmup';
 
 beforeAll(() => initPhysics());
 
@@ -114,6 +115,10 @@ describe('Room', () => {
   });
 
   it('keeps a mean tick under budget with 16 players walking (0.5 CPU target: < 4 ms)', () => {
+    // The server plays a warm-up room before it takes players (main.ts), so players only ever meet a tick V8 has
+    // compiled. Measure that tick: cold, the first room in a process cost about a third more (4.0 to 4.4 units against
+    // 3.0 to 3.5 warm, 2026-12-05), which put this test on its limit for nothing the game does.
+    warmUp((extra) => new Room(undefined, extra));
     const room = new Room();
     const players = Array.from({ length: 16 }, () => room.addPlayer());
     let seq = 0;
@@ -122,14 +127,13 @@ describe('Room', () => {
       for (const p of players) room.receiveInputs(p.id, [{ seq, moveX: Math.sin(t / 20), moveZ: -1, yaw: p.id, buttons: 0 }]);
       room.step();
     };
-    for (let t = 0; t < 60; t++) tick(t); // warm up the JIT
+    for (let t = 0; t < 60; t++) tick(t);
     // Timed against a fixed workload run beside it, not the wall clock, so a busy runner (other test files, typecheck
-    // and lint on the same cores) slows both sides and doesn't fail the test. A tick costs about 1.4 calibration runs
-    // (1.2 to 2.0 with every core busy); 4 runs is about 1 ms on a fast machine and 2 ms on a CI runner, the old
-    // wall-clock limit, which keeps a 2x margin on the 4 ms target at Render's 0.5 CPU. The perf job's server check
-    // measures the real tick at production limits.
+    // and lint on the same cores) slows both sides and doesn't fail the test. 4 runs is about 1 ms on a fast machine and
+    // 2 ms on a CI runner, the old wall-clock limit, which keeps a 2x margin on the 4 ms target at Render's 0.5 CPU.
+    // The perf job's server check measures the real tick at production limits.
     expect(relativeCost(tick)).toBeLessThan(4);
-  });
+  }, 30_000);
 
   it('dispose frees the physics world, and rooms that come and go leak nothing', () => {
     setFlagsFromString('--expose_gc');

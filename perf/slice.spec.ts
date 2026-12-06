@@ -155,6 +155,65 @@ async function drawGroups(page: Page): Promise<Record<string, { main: number; sh
   });
 }
 
+/**
+ * {@link worstFrame}, and the draws of its heaviest frame (by triangles) by top-level scene group, every render counted
+ * (offscreen ones too, under their own scene's top object): what was in that frame when a count jumps between runs.
+ */
+async function worstFrameByGroup(page: Page, ms = 1500): Promise<{ info: RenderInfo; groups: Record<string, { draws: number; triangles: number }> }> {
+  return page.evaluate(async (ms) => {
+    type Geo = { index: { count: number } | null; attributes: { position?: { count: number } }; drawRange: { start: number; count: number } };
+    type Obj = { name: string; type: string; parent: Obj | null; isMesh?: boolean; geometry?: Geo; count?: number };
+    const g = (window as unknown as { __game: { renderInfo(): RenderInfo; scene: Obj & { traverse(f: (o: Obj) => void): void } } }).__game;
+    const scene = g.scene;
+    let proto: Record<string, unknown> | null = null;
+    scene.traverse((o) => {
+      if (proto || !o.isMesh) return;
+      let p = Object.getPrototypeOf(o) as Record<string, unknown> | null;
+      while (p && !Object.prototype.hasOwnProperty.call(p, 'onBeforeRender')) p = Object.getPrototypeOf(p) as Record<string, unknown> | null;
+      proto = p;
+    });
+    let frame: Record<string, { draws: number; triangles: number }> = {};
+    let heaviest: Record<string, { draws: number; triangles: number }> = {};
+    let heaviestTriangles = -1;
+    const hooked = proto as { onBeforeRender: (...a: unknown[]) => void } | null;
+    const original = hooked?.onBeforeRender;
+    if (hooked) {
+      const topOf = (o: Obj): Obj => {
+        let top = o;
+        while (top.parent && top.parent !== scene) top = top.parent;
+        return top;
+      };
+      hooked.onBeforeRender = function (this: Obj) {
+        const top = topOf(this);
+        const c = (frame[top.parent === scene ? top.name || top.type : `offscreen:${top.name || top.type}`] ??= { draws: 0, triangles: 0 });
+        c.draws++;
+        const geo = this.geometry;
+        if (geo) c.triangles += Math.round((Math.min(geo.drawRange.count, (geo.index?.count ?? geo.attributes.position?.count ?? 0) - geo.drawRange.start) / 3) * (this.count ?? 1));
+      };
+    }
+    let worst = g.renderInfo();
+    try {
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      frame = {};
+      const end = performance.now() + ms;
+      while (performance.now() < end) {
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+        const i = g.renderInfo();
+        if (i.triangles > heaviestTriangles) {
+          heaviestTriangles = i.triangles;
+          heaviest = frame;
+        }
+        frame = {};
+        if (i.drawCalls > worst.drawCalls) worst = { ...i, triangles: Math.max(i.triangles, worst.triangles) };
+        else worst = { ...worst, triangles: Math.max(i.triangles, worst.triangles) };
+      }
+    } finally {
+      if (hooked) hooked.onBeforeRender = original!;
+    }
+    return { info: worst, groups: heaviest };
+  }, ms);
+}
+
 async function frameTimes(page: Page, ms = 4000): Promise<{ p50: number; p95: number; fps: number }> {
   return page.evaluate(async (ms) => {
     const deltas: number[] = [];
@@ -299,6 +358,9 @@ for (const tier of ['low', 'medium'] as const) {
     let trafficWorst = 0;
     // Draws without cars and people: the same every run, so a PR's report compares like with like (traffic moves ±10).
     let worldDraws = 0;
+    // The heaviest world frame by top-level group: the world count has jumped by 7 draws and 7.4k triangles between
+    // runs of the same commit, so a run that reads high says what was in view.
+    let worldGroups: Record<string, { draws: number; triangles: number }> = {};
     if (tier === 'low') {
       trafficWorst = await game<number>(page, 'return g.trafficWorst()');
       await game(page, 'g.hideTraffic = true');
@@ -306,7 +368,8 @@ for (const tier of ['low', 'medium'] as const) {
         await game(page, `g.setTime(${hour})`);
         await page.waitForTimeout(300);
         await buildView();
-        const frame = await worstFrame(page);
+        const { info: frame, groups: byGroup } = await worstFrameByGroup(page);
+        if (frame.triangles > worldTriangles) worldGroups = byGroup;
         worldTriangles = Math.max(worldTriangles, frame.triangles);
         worldDraws = Math.max(worldDraws, frame.drawCalls);
       }
@@ -320,7 +383,7 @@ for (const tier of ['low', 'medium'] as const) {
       noon: frames[12],
       night: frames[21],
       groups: { noon: groups[12], night: groups[21] },
-      ...(tier === 'low' ? { worldDraws, worldTriangles, trafficWorst } : {}),
+      ...(tier === 'low' ? { worldDraws, worldTriangles, trafficWorst, worldGroups } : {}),
       textureMb: +(Math.max(frames[12]!.texturesSize, frames[21]!.texturesSize) / MB).toFixed(1),
       // Where the texture memory goes when it's over: the largest textures on the GPU (client/src/texture-ledger.ts).
       largestTextures: (await game<{ bytes: number; width: number; height: number; label: string; kind: string }[]>(page, 'return g.textures()'))
@@ -335,7 +398,8 @@ for (const tier of ['low', 'medium'] as const) {
     expect(Math.max(frames[12]!.triangles, frames[21]!.triangles), 'triangles').toBeLessThan(budget.triangles);
     if (tier === 'low') {
       expect(trafficWorst, 'Low caps traffic').toBeLessThan(Infinity);
-      expect(worldTriangles + trafficWorst, 'triangles: the world without traffic, plus the most capped traffic can add').toBeLessThan(budget.triangles);
+      const top = Object.entries(worldGroups).sort((a, b) => b[1].triangles - a[1].triangles).slice(0, 12).map(([k, v]) => `${k} ${v.triangles} (${v.draws})`).join(', ');
+      expect(worldTriangles + trafficWorst, `triangles: the world without traffic, plus the most capped traffic can add (heaviest world frame: ${top})`).toBeLessThan(budget.triangles);
     }
     expect(result.textureMb, 'texture memory (MB)').toBeLessThan(budget.textureMb);
   });
@@ -355,7 +419,7 @@ test("low views: triangles from the water, the air and Lantern Point's streets",
   // the air, Low draws cars only within `carRange` of the camera, so the world is the cost.
   await settle(page, bytes);
   await game(page, 'g.hideTraffic = true');
-  const views: Record<string, { triangles: number; drawCalls: number }> = {};
+  const views: Record<string, { triangles: number; drawCalls: number; heaviest: [string, number][] }> = {};
   // The whole bay is in view from the water and the air: every bed of plants, cleat and palm in it would count.
   await game(page, 'g.setTime(12)');
   for (const [name, view] of Object.entries(VIEWS)) {
@@ -374,12 +438,15 @@ test("low views: triangles from the water, the air and Lantern Point's streets",
       frame = again;
       if (settled) break;
     }
-    views[name] = { triangles: frame.triangles, drawCalls: frame.drawCalls };
+    // Where the triangles went (the heaviest scene groups), so a view over budget says what pushed it there.
+    const groups = await drawGroups(page);
+    const heaviest = Object.entries(groups).map(([k, c]): [string, number] => [k, c.triangles]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    views[name] = { triangles: frame.triangles, drawCalls: frame.drawCalls, heaviest };
   }
   await game(page, 'g.view = null');
   results.lowViews = views;
   expect(errors).toEqual([]);
-  for (const [name, view] of Object.entries(views)) expect(view.triangles, `triangles from ${name}`).toBeLessThan(budget.triangles);
+  for (const [name, view] of Object.entries(views)) expect(view.triangles, `triangles from ${name} (heaviest: ${view.heaviest.map(([k, n]) => `${k} ${n}`).join(', ')})`).toBeLessThan(budget.triangles);
 });
 
 test('low: unloading every streaming cell returns GPU resources to baseline, every cycle', async ({ page }) => {
