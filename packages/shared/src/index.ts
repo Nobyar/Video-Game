@@ -40,6 +40,7 @@ export * from './world/block';
 export * from './world/isla-larga';
 export * from './world/fort-island';
 export * from './world/fort-boomer';
+export * from './world/private-island';
 export * from './world/isla-highway';
 export * from './world/airport-interchange';
 export * from './world/airport-hangars';
