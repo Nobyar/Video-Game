@@ -8,13 +8,13 @@ import { CITY } from './world/city';
 beforeAll(() => initPhysics());
 
 /**
- * Walks player 1 north-east along the mainland's east seawall for 14 s, pressed against it but not straight on.
+ * Walks player 1 north-east along the mainland's east seawall for 4 s, pressed against it but not straight on.
  * `between` runs before every input. Returns where they end up and how many ticks they stalled.
  */
-function slide(between: (sim: Simulation, tick: number) => void, ticks = 150): { x: number; y: number; z: number; stalls: number; highest: number } {
+function slide(between: (sim: Simulation, tick: number) => void, ticks = 120): { x: number; y: number; z: number; stalls: number; highest: number } {
   const sim = new Simulation(CITY);
   sim.spawnVehicles();
-  // Up the east promenade towards the highway's mouth (the seawall opens for it over z -21..3), stopping short of it.
+  // Up the east promenade towards the highway's mouth (the seawall opens for its deck over z -24..6), stopping short of it.
   sim.setPlayer(1, { x: 42, y: 0, z: 20, vx: 0, vz: 0, yaw: 0, vehicle: 0 });
   let stalls = 0;
   let highest = 0;
@@ -54,8 +54,8 @@ describe('characters against the seawall', () => {
   it('slide without stalling on the parapet', () => {
     const run = slide(() => {});
     expect(run.stalls).toBe(0);
-    expect(run.z).toBeLessThan(12);
-    expect(run.z).toBeGreaterThan(3.1);
+    expect(run.z).toBeLessThan(16);
+    expect(run.z).toBeGreaterThan(6.05);
     expect(run.x).toBeLessThan(43);
     // Pressed against the wall the controller lifts the feet by up to its 2 cm skin, tick to tick (the same on
     // both sides). What must not happen is riding up the face: that was a step of 30 cm or more.
