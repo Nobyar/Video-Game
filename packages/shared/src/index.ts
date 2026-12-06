@@ -55,7 +55,7 @@ export * from './world/isla-courtyard';
 export * from './world/isla-stage';
 export * from './world/isla-bars';
 export * from './world/isla-city';
-export * from './world/airport-interchange';
+export * from './world/airport-roads';
 export * from './world/airport-hangars';
 export * from './world/airport-tower';
 export * from './world/mudshark-tunnel';
