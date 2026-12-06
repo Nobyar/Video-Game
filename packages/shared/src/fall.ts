@@ -37,7 +37,7 @@ export function checkFall(pid: number, p: PlayerState, physics: PhysicsWorld): b
   // there for the walk: someone left standing on it (out of a ditched aircraft) drops into the bay and swims.
   if (p.y <= physics.floorAt(p.x, p.z) + STEP_DOWN && !overOpenWater(pid, p, physics, STEP_DOWN)) return false;
   // On a beach's slope into the water or a bridge's deck: the walk stands people on its profile (physics.slopeAt).
-  if (physics.slopeAt(p.x, p.z) !== undefined) return false;
+  if (physics.slopeAt(p.x, p.z, p.y) !== undefined) return false;
   if (physics.groundBelow(pid, STEP_DOWN) !== null) return false;
   p.mode = MoveMode.Fall;
   p.move = 0;
