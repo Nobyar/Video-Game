@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TERMINAL, TERMINAL_DESKS, TERMINAL_GATE_X } from '@game/shared';
+import { TERMINAL, TERMINAL_DESKS, TERMINAL_GATE_X, TERMINAL_SEATS } from '@game/shared';
 
 /**
  * The terminal's lit boards inside the hall: the check-in board behind the desks (the flights, their desks and the
@@ -33,9 +33,9 @@ const SHEET = { width: 1024, height: 1024 } as const;
 /** Where each board hangs, which way it faces, its size (m) and its part of the sheet. */
 export const TERMINAL_BOARDS = [
   // On the west wall behind the desks, facing them (+x).
-  { id: 'check-in', face: 'east', x: TERMINAL.west + TERMINAL.wall + 0.1, y: 4.3, z: (TERMINAL_DESKS.z0 + TERMINAL_DESKS.z1) / 2, width: TERMINAL_DESKS.z1 - TERMINAL_DESKS.z0 - 0.4, height: 2.1, px: [0, 576, 1024, 764] },
+  { id: 'check-in', face: 'east', x: TERMINAL.west + TERMINAL.wall + 0.1, y: 4.3, z: (TERMINAL_DESKS.z0 + TERMINAL_DESKS.z1) / 2, width: 11.6, height: 2.1, px: [0, 576, 1024, 764] },
   // On the north wall, facing the seats (+z).
-  { id: 'departures', face: 'south', x: TERMINAL.east - 9, y: 4.8, z: TERMINAL.north + TERMINAL.wall + 0.12, width: 5.2, height: 2.9, px: [0, 0, 1024, 572] },
+  { id: 'departures', face: 'south', x: (TERMINAL_SEATS.x0 + TERMINAL_SEATS.x1) / 2, y: 4.8, z: TERMINAL.north + TERMINAL.wall + 0.12, width: 5.2, height: 2.9, px: [0, 0, 1024, 572] },
   // Over the airside doors, inside, facing into the hall (-z).
   { id: 'gates', face: 'north', x: TERMINAL_GATE_X, y: TERMINAL.doorHead + 0.75, z: TERMINAL.south - TERMINAL.wall - 0.12, width: 4.4, height: 0.8, px: [0, 768, 1024, 954] },
 ] as const;

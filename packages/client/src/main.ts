@@ -6132,7 +6132,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     groundVehiclesView?.update(camera.position);
     tunnelView?.update(camera.position);
     airfieldView?.update(camera.position);
-    terminalView?.update(camera.position);
+    // Its sliding doors open for anyone on foot near them: us, the other players and the people about.
+    terminalView?.update(camera.position, [predictor?.state, ...remotes, ...peds], frameDt);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);
