@@ -13,6 +13,18 @@ export const PALM_MODEL = 'marina-palm';
 export const PALM_FAR_MODEL = 'marina-palm-far';
 /** The same palm with about 12% of its fronds (1,073 triangles), drawn past the tier's `palmDistant` (Low only). */
 export const PALM_DISTANT_MODEL = 'marina-palm-distant';
+/** A traffic signal's bounds for culling: the middle of its mast (m up) and a radius that takes in the arm. */
+const SIGNAL_MIDDLE = 3;
+const SIGNAL_RADIUS = 6;
+
+/** The signals to draw (indices into `at`, in order): those within `range` (m, on the ground) of the eye and in view. */
+export function signalsDrawn<P extends { x: number; z: number }>(at: readonly P[], eye: { x: number; z: number }, range: number, inView: (p: P) => boolean): number[] {
+  const out: number[] = [];
+  at.forEach((p, i) => {
+    if (Math.hypot(p.x - eye.x, p.z - eye.z) <= range && inView(p)) out.push(i);
+  });
+  return out;
+}
 
 interface PalmPart {
   mesh: THREE.InstancedMesh;
@@ -67,6 +79,14 @@ export class StreetProps {
   private readonly lastView = new THREE.Matrix4();
   /** The signals: one instanced mesh per kit material, and each signal's standing matrix. */
   private signals: { meshes: THREE.InstancedMesh[]; rest: THREE.Matrix4[]; lit: THREE.InstancedBufferAttribute | null } = { meshes: [], rest: [], lit: null };
+  /** Each signal's pose now (its rest, or where a knock laid it), its phase group and whether it has power, by signalPoses order. */
+  private signalPose: THREE.Matrix4[] = [];
+  private signalGroup: number[] = [];
+  private signalPower: number[] = [];
+  /** The signals drawn, compacted into the first instances (see cullSignals). */
+  private signalsDirty = true;
+  private readonly signalEye = new THREE.Vector3(1e9, 0, 0);
+  private readonly signalView = new THREE.Matrix4();
   /** Knocked palms waiting for the palm model (placed as it loads). */
   private pendingPalms = new Map<number, FallPose>();
   /** Each palm's standing pose (before the sub-mesh's own transform). */
@@ -91,6 +111,9 @@ export class StreetProps {
       this.signals.lit = lit;
       const up = new THREE.Vector3(0, 1, 0);
       this.signals.rest = signals.map((s) => new THREE.Matrix4().compose(new THREE.Vector3(s.x, 0, s.z), new THREE.Quaternion().setFromAxisAngle(up, s.yaw), new THREE.Vector3(1, 1, 1)));
+      this.signalPose = this.signals.rest.map((m) => m.clone());
+      this.signalGroup = signals.map((s) => s.group);
+      this.signalPower = signals.map(() => 1);
       // The three lamps share one mesh (one draw, not three): each vertex knows its lamp (0 red, 1 amber, 2 green).
       const lamps = ['signal-red', 'signal-amber', 'signal-green'];
       const state = instancedBufferAttribute(lit, 'vec2' as const);
@@ -143,6 +166,13 @@ export class StreetProps {
     const rest = this.signals.rest[i];
     if (!rest || !this.signals.lit) return;
     const m = pose ? this.scratch.compose(this.at.set(pose.x, pose.y, pose.z), this.turn.set(pose.qx, pose.qy, pose.qz, pose.qw), this.size.set(1, 1, 1)) : rest;
+    this.signalPose[i]!.copy(m);
+    this.signalPower[i] = pose ? 0 : 1;
+    if (Number.isFinite(this.quality.palmRange)) {
+      // Drawn instances are compacted by range (cullSignals): it writes them on the next frame.
+      this.signalsDirty = true;
+      return;
+    }
     for (const mesh of this.signals.meshes) {
       mesh.setMatrixAt(i, m);
       mesh.instanceMatrix.needsUpdate = true;
@@ -155,11 +185,52 @@ export class StreetProps {
 
   /** Whether signal `i` is drawn standing (tests). */
   signalStanding(i: number): boolean {
-    const mesh = this.signals.meshes[0];
-    if (!mesh) return false;
-    mesh.getMatrixAt(i, this.scratch);
-    return this.scratch.elements[5]! > 0.9;
+    const pose = this.signalPose[i];
+    return !!pose && pose.elements[5]! > 0.9;
   }
+
+  /** How many signals are drawn now (tests). */
+  get signalsDrawn(): number {
+    return this.signals.meshes[0]?.count ?? 0;
+  }
+
+  /**
+   * On a tier that limits palms by range (Low), draws only the signals within that range, and (with no prop shadows to
+   * fall into view) only those in view: every signal in the city was one instanced draw, about 300 triangles each, 77
+   * of them drawn from the spawn. The drawn ones are packed into the first instances, with their phase and power.
+   * Redone when the camera has moved a few metres, turned, or a signal was knocked. Call once a frame.
+   */
+  cullSignals(camera: THREE.Camera): void {
+    const range = this.quality.palmRange;
+    const lit = this.signals.lit;
+    if (!Number.isFinite(range) || !lit || !this.signals.meshes.length) return;
+    const eye = camera.getWorldPosition(this.eye);
+    camera.updateMatrixWorld();
+    const view = this.viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const inView = !this.quality.propShadows;
+    if (!this.signalsDirty && (!inView || this.signalView.equals(view)) && this.signalEye.distanceToSquared(eye) < 4) return;
+    this.signalsDirty = false;
+    this.signalEye.copy(eye);
+    this.signalView.copy(view);
+    this.frustum.setFromProjectionMatrix(view, camera.coordinateSystem);
+    const sphere = this.signalSphere;
+    const at = this.signalPose.map((pose) => ({ x: pose.elements[12]!, y: pose.elements[13]!, z: pose.elements[14]! }));
+    const drawn = signalsDrawn(at, eye, range, inView ? (p) => this.frustum.intersectsSphere(sphere.set(this.at.set(p.x, p.y + SIGNAL_MIDDLE, p.z), SIGNAL_RADIUS)) : () => true);
+    drawn.forEach((i, n) => {
+      for (const mesh of this.signals.meshes) mesh.setMatrixAt(n, this.signalPose[i]!);
+      lit.setXY(n, this.signalGroup[i]!, this.signalPower[i]!);
+    });
+    const n = drawn.length;
+    for (const mesh of this.signals.meshes) {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      // Instances move between signals: bound them all (a fallen mast lies outside its standing bounds).
+      mesh.boundingSphere = null;
+      mesh.frustumCulled = false;
+    }
+    lit.needsUpdate = true;
+  }
+  private readonly signalSphere = new THREE.Sphere(new THREE.Vector3(), SIGNAL_RADIUS);
 
   /** Stands palm `i` (palmTrees order) back up (null) or lays it where the tank left it. */
   placePalm(i: number, pose: FallPose | null): void {

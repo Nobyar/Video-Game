@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, PRIVATE_ISLAND_LANDS, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -152,6 +152,14 @@ export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
+/** How far past an offshore island's land a part may reach and still be drawn with the island (its beach). */
+const OFFSHORE_MARGIN = 40;
+/**
+ * Metres from the camera past which an offshore island's ground (Cayo Sereno's beach and grass) isn't drawn, before the
+ * tier's detail scale (SmallFeatureCull.addRange): out of sight from the mainland on Low and Medium, where the triangle
+ * budget is measured.
+ */
+export const OFFSHORE_GROUND_RANGE = 300;
 /** Water level below the street, and the seawall's height above the street (a low wall you can see over). */
 export const WATER_LEVEL = -0.9;
 export const SEAWALL_TOP = 0.55;
@@ -164,21 +172,39 @@ const SEAWALL_FOOT = WATER_LEVEL - 2.6;
  * The mainland's ground: sidewalk paving over the land, asphalt along each road's own span, paint,
  * and a concrete seawall round the edge. The bay itself is water/water.ts.
  */
-export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Material; sidewalk: THREE.Material; concrete: THREE.Material; sand: THREE.Material; grass: THREE.Material }): { group: THREE.Group; dispose(): void } {
+export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Material; sidewalk: THREE.Material; concrete: THREE.Material; sand: THREE.Material; grass: THREE.Material }): { group: THREE.Group; offshore: THREE.Group; dispose(): void } {
   const group = new THREE.Group();
   group.name = 'streets';
+  // Offshore islands' ground merges into meshes of its own, in a group the caller draws only within range: merged with
+  // the mainland's it would share its bounds and be drawn from everywhere.
+  const offshore = new THREE.Group();
+  offshore.name = 'streets-offshore';
+  group.add(offshore);
+  const far = layout.lands.filter((l) => PRIVATE_ISLAND_LANDS.includes(l));
+  const onFar = (g: THREE.BufferGeometry): boolean => {
+    if (!far.length) return false;
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    const m = OFFSHORE_MARGIN;
+    return far.some((l) => b.min.x >= l.west - m && b.max.x <= l.east + m && b.min.z >= l.north - m && b.max.z <= l.south + m);
+  };
   // Over a bridge the road, sidewalks and paint ride its raised deck.
   const decks = bridgesOf(layout.lands);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => groundRect(x0, x1, z0, z1, y, decks);
   const geometries: THREE.BufferGeometry[] = [];
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
-    const merged = mergeGeometries(parts);
-    for (const p of parts) p.dispose();
-    geometries.push(merged);
-    const mesh = new THREE.Mesh(merged, material);
-    mesh.name = name;
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    const away = parts.filter(onFar);
+    const near = parts.filter((p) => !away.includes(p));
+    for (const [list, parent, suffix] of [[near, group, ''], [away, offshore, '-offshore']] as const) {
+      if (!list.length) continue;
+      const merged = mergeGeometries(list);
+      for (const p of list) p.dispose();
+      geometries.push(merged);
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.name = name + suffix;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    }
   };
   // The decks on piles (DOCK_LANDS) are dock-view.ts's, not paving.
   // Pools sunk into a land (Palazzo Mare's and Casa Luma's on Lantern Point, the casino terrace's) are cut out of its
@@ -291,12 +317,14 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   if (airport) for (const [w, e, n, so] of airportMarkings()) stripe(w, e, n, so, 'ew', white);
   if (airport) for (const [w, e, n, so] of gateCrossingStripes()) stripe(w, e, n, so, 'ew', white);
   if (airport) for (const [w, e, n, so] of airportTaxiMarkings()) stripe(w, e, n, so, 'ew', yellow);
+  if (airport) for (const [w, e, n, so] of jetStandMarkings()) stripe(w, e, n, so, 'ew', yellow);
   // Paint and asphalt sit a centimetre or two over the ground; polygon offset keeps them from flickering far away.
   const paintMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   add(paint, paintMaterial, 'road-paint');
 
   return {
     group,
+    offshore,
     dispose() {
       for (const g of geometries) g.dispose();
       paintMaterial.dispose();
@@ -314,13 +342,13 @@ function islaSidewalks(r: Road): Rect[] {
   return r.axis === 'ew' ? [[r.from, r.to, a - W, a], [r.from, r.to, b, b + W]] : [[a - W, a, r.from, r.to], [b, b + W, r.from, r.to]];
 }
 
-/** The airport's runway, the two taxiways from the apron road down to it, and the terminal's gate stand. */
+/** The airport's runway, the two taxiways from the apron road down to it, the jet centre's apron and link south of it, and the terminal's gate stand (last). */
 const TAXIWAYS = [AIRPORT_ORIGIN.x + 140, AIRPORT_ORIGIN.x + 450] as const;
 const TAXI_WIDTH = 18;
 export function airportPavement(): Rect[] {
   const R = AIRPORT_RUNWAY;
   const [n, s] = [R.z - R.width / 2, R.z + R.width / 2];
-  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
+  return [[R.west, R.east, n, s], ...TAXIWAYS.map((x): Rect => [x - TAXI_WIDTH / 2, x + TAXI_WIDTH / 2, AIRPORT_APRON_Z, n]), ...jetCenterPavement().map((r): Rect => [...r]), [GATE_STAND.west, GATE_STAND.east, GATE_STAND.north, GATE_STAND.south]];
 }
 
 /** The apron: concrete between the island's north edge and the apron road, where the terminal and hangars will stand. */
