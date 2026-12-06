@@ -17,7 +17,7 @@ const AIRPORT_NORTH_SHORE = AIRPORT_ISLAND.north;
  *    passes under the airport island's west edge and runway end, curves east, and comes up its second open cut on the
  *    island's south shore, where it carries on as the kerb road east to the perimeter road.
  *
- * Each bore is one lane one way between barriers, as the interchange's ramps (airport-interchange.ts), and a viaduct
+ * Each bore is one lane one way between barriers, like a highway ramp, and a viaduct
  * (viaduct.ts) whose road dips under the ground and the sea: the same road for wheels, people and traffic. What makes it a
  * tunnel is here: the walls, roof and trough (tunnelStatics), the ground cut open over the troughs (TUNNEL_CUTS), and
  * the dry volume inside (tunnelDryAt), where the sea and swimming leave everyone alone.

@@ -29,12 +29,19 @@ test('two players see the same sea life in the same places', async ({ browser })
   // On a busy runner one page can lag the other by many ticks, and each holds only about two seconds of snapshots, which
   // evict while the test asks: comparing at the older page's last drawn tick sampled a frame the other page had already
   // dropped (a manatee 1.5 to 2 m off). So both pages freeze their snapshots first, and are compared at a tick both hold.
-  const spans = await Promise.all([a!, b!].map((p) => p.evaluate(() => (window as unknown as { __game: { holdSnapshots(): { oldest: number; latest: number } } }).__game.holdSnapshots())));
-  const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
-  expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
-  const tick = Math.floor((lo + hi) / 2);
+  // A page more than its whole buffer behind the other (CI: spans 913..1007 and 1055..1149) holds no tick in common, so
+  // let both go and freeze again until they do: the lag comes and goes with the runner's load.
+  const release = () => Promise.all([a!, b!].map((p) => p.evaluate(() => (window as unknown as { __game: { releaseSnapshots(): void } }).__game.releaseSnapshots())));
+  let tick = 0;
+  await expect(async () => {
+    const spans = await Promise.all([a!, b!].map((p) => p.evaluate(() => (window as unknown as { __game: { holdSnapshots(): { oldest: number; latest: number } } }).__game.holdSnapshots())));
+    const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
+    if (hi <= lo) await release();
+    expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
+    tick = Math.floor((lo + hi) / 2);
+  }).toPass({ timeout: 30_000, intervals: [500] });
   const [seenA, seenB] = await Promise.all([sampleAt(a!, tick), sampleAt(b!, tick)]);
-  await Promise.all([a!, b!].map((p) => p.evaluate(() => (window as unknown as { __game: { releaseSnapshots(): void } }).__game.releaseSnapshots())));
+  await release();
   const shared = seenA.filter((x) => seenB.some((y) => y.id === x.id));
   expect(shared.length).toBeGreaterThan(0);
   for (const x of shared) {
