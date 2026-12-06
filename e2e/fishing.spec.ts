@@ -68,12 +68,14 @@ test('an angler buys a rod, casts off the jetty, fights a fish in and is paid; a
 
   // Cast, wait for a strike, set the hook and play the fish (reel unless it runs or the line is near breaking). A fish lost
   // to a snapped line (the angler here reacts a round trip late) is cast for again; a missed strike leaves the line out,
-  // and the next attempt's cast does nothing but wait on with it.
+  // and the next attempt waits on with it without pressing (holding Fire with the line out reels it back in).
   const cash = await game(a, (g) => g.cash);
   for (let attempt = 0; attempt < 5 && !/\+\$/.test(await game(a, (g) => g.fishing.banner)); attempt++) {
-    await game(a, (g) => g.press('Mouse0', true));
-    await a.waitForTimeout(1500);
-    await game(a, (g) => g.press('Mouse0', false));
+    if ((await game(a, (g) => g.fishing.state?.phase ?? 0)) === 0) {
+      await game(a, (g) => g.press('Mouse0', true));
+      await a.waitForTimeout(1500);
+      await game(a, (g) => g.press('Mouse0', false));
+    }
     await expect.poll(() => game(a, (g) => g.fishing.prompt)).toMatch(/Waiting for a bite/);
     await expect.poll(() => game(a, (g) => g.fishing.rodTip !== null)).toBe(true);
     // The other player sees the angler with a rod and a line out.
