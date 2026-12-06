@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, jetCenterPavement, jetStandMarkings, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, PRIVATE_ISLAND_LANDS, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, PRIVATE_ISLAND_LANDS, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
