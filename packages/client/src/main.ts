@@ -3649,6 +3649,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     releaseSnapshots: () => buffer.release(),
     vehiclesAt: (tick: number): VehicleSnapshot[] => buffer.sampleVehicles(tick, TICK_DT),
     peds: [] as PedSnapshot[],
+    /** Pedestrians as received, sampled at any tick still buffered (see holdSnapshots). */
+    pedsAt: (tick: number): PedSnapshot[] => buffer.samplePeds(tick, TICK_DT),
     get pedsDrawn() { return pedView.drawn; },
     dogs: [] as DogSnapshot[],
     get dogsDrawn() { return dogView.drawn; },
