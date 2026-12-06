@@ -462,6 +462,11 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // every car style (the police cruiser's used to arrive with the first patrol), and the street furniture.
   await game<void>(page, 'return g.warmSea()');
   await expect.poll(() => game<boolean>(page, 'return g.pedsWarm'), { timeout: 180_000 }).toBe(true);
+  // The cash truck's guards load when the first truck sets out, three minutes into the room: on a slow runner that fell
+  // inside the unload cycles (+5 geometries after unload 3). Club Lucero's bodies are outside the street cast too. Warm
+  // both up front, as the soak does; the truck's own box, hidden until a truck is near, is uploaded by drawAll.
+  await game<void>(page, 'return g.warmGuards()');
+  await game<void>(page, 'return g.warmClub()');
   await game(page, 'g.loadCarStyles()');
   await expect.poll(() => game<boolean>(page, 'return g.carRoofs.every((f) => f.onGpu)'), { timeout: 120_000 }).toBe(true);
   await expect.poll(() => game<boolean>(page, 'return g.props.furnitureReady'), { timeout: 120_000 }).toBe(true);
