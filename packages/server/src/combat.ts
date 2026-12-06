@@ -444,6 +444,8 @@ interface HistorySlot {
   people: Target[];
   cars: Map<number, CarPose>;
   poses: CarPose[];
+  /** The Simulation's vehiclesVersion when `cars` was last filled: unchanged, it still maps every id to the same pose. */
+  carsVersion: number;
 }
 
 /** What a round meets on its way through cars: a pane it cracks, the person at a wheel, or a car body that stops it. */
@@ -532,6 +534,8 @@ export class Combat {
   private lyingNow: Target[] = [];
   /** Scratch: who cars can run down besides players (runOver). */
   private runOverTargets: Target[] = [];
+  /** runOverTargets' x, z pairs, read once rather than off a mix of object shapes for every moving car. */
+  private runOverXZ = new Float64Array(256);
   /** Who last damaged each vehicle: blowing it up, and what its blast kills, are theirs. */
   private vehicleAttacker = new Map<number, number>();
   /** Police officers, once the room has them: shootable, and their hits come through here. */
@@ -2583,15 +2587,35 @@ export class Combat {
         for (const t of this.police?.targets() ?? []) others.push(t);
         for (const t of this.zombies?.targets() ?? []) others.push(t);
         for (const t of this.dogs?.targets() ?? []) others.push(t);
+        this.readRunOverXZ();
         stale = false;
       }
+      // Nobody further than this on either axis can be under the car's box (its half length plus half width, and a
+      // metre for rounding), so they're passed over before the turned test, which is left exactly as it was.
+      const far = reachAlong + reachSide + 1;
+      const xz = this.runOverXZ;
       for (let i = 0; i < others.length; i++) {
-        const p = others[i]!;
-        const dx = p.x - v.x;
-        const dz = p.z - v.z;
+        const dx = xz[2 * i]! - v.x;
+        if (dx > far || dx < -far) continue;
+        const dz = xz[2 * i + 1]! - v.z;
+        if (dz > far || dz < -far) continue;
         if (Math.abs(dx * fx + dz * fz) > reachAlong || Math.abs(dx * -fz + dz * fx) > reachSide) continue;
-        if (this.runOverHit(v, p.id, pace, fx, fz, tick)) stale = true;
+        if (this.runOverHit(v, others[i]!.id, pace, fx, fz, tick)) {
+          stale = true;
+          // The hit can move people (a knock, a death): the rest of this car's sweep reads them where they are now.
+          this.readRunOverXZ();
+        }
       }
+    }
+  }
+
+  private readRunOverXZ(): void {
+    const others = this.runOverTargets;
+    if (this.runOverXZ.length < others.length * 2) this.runOverXZ = new Float64Array(others.length * 4);
+    const xz = this.runOverXZ;
+    for (let i = 0; i < others.length; i++) {
+      xz[2 * i] = others[i]!.x;
+      xz[2 * i + 1] = others[i]!.z;
     }
   }
 
@@ -2891,7 +2915,7 @@ export class Combat {
    * thousands of survivors to copy, and its pauses landed mid-tick.
    */
   private record(tick: number): void {
-    const slot = this.history.length >= HISTORY ? this.history.shift()! : { tick, players: [], people: [], cars: new Map<number, CarPose>(), poses: [] };
+    const slot = this.history.length >= HISTORY ? this.history.shift()! : { tick, players: [], people: [], cars: new Map<number, CarPose>(), poses: [], carsVersion: -1 };
     slot.tick = tick;
     slot.players.length = 0;
     for (const [id, p] of this.sim.players) if (!isDead(p) && !p.vehicle) slot.players.push(keep(slot, id, p.x, p.y, p.z, p.stance || undefined, p.yaw));
@@ -2899,7 +2923,10 @@ export class Combat {
     for (const t of this.peds?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
     for (const t of this.police?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
     for (const t of this.zombies?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
-    slot.cars.clear();
+    // With no vehicle added or removed since this slot was last filled, its map already holds each id against the pose
+    // at the same place in the pool: only the poses need writing (clearing and refilling the map was most of this).
+    const same = slot.carsVersion === this.sim.vehiclesVersion;
+    if (!same) slot.cars.clear();
     let n = 0;
     for (const v of this.sim.vehicles.values()) {
       const pose = slot.poses[n] ?? (slot.poses[n] = { id: 0, x: 0, y: 0, z: 0, yaw: 0 });
@@ -2909,8 +2936,9 @@ export class Combat {
       pose.y = v.y;
       pose.z = v.z;
       pose.yaw = v.yaw;
-      slot.cars.set(v.id, pose);
+      if (!same) slot.cars.set(v.id, pose);
     }
+    slot.carsVersion = this.sim.vehiclesVersion;
     this.history.push(slot);
   }
 

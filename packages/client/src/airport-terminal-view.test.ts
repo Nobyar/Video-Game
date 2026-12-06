@@ -4,11 +4,11 @@ import { GATE_SHELTER, TERMINAL } from '@game/shared';
 import { AirportTerminalView, TERMINAL_SIGNS, terminalParts, terminalSigns } from './airport-terminal-view';
 
 describe('the airport terminal view', () => {
-  it('draws the hall and shelter in two meshes and a few thousand triangles', () => {
+  it('draws the hall and shelter, its signs and its lit boards in three meshes and a few thousand triangles', () => {
     const view = new AirportTerminalView(false, 720);
     const meshes: THREE.Mesh[] = [];
     view.group.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
-    expect(meshes.map((m) => m.name)).toEqual(['terminal-hall', 'terminal-signs']);
+    expect(meshes.map((m) => m.name)).toEqual(['terminal-hall', 'terminal-signs', 'terminal-boards']);
     const tris = meshes.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.getAttribute('position').count) / 3, 0);
     expect(tris).toBeLessThan(4000);
     view.dispose();
