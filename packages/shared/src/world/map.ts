@@ -36,7 +36,7 @@ const LINK_STEP = 15;
 
 /**
  * The map's route graph for a layout: its streets and highways, and the interchange's ramps as links between them,
- * so a waypoint across the high bridge or up to the airport routes the way a driver goes.
+ * so a waypoint over the bridge or out to the airport routes the way a driver goes.
  */
 export function mapRoadGraph(layout: BlockLayout): RoadGraph {
   const links: RoadLink[] = (layout.ramps ?? []).map(({ viaduct: v }) => {
@@ -165,11 +165,11 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   // Blackwater Caves (sea-caves.ts): tunnels into the north wall, air pockets, a stash at the back.
   if (lands.length) out.push({ id: 'caves', kind: PoiKind.Reef, name: CAVE_NAME, note: 'cave mouth 19 m down: bring air, stash at the back', x: CAVE_SITE.x, z: CAVE_SITE.z, sea: true });
   if (lands.length) out.push({ id: 'shipwreck', kind: PoiKind.Reef, name: 'Shipwreck', note: '43 m down: scuba, treasure inside', x: DEEP_WRECK_SITE.x, z: DEEP_WRECK_SITE.z, sea: true });
-  // The crossing: the airport over its drawbridge, and Isla Larga across the high bridge.
+  // The crossing: the airport over its drawbridge, and Isla Larga over the bridge.
   if (lands.some((l) => l.name === AIRPORT_ISLAND.name)) out.push({ id: 'airport', kind: PoiKind.Airport, name: 'Airport', note: 'Exit 1 off the highway, over the drawbridge', x: AIRPORT_SPUR_X, z: AIRPORT_APRON_Z - 14 });
   // The airport's private side (private-aviation.ts): the jet centre south of the runway, where the private jets park.
   if (lands.some((l) => l.name === AIRPORT_ISLAND.name)) out.push({ id: 'jet-center', kind: PoiKind.Airport, name: JET_CENTER.name, note: 'private jets, south of the runway', x: (JET_CENTER.west + JET_CENTER.east) / 2, z: (JET_CENTER.north + JET_CENTER.south) / 2 });
-  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-larga', kind: PoiKind.Town, name: 'Isla Larga', note: 'across the high bridge', x: (ISLA_LARGA.west + ISLA_LARGA.east) / 2, z: (ISLA_LARGA.north + ISLA_LARGA.south) / 2 });
+  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-larga', kind: PoiKind.Town, name: 'Isla Larga', note: 'over the bridge from the bayfront', x: (ISLA_LARGA.west + ISLA_LARGA.east) / 2, z: (ISLA_LARGA.north + ISLA_LARGA.south) / 2 });
   // Isla Larga's sports park, south of the grid (isla-sports.ts).
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-sports', kind: PoiKind.Park, name: 'Isla Sports Park', note: 'football, basketball, tennis', x: (ISLA_PITCH.west + ISLA_PITCH.east) / 2, z: (ISLA_PITCH.north + ISLA_PITCH.south) / 2 });
   // Its beachfront restaurants below the park; Casa Marea is the one to walk into (isla-restaurants.ts).
