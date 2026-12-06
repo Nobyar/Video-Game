@@ -35,7 +35,8 @@ describe('the Mudshark Tunnel route', () => {
   });
 
   it('climbs and falls at 7 % at most with no step, and is 15 m under the water along the seabed', () => {
-    for (const v of TUNNEL_BORES) {
+    // (The Mudshark Tunnel's own bores: TUNNEL_BORES also holds the apron road's underpass, apron-underpass.test.ts.)
+    for (const v of [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND]) {
       let low = Infinity;
       for (let i = 1; i < v.points.length; i++) {
         const [a, b] = [v.points[i - 1]!, v.points[i]!];
