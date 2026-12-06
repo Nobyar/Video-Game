@@ -35,6 +35,8 @@ import { SHOWROOM_CARS, TURNTABLE, turnOnTable, turntableAt } from './casino/ter
 import { PALMA_QUAY } from './world/resort';
 import { hasAirport } from './world/airport-hangars';
 import { AIRPORT_BUSES, AIRPORT_PARKED_CARS } from './world/airport-car-park';
+import { AIRPORT_BAGGAGE_TRUCKS } from './world/airport-ground-vehicles';
+import { BAGGAGE_LOAD, isBaggageTruck } from './baggage-truck';
 import { isTank } from './armor';
 import { isLandModel } from './bus';
 import { himarsElevation, isHimars, podUp, stepPod } from './himars';
@@ -100,6 +102,8 @@ const TANK_SHOVE = 3;
 function createLand(id: number, pose: Pose & { model?: number }): VehicleState {
   const v = createVehicle(id, pose.x, pose.z, pose.yaw);
   if (pose.model && isLandModel(pose)) v.model = pose.model;
+  // A baggage truck comes loaded.
+  if (isBaggageTruck(v)) v.bags = BAGGAGE_LOAD;
   if (isTank(v) || isHimars(v)) {
     v.turret = 0;
     v.gun = 0;
@@ -597,7 +601,7 @@ export class Simulation {
         this.spawns.set(c.id, pose);
         this.setVehicle(createLand(c.id, pose));
       }
-      for (const b of AIRPORT_BUSES) {
+      for (const b of [...AIRPORT_BUSES, ...AIRPORT_BAGGAGE_TRUCKS]) {
         const pose = { x: b.x, z: b.z, yaw: b.yaw, model: b.model };
         this.spawns.set(b.id, pose);
         this.setVehicle(createLand(b.id, pose));

@@ -175,6 +175,7 @@ import type { BoatWreckPiece, DeckFire, Slick } from './marine';
 import { BountyView } from './bounty-view';
 import { LockHud, type HudSeeker, type WarnLevel } from './lock-hud';
 import { ArmorView, type ArmorPose } from './armor-view';
+import { BaggageDropsView } from './baggage-drops-view';
 import { TankRide } from './tank-ride';
 import { CrushView } from './crush-view';
 import { PoliceLights } from './police-lights';
@@ -1542,6 +1543,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const armorView = new ArmorView(haveAssets ? assets : null, placeholderMaterial, profile.tier === 'high' ? 0 : 1, profile.tier !== 'low', carGroundTilt);
   armorView.near = nearCamera;
   world.scene.add(armorView.group);
+  /** Suitcases shaken off the airport's baggage trucks: client-only debris. */
+  const baggageDrops = new BaggageDropsView(profile.tier !== 'low');
+  world.scene.add(baggageDrops.group);
   const armorPoses: ArmorPose[] = [];
   /** Tanks climb onto the cars they crush: their drawn hull rides up over the flattened shells. */
   const tankRide = new TankRide();
@@ -4439,7 +4443,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         continue;
       }
       if (isLandModel(v)) {
-        armorPoses.push({ id: v.id, model: v.model ?? 0, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, speed: v.speed, spin: v.spin, wheel: wheelAngle(v), wrecked: v.wrecked, ...(v.turret !== undefined ? { turret: v.turret } : {}), ...(v.gun !== undefined ? { gun: v.gun } : {}) });
+        armorPoses.push({ id: v.id, model: v.model ?? 0, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, speed: v.speed, spin: v.spin, wheel: wheelAngle(v), wrecked: v.wrecked, ...(v.turret !== undefined ? { turret: v.turret } : {}), ...(v.gun !== undefined ? { gun: v.gun } : {}), ...(v.bags !== undefined ? { bags: v.bags } : {}) });
         continue;
       }
       carPoses.push({ id: v.id, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, wheel: wheelAngle(v), speed: v.speed, wrecked: v.wrecked, ...(v.crushed ? { crushed: true, crush: v.crush ?? 0 } : {}), driven: !!v.driver, occupant: v.driver ? 0 : (debug.occupants[v.id] ?? v.occupant), police: v.police, siren: v.siren, ...(v.dents ? { dents: v.dents } : {}), ...(v.flats ? { flats: v.flats } : {}), ...(v.vy !== undefined ? { vy: v.vy } : {}), ...(v.glass ? { glass: v.glass } : {}), ...(v.slumped ? { slumped: true } : {}), ...(jackClock.door(v.id) > 0 ? { door: jackClock.door(v.id) } : {}), ...(jackClock.get(v.id) ? { jack: jackClock.get(v.id)!.u } : {}), ...debug.carPose[v.id] });
@@ -5898,6 +5902,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Hulls are drawn round the viewer: the screenshot camera's target when it's set, like the streamed cells.
     tankRide.apply(armorPoses, carPoses, frameDt);
     armorView.update(armorPoses, frameDt);
+    baggageDrops.update(armorPoses, frameDt);
     marine.update(withBoatPose(boatPoses), frameDt * debug.fxSpeed, debug.view ? { x: debug.view[3]!, z: debug.view[5]! } : target);
     burnBoats(frameDt * debug.fxSpeed);
     boatLights.update(boatPoses.filter((v) => v.police), camera, now / 1000);
@@ -6275,6 +6280,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     heliView.dispose();
     aircraftView.dispose();
     armorView.dispose();
+    baggageDrops.dispose();
     boatLights.dispose();
     drivers.dispose();
     carGlass.dispose();

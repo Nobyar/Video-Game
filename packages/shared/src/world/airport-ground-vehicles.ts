@@ -1,6 +1,10 @@
 import type { StaticBox } from '../casino/geometry';
 import { AIRLINE_HANGAR, AIRPORT_HANGARS } from './airport-hangars';
-import { GATE_SHELTER, GATE_STAND } from './airport-terminal';
+import { GATE_SHELTER, GATE_STAND, TERMINAL_GATE_X } from './airport-terminal';
+import type { Pose } from './block';
+import { VehicleModel } from '../boat';
+import { BAGGAGE_TRUCK } from '../baggage-truck';
+import { AIRPORT_BUS_ID_BASE, AIRPORT_BUSES } from './airport-car-park';
 
 /**
  * The airport's ground service vehicles, parked (scenery with colliders; none of them drive). On the terminal's gate
@@ -47,6 +51,21 @@ export const AIRPORT_GROUND_VEHICLES: readonly GroundVehicle[] = [
   // In front of the third hangar's doors (off their centre line), on the strip between them and the apron road.
   { kind: 'pushback', x0: AIRPORT_HANGARS[2]!.x + 12, x1: AIRPORT_HANGARS[2]!.x + 17, z: AIRLINE_HANGAR.south + 2.6, facing: 1 },
 ];
+
+/**
+ * The drivable baggage trucks (shared baggage-truck.ts), loaded with suitcases: two on the stand's front row, either
+ * side of the boarding shelter's middle, nose south to the open stand so they drive straight out. Their ids follow the
+ * car park's buses, still below the showroom's (40).
+ */
+export const AIRPORT_BAGGAGE_ID_BASE = AIRPORT_BUS_ID_BASE + AIRPORT_BUSES.length;
+/** Nose south (yaw pi: a vehicle's front is -Z turned by its yaw). */
+export const AIRPORT_BAGGAGE_TRUCKS: readonly (Pose & { id: number; model: number })[] = [-1, 1].map((side, i) => ({
+  id: AIRPORT_BAGGAGE_ID_BASE + i,
+  x: TERMINAL_GATE_X + side * 4,
+  z: GATE_SHELTER.south + 0.8 + BAGGAGE_TRUCK.halfLength,
+  yaw: Math.PI,
+  model: VehicleModel.BaggageTruck,
+}));
 
 /** The vehicles' solids: one box each, its body from the ground up (wheels and rails are drawn, not collided). */
 export function airportGroundVehicleStatics(): StaticBox[] {

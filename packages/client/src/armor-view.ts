@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { isBus, isHimars, isTank, POD_HINGE, POD_TURNTABLE_Z, TURRET_RING_BACK, TURRET_RING_HEIGHT, TRUNNION_AHEAD, TRUNNION_UP } from '@game/shared';
+import { BAGGAGE_LOAD, bagSlot, isBaggageTruck, isBus, isHimars, isTank, POD_HINGE, POD_TURNTABLE_Z, TURRET_RING_BACK, TURRET_RING_HEIGHT, TRUNNION_AHEAD, TRUNNION_UP } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { toFloat } from './heli-view';
 import { BUS_TYRE, busModel } from './bus-model';
+import { BAGGAGE_TYRE, bagColour, bagGeometry, baggageTruckModel } from './baggage-truck-model';
 
 /**
  * The military base's Humvees, tank and HIMARS, one drawn copy each (there are five in a room, so plain meshes beat
@@ -16,7 +17,8 @@ import { BUS_TYRE, busModel } from './bus-model';
  * pod on a hinge at its rear bottom edge (tools/assets split-wheels --box): the pod hangs from a turntable that
  * traverses it, and raises its front about the hinge (shared himars.ts). Wrecks are drawn charred: each copy has its
  * own materials for that. The airport's shuttle buses are drawn here too, from a model built in code (bus-model.ts) on
- * the same hub pivots.
+ * the same hub pivots, and so are the airport's baggage trucks (baggage-truck-model.ts) with the suitcases they still
+ * carry on their beds (one instanced mesh each, as many as the snapshot says).
  */
 
 const HUMVEE_MODEL = 'military/humvee-m998';
@@ -38,8 +40,8 @@ const TRACK_HALF = 1.35;
 const TYRE = 0.465;
 const HIMARS_TYRE = 0.542;
 
-type Kind = 'tank' | 'humvee' | 'himars' | 'bus';
-const kindOf = (p: { model?: number }): Kind => (isTank(p) ? 'tank' : isHimars(p) ? 'himars' : isBus(p) ? 'bus' : 'humvee');
+type Kind = 'tank' | 'humvee' | 'himars' | 'bus' | 'baggage';
+const kindOf = (p: { model?: number }): Kind => (isTank(p) ? 'tank' : isHimars(p) ? 'himars' : isBus(p) ? 'bus' : isBaggageTruck(p) ? 'baggage' : 'humvee');
 /** Wrecks are drawn at this share of their colour. */
 const CHARRED = 0.3;
 
@@ -60,6 +62,8 @@ export interface ArmorPose {
   turret?: number;
   gun?: number;
   wrecked?: boolean;
+  /** A baggage truck's suitcases aboard. */
+  bags?: number;
 }
 
 interface Drawn {
@@ -79,6 +83,8 @@ interface Drawn {
   burnt: boolean;
   built: boolean;
   placeholder: THREE.Mesh | null;
+  /** A baggage truck's load: one instance per suitcase, drawn as many as it carries. */
+  load?: THREE.InstancedMesh;
 }
 
 interface TankParts {
@@ -155,8 +161,9 @@ export class ArmorView {
   private humvee: THREE.Object3D | null = null;
   private himars: THREE.Object3D | null = null;
   private bus: { model: THREE.Group; geometries: THREE.BufferGeometry[]; material: THREE.Material } | null = null;
+  private baggage: { model: THREE.Group; geometries: THREE.BufferGeometry[]; material: THREE.Material; bag: THREE.BufferGeometry; bagMaterial: THREE.Material } | null = null;
   private loading = new Set<string>();
-  private placeholderGeo = { tank: new THREE.BoxGeometry(3.76, 2.4, 7.56).translate(0, 1.2, 0), humvee: new THREE.BoxGeometry(2.31, 1.9, 4.93).translate(0, 0.95, 0), himars: new THREE.BoxGeometry(2.42, 2.58, 7).translate(0, 1.29, 0), bus: new THREE.BoxGeometry(2.55, 3.2, 11).translate(0, 1.6, 0) };
+  private placeholderGeo = { tank: new THREE.BoxGeometry(3.76, 2.4, 7.56).translate(0, 1.2, 0), humvee: new THREE.BoxGeometry(2.31, 1.9, 4.93).translate(0, 0.95, 0), himars: new THREE.BoxGeometry(2.42, 2.58, 7).translate(0, 1.29, 0), bus: new THREE.BoxGeometry(2.55, 3.2, 11).translate(0, 1.6, 0), baggage: new THREE.BoxGeometry(1.6, 1.7, 4.4).translate(0, 0.85, 0) };
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
   private q = new THREE.Quaternion();
   private up = new THREE.Vector3(0, 1, 0);
@@ -202,6 +209,7 @@ export class ArmorView {
         else if (kind === 'humvee' && this.humvee) this.buildWheeled(d, this.humvee, TYRE);
         else if (kind === 'himars' && this.himars) this.buildHimars(d, this.himars);
         else if (kind === 'bus' && this.bus) this.buildWheeled(d, this.bus.model, BUS_TYRE);
+        else if (kind === 'baggage' && this.baggage) this.buildBaggage(d, p.id);
         else if (!d.placeholder && near) {
           d.placeholder = new THREE.Mesh(this.placeholderGeo[kind], this.placeholderMaterial);
           d.root.add(d.placeholder);
@@ -238,6 +246,7 @@ export class ArmorView {
           w.node.quaternion.copy(this.qa).multiply(this.qb);
         }
       }
+      if (d.load) d.load.count = Math.max(0, Math.min(BAGGAGE_LOAD, p.bags ?? 0));
       if (d.burnt !== !!p.wrecked) {
         d.burnt = !!p.wrecked;
         for (const { m, color } of d.materials) m.color.copy(color).multiplyScalar(d.burnt ? CHARRED : 1);
@@ -259,11 +268,19 @@ export class ArmorView {
   }
 
   private load(kind: Kind): void {
+    // The bus and the baggage truck are built in code: nothing to download.
     if (kind === 'bus') {
-      // Built in code: nothing to download.
       if (!this.bus) {
         const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 });
         this.bus = { ...busModel(material), material };
+      }
+      return;
+    }
+    if (kind === 'baggage') {
+      if (!this.baggage) {
+        const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 });
+        const bagMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 });
+        this.baggage = { ...baggageTruckModel(material), material, bag: bagGeometry(), bagMaterial };
       }
       return;
     }
@@ -370,6 +387,27 @@ export class ArmorView {
     return copy;
   }
 
+  /** A baggage truck: wheeled, with its full load of suitcases laid on the bed (the pose's count shows how many). */
+  private buildBaggage(d: Drawn, id: number): void {
+    const b = this.baggage!;
+    this.buildWheeled(d, b.model, BAGGAGE_TYRE);
+    const load = new THREE.InstancedMesh(b.bag, this.own(d, b.bagMaterial), BAGGAGE_LOAD);
+    load.name = 'baggage-load';
+    load.castShadow = this.shadows;
+    load.receiveShadow = true;
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const c = new THREE.Color();
+    for (let i = 0; i < BAGGAGE_LOAD; i++) {
+      const s = bagSlot(i);
+      load.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(this.up, s.yaw), new THREE.Vector3(1, 1, 1)));
+      load.setColorAt(i, c.setHex(bagColour(id, i)));
+    }
+    load.count = 0;
+    d.root.add(load);
+    d.load = load;
+  }
+
   /** The HIMARS: wheeled, and its pod moved from the hinge onto a turntable over the pod's middle. */
   private buildHimars(d: Drawn, model: THREE.Object3D): void {
     const copy = this.buildWheeled(d, model, HIMARS_TYRE);
@@ -393,6 +431,7 @@ export class ArmorView {
       if (mesh.isMesh && d.belts?.some((b) => mesh.geometry.getAttribute('uv') === b.uv)) mesh.geometry.dispose();
     });
     for (const { m } of d.materials) m.dispose();
+    d.load?.dispose();
     this.drawn.delete(id);
   }
 
@@ -403,6 +442,14 @@ export class ArmorView {
     this.placeholderGeo.humvee.dispose();
     this.placeholderGeo.himars.dispose();
     this.placeholderGeo.bus.dispose();
+    this.placeholderGeo.baggage.dispose();
+    if (this.baggage) {
+      for (const g of this.baggage.geometries) g.dispose();
+      this.baggage.bag.dispose();
+      this.baggage.material.dispose();
+      this.baggage.bagMaterial.dispose();
+    }
+    this.baggage = null;
     if (this.bus) {
       for (const g of this.bus.geometries) g.dispose();
       this.bus.material.dispose();

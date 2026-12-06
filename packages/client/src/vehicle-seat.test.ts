@@ -177,6 +177,14 @@ describe('players at the controls of a vehicle', () => {
     expect(armorSeat(VehicleModel.Tank, 1)).toBe(armorSeat(VehicleModel.Tank));
   });
 
+  it('seats the baggage truck driver and passenger side by side on its bench', () => {
+    const truck = { id: 900, model: VehicleModel.BaggageTruck };
+    expect(armorSeat(VehicleModel.BaggageTruck).hip.toArray()).toEqual([...seatPoint(truck, 0).at]);
+    expect(armorSeat(VehicleModel.BaggageTruck, 1).hip.toArray()).toEqual([...seatPoint(truck, 1).at]);
+    expect(armorSeat(VehicleModel.BaggageTruck, 1).free).toBe(true);
+    expect(armorSeat(VehicleModel.BaggageTruck).roof).toBeGreaterThan(armorSeat(VehicleModel.BaggageTruck).hip.y + 0.5);
+  });
+
   it('seats the bus driver at the front behind the wheel and its passengers at the shared seat points', () => {
     const bus = { id: 900, model: VehicleModel.Bus };
     const driver = armorSeat(VehicleModel.Bus);
