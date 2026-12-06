@@ -1,5 +1,5 @@
 import type { StaticBox } from '../casino/geometry';
-import { AIRPORT_APRON_Z, AIRPORT_ISLAND } from './isla-larga';
+import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN } from './isla-larga';
 
 /**
  * The airport's airline hangars: four maintenance sheds in a row on the apron's west half, north of the apron road,
@@ -33,12 +33,12 @@ export interface AirlineHangar {
   x: number;
 }
 
-/** West to east along the apron. The terminal's end of the apron (east of x 600) is left clear for it and the tower. */
+/** West to east along the apron. The terminal's end of the apron (east of the origin + 440) is left clear for it and the tower. */
 export const AIRPORT_HANGARS: readonly AirlineHangar[] = [
-  { airline: 'Shiett Airlines', x: 232 },
-  { airline: 'Deport Air', x: 332 },
-  { airline: 'Divided Airlines', x: 432 },
-  { airline: 'Unamerican Airlines', x: 532 },
+  { airline: 'Shiett Airlines', x: AIRPORT_ORIGIN.x + 72 },
+  { airline: 'Deport Air', x: AIRPORT_ORIGIN.x + 172 },
+  { airline: 'Divided Airlines', x: AIRPORT_ORIGIN.x + 272 },
+  { airline: 'Unamerican Airlines', x: AIRPORT_ORIGIN.x + 372 },
 ];
 
 /** Whether the layout has the airport (and so its hangars). */

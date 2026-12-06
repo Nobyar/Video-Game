@@ -78,7 +78,9 @@ import { FuelView } from './fuel-view';
 import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { AirportTowerView } from './airport-tower-view';
+import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
+import { AirportLightsView } from './airport-lights-view';
 import { AirportTerminalView } from './airport-terminal-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
@@ -879,6 +881,18 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (towerView) {
     world.scene.add(towerView.group);
     disposers.push(() => towerView.dispose());
+  }
+  // ...and the ground service vehicles parked on its stand and apron (shared world/airport-ground-vehicles.ts).
+  const groundVehiclesView = hasAirport(layout.lands) ? new AirportGroundVehiclesView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (groundVehiclesView) {
+    world.scene.add(groundVehiclesView.group);
+    disposers.push(() => groundVehiclesView.dispose());
+  }
+  // ...its airfield lights and windsock (airport-lights-view.ts).
+  const airfieldView = hasAirport(layout.lands) ? new AirportLightsView(profile.drawDistance) : null;
+  if (airfieldView) {
+    world.scene.add(airfieldView.group);
+    disposers.push(() => airfieldView.dispose());
   }
   const tunnelView = hasTunnel(layout.lands) ? new TunnelView(profile.tier !== 'low', profile.drawDistance) : null;
   if (tunnelView) {
@@ -6109,7 +6123,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     diveView.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
+    groundVehiclesView?.update(camera.position);
     tunnelView?.update(camera.position);
+    airfieldView?.update(camera.position);
     terminalView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
