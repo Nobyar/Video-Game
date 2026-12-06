@@ -350,7 +350,9 @@ describe('ragdolls', () => {
   it('in the bay a body floats at the surface instead of sinking, and something holding it drags it about', () => {
     const r = new Ragdolls(new PhysicsWorld(CITY), 8);
     const { root, bones } = avatar(5);
-    const swimmer = person({ x: 150, z: 0, y: WATER_LEVEL - 1.25 });
+    // Out in the bay north of the Mudshark Tunnel's portal island, clear of the highway's deck (whose low end dips its
+    // girder into the water by the mainland).
+    const swimmer = person({ x: 150, z: 30, y: WATER_LEVEL - 1.25 });
     run(r, root, swimmer, 0.1);
     expect(run(r, root, { ...swimmer, alive: false }, 6)).toBe('limp');
     const pelvis = at(bones.get('Pelvis')!);
