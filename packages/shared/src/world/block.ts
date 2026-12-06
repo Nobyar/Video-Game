@@ -208,10 +208,15 @@ export function shoreEdges(lands: readonly Land[]): ShoreEdge[] {
     ];
     for (const side of sides) {
       let spans: [number, number][] = [[side.from, side.to]];
+      const probe = side.at + side.out * 0.01;
       for (const o of lands) {
-        if (o === l || o.outline) continue;
+        if (o === l) continue;
+        // A natural island covers the stretch of edge that runs inside its coast (a pier walking out off its beach).
+        if (o.outline) {
+          for (const [a, b] of isleSpans(o, side.axis, probe, side.from, side.to)) spans = subtract(spans, a, b);
+          continue;
+        }
         // The neighbour covers this edge where it spans the strip just outside it.
-        const probe = side.at + side.out * 0.01;
         if (side.axis === 'x' && probe > o.north && probe < o.south) spans = subtract(spans, o.west, o.east);
         if (side.axis === 'z' && probe > o.west && probe < o.east) spans = subtract(spans, o.north, o.south);
       }
@@ -220,6 +225,23 @@ export function shoreEdges(lands: readonly Land[]): ShoreEdge[] {
     }
   }
   return edges;
+}
+
+/** Where a line just outside an edge (x along it for axis 'x', at z = probe; or the other way) is inside an isle's coast. */
+function isleSpans(isle: Land, axis: 'x' | 'z', probe: number, from: number, to: number): [number, number][] {
+  const out: [number, number][] = [];
+  const step = 0.1;
+  let start: number | undefined;
+  for (let t = from; t <= to + 1e-9; t += step) {
+    const inside = axis === 'x' ? insideLand(isle, t, probe) : insideLand(isle, probe, t);
+    if (inside && start === undefined) start = t - step / 2;
+    if (!inside && start !== undefined) {
+      out.push([start, t - step / 2]);
+      start = undefined;
+    }
+  }
+  if (start !== undefined) out.push([start, to]);
+  return out;
 }
 
 /** True when a shore edge runs along this land's boundary. */

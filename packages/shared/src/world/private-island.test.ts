@@ -7,7 +7,11 @@ import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
 import { seabedOutcrops } from '../seabed-outcrops';
-import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_LANDS, PRIVATE_ISLAND_OUTLINE } from './private-island';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE, PRIVATE_ISLAND_LANDS, PRIVATE_ISLAND_OUTLINE, RESIDENTS_BERTHS, RESIDENTS_DOCK, RESIDENTS_DOCK_LANDS } from './private-island';
+import { shoreEdges } from './block';
+import { DOCK_LANDS } from './city';
+import { dockLadders } from './dock-ladders';
+import { boatSpec, VehicleModel } from '../boat';
 
 beforeAll(() => initPhysics());
 
@@ -42,7 +46,7 @@ describe('Cayo Sereno, the private island', () => {
 
   it('has no bridge: open water all round it, and no other land within a long swim', () => {
     for (const l of CITY_WITH_BASE.lands) {
-      if (l === PRIVATE_ISLAND) continue;
+      if (l === PRIVATE_ISLAND || RESIDENTS_DOCK_LANDS.includes(l)) continue;
       const gap = Math.max(l.west - PRIVATE_ISLAND.east, PRIVATE_ISLAND.west - l.east, l.north - PRIVATE_ISLAND.south, PRIVATE_ISLAND.north - l.south);
       expect(gap, l.name).toBeGreaterThan(150);
     }
@@ -95,10 +99,51 @@ describe('Cayo Sereno, the private island', () => {
     const key = (r: { x: number; z: number }) => `${r.x.toFixed(4)},${r.z.toFixed(4)}`;
     const kept = new Set(after.rocks.map(key));
     for (const r of before.rocks) {
-      const near = Math.max(PRIVATE_ISLAND.west - r.x, r.x - PRIVATE_ISLAND.east, PRIVATE_ISLAND.north - r.z, r.z - PRIVATE_ISLAND.south) < 60;
+      // Near the island or anything built off it (a dock's shelf changes the seabed round it too).
+      const near = PRIVATE_ISLAND_LANDS.some((l) => Math.max(l.west - r.x, r.x - l.east, l.north - r.z, r.z - l.south) < 60);
       if (!near) expect(kept.has(key(r)), key(r)).toBe(true);
     }
     expect(after.rocks.length).toBeLessThanOrEqual(before.rocks.length);
     for (const r of after.rocks) expect(onLandOrWall([PRIVATE_ISLAND], r.x, r.z, 14)).toBe(false);
+  });
+
+  it('has a residents\' dock walked onto straight from the grass, with no seawall where it meets the island', () => {
+    const lands = CITY_WITH_BASE.lands;
+    for (const d of RESIDENTS_DOCK_LANDS) {
+      expect(lands).toContain(d);
+      expect(DOCK_LANDS).toContain(d);
+    }
+    // The walk starts inside the coast and reaches past the beach's shallows.
+    expect(insideLand(PRIVATE_ISLAND, (RESIDENTS_DOCK.walkWest + RESIDENTS_DOCK.walkEast) / 2, RESIDENTS_DOCK.landward + 0.5)).toBe(true);
+    expect(insideLand(PRIVATE_ISLAND, (RESIDENTS_DOCK.walkWest + RESIDENTS_DOCK.walkEast) / 2, RESIDENTS_DOCK.headNorth)).toBe(false);
+    // No shore edge (a seawall and its rail) runs inside the island's coast: the walk's landward end and sides there are open.
+    for (const e of shoreEdges(lands)) {
+      for (let t = e.from + 0.3; t < e.to - 0.3; t += 0.5) {
+        const [x, z] = e.axis === 'x' ? [t, e.at + e.out * 0.02] : [e.at + e.out * 0.02, t];
+        expect(insideLand(PRIVATE_ISLAND, x, z), `${e.axis} ${e.at} ${t}`).toBe(false);
+      }
+    }
+    // A ladder up from the water at the head.
+    expect(dockLadders(lands).some((l) => l.z >= RESIDENTS_DOCK.headNorth && l.z <= RESIDENTS_DOCK.headSouth)).toBe(true);
+  });
+
+  it('moors the residents\' boats and jet skis in water deep enough, clear of the timber and each other', () => {
+    const lands = CITY_WITH_BASE.lands;
+    const models = RESIDENTS_BERTHS.map((b) => b.model);
+    expect(models.filter((m) => m === VehicleModel.JetSki)).toHaveLength(2);
+    expect(models.filter((m) => m !== VehicleModel.JetSki).length).toBeGreaterThanOrEqual(3);
+    for (const b of RESIDENTS_BERTHS) {
+      expect(CITY_WITH_BASE.boats).toContain(b);
+      const spec = boatSpec({ model: b.model! });
+      // The hull's footprint (its corners and middle) is all on open water at least 1.5 m deep.
+      const [fx, fz] = [-Math.sin(b.yaw), -Math.cos(b.yaw)];
+      for (const [a, c] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        const x = b.x + fx * spec.halfLength * a + fz * spec.halfWidth * c * 0.9;
+        const z = b.z + fz * spec.halfLength * a - fx * spec.halfWidth * c * 0.9;
+        expect(onLandOrWall(lands, x, z, 0), `${b.model} ${x} ${z}`).toBe(false);
+        expect(WATER_LEVEL - seabedY(lands, x, z), `${b.model} ${x} ${z}`).toBeGreaterThan(1.5);
+      }
+      for (const o of RESIDENTS_BERTHS) if (o !== b) expect(Math.hypot(o.x - b.x, o.z - b.z)).toBeGreaterThan(boatSpec({ model: b.model! }).halfWidth + boatSpec({ model: o.model! }).halfWidth + 0.5);
+    }
   });
 });

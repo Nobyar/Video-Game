@@ -1,4 +1,4 @@
-import { createRng, dockEdges, fixtureAt, isDockEdge, isLadderEdge, type DockFixture, type Land } from '@game/shared';
+import { createRng, dockEdges, fixtureAt, insideLand, isDockEdge, isLadderEdge, type DockFixture, type Land } from '@game/shared';
 
 export { dockEdges, isDockEdge };
 
@@ -133,7 +133,7 @@ export function planDock(all: readonly Land[], dock: readonly Land[]): DockPlan 
       const f = at(e, e.from + (i / n) * len);
       const [x, z] = e.axis === 'x' ? [f.x, f.z + e.out * offset] : [f.x + e.out * offset, f.z];
       // Not where another stretch of deck already stands, and not on top of a pile placed at a corner.
-      if (all.some((l) => inside(l, x, z, 0.05))) continue;
+      if (all.some((l) => (l.outline ? insideLand(l, x, z) : inside(l, x, z, 0.05)))) continue;
       if (piles.some((p) => Math.hypot(p.x - x, p.z - z) < 0.35)) continue;
       piles.push({ x, z });
     }
