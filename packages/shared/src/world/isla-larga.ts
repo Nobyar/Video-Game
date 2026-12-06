@@ -13,19 +13,26 @@ import { PILAR_ST_SHORE } from './cayo-pilar';
 // ---------------------------------------------------------------------------------------------------------------
 // The airport
 
-/** The airport island: made land, rectangular as an airport platform is, with its runway east-west. */
-export const AIRPORT_ISLAND: Land = { name: 'Airport island', kind: 'land', west: 160, east: 750, north: 240, south: 445 };
+/**
+ * The airport's origin: the island's north-west corner. Every airport feature (its land, runway, roads, hangars, tower,
+ * terminal, lights, vehicles, jet centre) is placed from it, by these constants or by offsets from them, so moving the
+ * airport is changing this one point. Never write an absolute airport coordinate elsewhere: measure it from here.
+ */
+export const AIRPORT_ORIGIN = { x: 160, z: 240 } as const;
+const AO = AIRPORT_ORIGIN;
+/** The airport island: made land, rectangular as an airport platform is, with its runway east-west. 590 x 205 m. */
+export const AIRPORT_ISLAND: Land = { name: 'Airport island', kind: 'land', west: AO.x, east: AO.x + 590, north: AO.z, south: AO.z + 205 };
 /**
  * The airport drawbridge: a bascule like the causeway's, 90 m long, from Cayo Pilar's south shore (its north end a few
  * metres up the beach, onto the island's ground) to the airport island.
  */
-export const AIRPORT_BRIDGE: Land = { name: 'Airport bridge', kind: 'bridge', west: 670, east: 690, north: 150, south: 240 };
+export const AIRPORT_BRIDGE: Land = { name: 'Airport bridge', kind: 'bridge', west: AO.x + 510, east: AO.x + 530, north: AO.z - 90, south: AO.z };
 
 /** The runway, 09/27: its centre line (z), its ends (x) and its width (m). */
-export const AIRPORT_RUNWAY = { z: 342, west: 185, east: 725, width: 45 } as const;
+export const AIRPORT_RUNWAY = { z: AO.z + 102, west: AO.x + 25, east: AO.x + 565, width: 45 } as const;
 /** The spur road's line over the drawbridge (x, from a T on Cayo Pilar's south shore street) and the apron road along the runway's north side (z). */
-export const AIRPORT_SPUR_X = 680;
-export const AIRPORT_APRON_Z = 290;
+export const AIRPORT_SPUR_X = AO.x + 520;
+export const AIRPORT_APRON_Z = AO.z + 50;
 
 export const AIRPORT_LANDS: readonly Land[] = [AIRPORT_BRIDGE, AIRPORT_ISLAND];
 
