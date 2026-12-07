@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { gateShelterStatics, GATE_SHELTER, TERMINAL, TERMINAL_DESKS, TERMINAL_ENTRANCE_Z, TERMINAL_GATE_X, TERMINAL_SEATS, terminalShell } from '@game/shared';
+import { gateShelterStatics, GATE_SHELTER, TERMINAL, TERMINAL_DESKS, TERMINAL_ENTRANCE_Z, TERMINAL_GATE_X, TERMINAL_KIOSK, TERMINAL_KIOSKS, TERMINAL_LANTERN, TERMINAL_SEATS, TERMINAL_SHOP, TERMINAL_SHOPS, terminalShell } from '@game/shared';
 import { paint } from './rental-shack-view';
 import { boardCasings, boardSheet, terminalBoards } from './airport-terminal-boards';
 
@@ -17,6 +17,9 @@ const FRAME = 0x2a2e31;
 const DESK = 0x35506b;
 const DESK_TOP = 0xd9d9d4;
 const SEAT = 0x2f5d8a;
+const KIOSK_BAND = 0x2e9bd6;
+const COFFEE = 0x6b4a33;
+const NEWS = 0x2f6b4a;
 const BOARD = 0x10161a;
 
 const solid = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => paint(g.index ? g.toNonIndexed() : g, color);
@@ -39,7 +42,8 @@ export function terminalParts(): THREE.BufferGeometry[] {
   // Roof: a parapet round the slab's edge and a raised lantern along the hall's middle.
   out.push(box(w - 0.3, e + 0.3, h + roof, h + roof + 0.5, n - 0.3, n, TRIM), box(w - 0.3, e + 0.3, h + roof, h + roof + 0.5, s, s + 0.3, TRIM));
   out.push(box(w - 0.3, w, h + roof, h + roof + 0.5, n, s, TRIM), box(e, e + 0.3, h + roof, h + roof + 0.5, n, s, TRIM));
-  out.push(box(w + 6, e - 6, h + roof, h + roof + 1.6, n + 10, s - 10, TRIM), box(w + 5.6, e - 5.6, h + roof + 1.6, h + roof + 1.9, n + 9.6, s - 9.6, WALL));
+  const lt = TERMINAL_LANTERN;
+  out.push(box(lt.west, lt.east, h + roof, h + roof + lt.rise, lt.north, lt.south, TRIM), box(lt.west - 0.4, lt.east + 0.4, h + roof + lt.rise, h + roof + lt.rise + 0.3, lt.north - 0.4, lt.south + 0.4, WALL));
   // The landside front: glazing each side of the entrance from knee height to the name board, in frames.
   const [ez0, ez1] = [TERMINAL_ENTRANCE_Z - door / 2, TERMINAL_ENTRANCE_Z + door / 2];
   for (const [z0, z1] of [[n + 1.5, ez0 - 0.8], [ez1 + 0.8, s - 1.5]] as const) {
@@ -68,6 +72,23 @@ export function terminalParts(): THREE.BufferGeometry[] {
   for (const z of b.rows) {
     out.push(box(b.x0, b.x1, b.top - 0.1, b.top, z - b.depth / 2, z + b.depth / 2, SEAT), box(b.x0, b.x1, b.top, b.top + 0.45, z - 0.05, z + 0.05, SEAT));
     for (let x = b.x0 + 0.2; x < b.x1; x += 2.4) out.push(box(x, x + 0.08, 0, b.top - 0.1, z - 0.4, z + 0.4, FRAME));
+  }
+  // The self check-in kiosks: a pale body, a dark screen on the face toward the hall's middle (west), and a lit band.
+  const k = TERMINAL_KIOSK;
+  for (const q of TERMINAL_KIOSKS) {
+    out.push(box(q.x - k.d / 2, q.x + k.d / 2, 0, k.h, q.z - k.w / 2, q.z + k.w / 2, DESK_TOP));
+    out.push(box(q.x - k.d / 2 - 0.03, q.x - k.d / 2, 0.95, 1.4, q.z - k.w / 2 + 0.08, q.z + k.w / 2 - 0.08, BOARD));
+    out.push(box(q.x - k.d / 2 - 0.02, q.x + k.d / 2 + 0.02, k.h - 0.08, k.h, q.z - k.w / 2 - 0.02, q.z + k.w / 2 + 0.02, KIOSK_BAND));
+  }
+  // The shops: an island counter under a canopy on four slim posts, a menu or rack board along its back.
+  const sh = TERMINAL_SHOP;
+  for (const q of TERMINAL_SHOPS) {
+    const color = q.kind === 'coffee' ? COFFEE : NEWS;
+    const [x0, x1, z0, z1] = [q.x - sh.w / 2, q.x + sh.w / 2, q.z - sh.d / 2, q.z + sh.d / 2];
+    out.push(box(x0, x1, 0, sh.top - 0.05, z0, z1, color), box(x0 - 0.05, x1 + 0.05, sh.top - 0.05, sh.top, z0 - 0.05, z1 + 0.05, DESK_TOP));
+    for (const x of [x0 + 0.1, x1 - 0.1]) for (const z of [z0 + 0.1, z1 - 0.1]) out.push(box(x - 0.04, x + 0.04, sh.top, sh.canopy, z - 0.04, z + 0.04, FRAME));
+    out.push(box(x0 - 0.4, x1 + 0.4, sh.canopy, sh.canopy + 0.15, z0 - 0.4, z1 + 0.4, color));
+    out.push(box(x0 + 0.3, x1 - 0.3, sh.top, sh.top + 0.9, q.z - 0.05, q.z + 0.05, q.kind === 'coffee' ? BOARD : TRIM));
   }
   // The boarding shelter: its posts and roof (the colliders), a fascia and a bench along the back.
   const g = GATE_SHELTER;
@@ -129,11 +150,55 @@ function signSheet(): THREE.CanvasTexture | null {
   return tex;
 }
 
+/** The sliding glass doors: each doorway's middle, the wall it is in (its leaves slide along x or z), and its leaves' travel. */
+export interface SlidingDoor {
+  x: number;
+  z: number;
+  along: 'x' | 'z';
+}
+export const SLIDING_DOORS: readonly SlidingDoor[] = [
+  { x: TERMINAL.east - TERMINAL.wall / 2, z: TERMINAL_ENTRANCE_Z, along: 'z' },
+  { x: TERMINAL_GATE_X, z: TERMINAL.south - TERMINAL.wall / 2, along: 'x' },
+];
+/** They open for anyone on foot this close to a doorway's middle (m), and slide this fast (share of the way per second). */
+export const DOOR_SENSE = 3.5;
+const DOOR_SPEED = 2.5;
+/** How far each leaf slides open (m): almost its whole width, behind the fixed glass beside the opening. */
+const DOOR_TRAVEL = TERMINAL.door / 2 - 0.1;
+
+/** One leaf: framed glass, built along x from -half to +half, standing from the floor to the door's head. */
+function leafGeometry(): THREE.BufferGeometry {
+  const half = TERMINAL.door / 4;
+  const head = TERMINAL.doorHead;
+  const parts = [
+    box(-half + 0.05, half - 0.05, 0.05, head - 0.05, -0.02, 0.02, GLASS),
+    box(-half, -half + 0.06, 0, head, -0.04, 0.04, FRAME),
+    box(half - 0.06, half, 0, head, -0.04, 0.04, FRAME),
+    box(-half, half, 0, 0.08, -0.04, 0.04, FRAME),
+    box(-half, half, head - 0.06, head, -0.04, 0.04, FRAME),
+    box(-half + 0.3, half - 0.3, 1.0, 1.05, -0.03, 0.03, DESK_TOP),
+  ];
+  const g = mergeGeometries(parts, false)!;
+  for (const q of parts) q.dispose();
+  return g;
+}
+
+/** Where a leaf's middle is, along its wall from the doorway's middle, for leaf `side` (-1 or 1) open by `open` (0..1). */
+export const leafOffset = (side: number, open: number): number => side * (TERMINAL.door / 4 + DOOR_TRAVEL * Math.min(1, Math.max(0, open)));
+
 export class AirportTerminalView {
   readonly group = new THREE.Group();
   private readonly materials: THREE.Material[] = [];
   private readonly textures: THREE.Texture[] = [];
   private readonly reach: number;
+  private readonly leaves: THREE.InstancedMesh;
+  /** How open each doorway is (0..1). */
+  readonly open = SLIDING_DOORS.map(() => 0);
+  private readonly matrix = new THREE.Matrix4();
+  private readonly turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+  private readonly flat = new THREE.Quaternion();
+  private readonly at = new THREE.Vector3();
+  private readonly one = new THREE.Vector3(1, 1, 1);
 
   /** Hidden past `drawDistance` from the hall. */
   constructor(shadows: boolean, drawDistance: number) {
@@ -147,6 +212,13 @@ export class AirportTerminalView {
     hall.receiveShadow = true;
     this.group.add(hall);
     this.materials.push(hall.material as THREE.Material);
+
+    // The sliding glass doors: two leaves a doorway, instances of one leaf.
+    this.leaves = new THREE.InstancedMesh(leafGeometry(), hall.material as THREE.Material, SLIDING_DOORS.length * 2);
+    this.leaves.name = 'terminal-doors';
+    this.leaves.frustumCulled = false;
+    this.group.add(this.leaves);
+    this.placeLeaves();
 
     const sheet = signSheet();
     const face = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0 });
@@ -173,13 +245,45 @@ export class AirportTerminalView {
     this.materials.push(glow);
   }
 
-  update(camera: THREE.Vector3): void {
+  /**
+   * Shows the hall within reach of the camera, and slides each doorway's leaves open while anyone in `people` (feet
+   * positions) stands within DOOR_SENSE of it, shut again once they've gone.
+   */
+  update(camera: THREE.Vector3, people: Iterable<{ x: number; y: number; z: number } | undefined> = [], dt = 1 / 60): void {
     const dx = Math.max(TERMINAL.west - camera.x, 0, camera.x - TERMINAL.east);
     const dz = Math.max(TERMINAL.north - camera.z, 0, camera.z - TERMINAL.south);
     this.group.visible = Math.hypot(dx, dz) < this.reach;
+    if (!this.group.visible) return;
+    const want = SLIDING_DOORS.map(() => 0);
+    for (const p of people) {
+      if (!p || p.y > 3) continue;
+      SLIDING_DOORS.forEach((d, i) => {
+        if (Math.hypot(p.x - d.x, p.z - d.z) < DOOR_SENSE) want[i] = 1;
+      });
+    }
+    let moved = false;
+    this.open.forEach((o, i) => {
+      const next = o + Math.sign(want[i]! - o) * Math.min(Math.abs(want[i]! - o), DOOR_SPEED * dt);
+      if (next !== o) moved = true;
+      this.open[i] = next;
+    });
+    if (moved) this.placeLeaves();
+  }
+
+  private placeLeaves(): void {
+    SLIDING_DOORS.forEach((d, i) => {
+      for (const [k, side] of [[0, -1], [1, 1]] as const) {
+        const off = leafOffset(side, this.open[i]!);
+        this.at.set(d.along === 'x' ? d.x + off : d.x, 0, d.along === 'z' ? d.z + off : d.z);
+        this.matrix.compose(this.at, d.along === 'z' ? this.turn : this.flat, this.one);
+        this.leaves.setMatrixAt(i * 2 + k, this.matrix);
+      }
+    });
+    this.leaves.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
+    this.leaves.dispose();
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     for (const m of this.materials) m.dispose();
     for (const t of this.textures) t.dispose();
