@@ -9,6 +9,7 @@ import { CITY } from './world/city';
 import { LedgeKind, ladderTicks } from './ledge';
 import { buildingLadders } from './world/building-ladders';
 import { AIRLINE_HANGAR, AIRPORT_HANGARS, hangarRoofStep } from './world/airport-hangars';
+import { TERMINAL } from './world/airport-terminal';
 import { decode, encode, MessageType, type PlayerSnapshot } from './net/codec';
 import { Predictor } from './prediction';
 
@@ -22,14 +23,48 @@ describe('building ladders', () => {
 
   it('stand one on the east wall of each hangar, from the ground to the roof', () => {
     expect(buildingLadders(CITY.lands.filter((l) => l.name !== 'Airport island'))).toEqual([]);
-    expect(ladders.length).toBe(AIRPORT_HANGARS.length);
-    for (const [i, l] of ladders.entries()) {
+    expect(ladders.length).toBe(AIRPORT_HANGARS.length + 1);
+    for (const [i, l] of ladders.slice(0, AIRPORT_HANGARS.length).entries()) {
       expect(l.x).toBe(AIRPORT_HANGARS[i]!.x + AIRLINE_HANGAR.width / 2);
       expect(l.z).toBeGreaterThan(AIRLINE_HANGAR.north);
       expect(l.z).toBeLessThan(AIRLINE_HANGAR.south);
       expect(l.top).toBe(hangarRoofStep(0));
       expect(l.top).toBeGreaterThan(AIRLINE_HANGAR.eave + AIRLINE_HANGAR.roof);
     }
+  });
+
+  it('stand one on the terminal\'s north wall near its west end, from the ground to the flat roof', () => {
+    const l = ladders[AIRPORT_HANGARS.length]!;
+    expect(l).toMatchObject({ z: TERMINAL.north, nx: 0, nz: -1, foot: 0, top: TERMINAL.height + TERMINAL.roof });
+    expect(l.x).toBeGreaterThan(TERMINAL.west + 1);
+    expect(l.x).toBeLessThan(TERMINAL.west + 10);
+  });
+
+  it('climbs the terminal\'s ladder onto its roof and back down', () => {
+    const sim = new Simulation(CITY_WITH_BASE);
+    const l = ladders[AIRPORT_HANGARS.length]!;
+    const SOUTH = Math.PI;
+    const NORTH = 0;
+    sim.setPlayer(1, { x: l.x, y: 0, z: l.z - 1.2, vx: 0, vz: 0, yaw: SOUTH, vehicle: 0 });
+    let seq = 0;
+    const run = (yaw: number, moveZ: number, ticks = 1) => {
+      for (let i = 0; i < ticks; i++) sim.applyInput(1, { seq: ++seq, moveX: 0, moveZ, yaw, buttons: 0 }, TICK_DT);
+      return sim.players.get(1)!;
+    };
+    let p = run(SOUTH, -1);
+    for (let i = 0; i < 30 && p.mode !== MoveMode.Ledge; i++) p = run(SOUTH, -1);
+    expect(p.mode).toBe(MoveMode.Ledge);
+    expect(p.side).toBe(LedgeKind.Ladder);
+    p = run(SOUTH, 0, ladderTicks(p.ledge!) + 10);
+    expect(p.mode ?? 0).toBe(0);
+    expect(p.y).toBeCloseTo(l.top, 1);
+    expect(p.z).toBeGreaterThan(l.z);
+    for (let i = 0; i < 30 && p.mode !== MoveMode.Ledge; i++) p = run(NORTH, -1);
+    expect(p.mode).toBe(MoveMode.Ledge);
+    p = run(NORTH, 0, ladderTicks(p.ledge!) + 2);
+    expect(p.mode ?? 0).toBe(0);
+    expect(p.y).toBeCloseTo(l.foot, 1);
+    expect(p.z).toBeLessThan(l.z);
   });
 
   it('climbs up when walked into, onto the roof, and back down when walked off at the top', () => {
