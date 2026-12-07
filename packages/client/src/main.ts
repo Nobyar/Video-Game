@@ -819,6 +819,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         { asphalt: kit.material('asphalt'), concrete: kit.material('concrete') },
         (x, z) => seabedY(layout.lands, x, z),
         NEAR_RANGE[profile.tier],
+        (layout.ramps ?? []).map((r) => r.viaduct),
       );
       // Every cell is left showing for the load's pipeline warm-up and the first frames (HighwayView.warm), so all of it
       // is on the GPU from the start; the frame loop then shows only the near ones.
