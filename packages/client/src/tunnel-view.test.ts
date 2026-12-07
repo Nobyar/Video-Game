@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_RAMPS, TUNNEL_SITES, tunnelRoadAt, tunnelSigns, viaductPose } from '@game/shared';
+import { CITY, TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_MOUTH, TUNNEL_PARAPET, TUNNEL_RAMPS, TUNNEL_SHORE_END, TUNNEL_SHORE_Z, TUNNEL_SITES, tunnelRoadAt, tunnelSigns, viaductPose } from '@game/shared';
 import { across, strip, TunnelView, tunnelLights, tunnelParts, tunnelRoad, tunnelSignFaces } from './tunnel-view';
+import { kerbParts } from './block-view';
 
 const meshesOf = (view: TunnelView): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -163,4 +164,37 @@ describe('the Mudshark Tunnel view', () => {
       g.dispose();
     }
   });
+
+  // Regression: the street stopped at the promenade's sidewalk, kerb and lawn before the mouth, and the bores came up
+  // onto the airport's kerb road with their outer halves off its edge, by its lamp posts.
+  it('paves its mouth across the promenade from bore to bore, with no kerb across it, and the tapers onto the airport\'s kerb road', () => {
+    const tris: number[][] = [];
+    for (const g of tunnelRoad()) {
+      const pos = g.getAttribute('position');
+      for (let t = 0; t < pos.count; t += 3) {
+        expect(g.getAttribute('normal').getY(t)).toBeGreaterThan(0.5);
+        tris.push([pos.getX(t), pos.getZ(t), pos.getX(t + 1), pos.getZ(t + 1), pos.getX(t + 2), pos.getZ(t + 2)]);
+      }
+      g.dispose();
+    }
+    const paved = (x: number, z: number): boolean =>
+      tris.some(([ax, az, bx, bz, cx, cz]) => {
+        const d1 = (x - bx!) * (az! - bz!) - (ax! - bx!) * (z - bz!);
+        const d2 = (x - cx!) * (bz! - cz!) - (bx! - cx!) * (z - cz!);
+        const d3 = (x - ax!) * (cz! - az!) - (cx! - ax!) * (z - az!);
+        return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+      });
+    for (const z of [54, 58, 61, 64, 68]) expect(paved(40, z), `mouth at 40, ${z}`).toBe(true);
+    for (const g of kerbParts(CITY.roads, [], [TUNNEL_MOUTH])) {
+      const b = new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute);
+      const blocks = b.max.x > TUNNEL_MOUTH.west && b.min.x < TUNNEL_MOUTH.east && b.max.z > TUNNEL_MOUTH.north + 0.5 && b.min.z < TUNNEL_MOUTH.south - 0.5;
+      expect(blocks, `kerb at ${b.min.x.toFixed(1)}..${b.max.x.toFixed(1)}, ${b.min.z.toFixed(1)}..${b.max.z.toFixed(1)}`).toBe(false);
+      g.dispose();
+    }
+    for (const side of [1, -1]) {
+      expect(paved(TUNNEL_SHORE_END + 2, TUNNEL_SHORE_Z + side * 7), 'taper by the cut').toBe(true);
+      expect(paved(TUNNEL_SHORE_END + 28, TUNNEL_SHORE_Z + side * 7), 'past the taper').toBe(false);
+    }
+  });
 });
+
