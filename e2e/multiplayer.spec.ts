@@ -699,6 +699,30 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await expect.poll(async () => (await cheetah())?.wrecked, { timeout: 45_000 }).toBe(false);
   const car = (await cheetah())!;
   const self = (await game(a, (g) => g.self))!;
+  // The players join in spawn slots 1.2 m apart along the sidewalk, and the car is parked a few metres down that line:
+  // B can stand between A and the car, and A pressed into B's back 4.2 m short of it until the walk timed out (CI). If
+  // B is within reach of A's way to the car, B steps aside, square to that way, on the side B is already on.
+  {
+    const q = (await game(b, (g) => g.self))!;
+    const [wx, wz] = [car.x - self.x, car.z - self.z];
+    const len = Math.hypot(wx, wz) || 1;
+    const [ux, uz] = [wx / len, wz / len];
+    const along = (q.x - self.x) * ux + (q.z - self.z) * uz;
+    const side = (q.x - self.x) * -uz + (q.z - self.z) * ux;
+    if (along > -1 && along < len + 3 && Math.abs(side) < 2) {
+      const s = side >= 0 ? 1 : -1;
+      await b.evaluate(([x, z]) => {
+        const g = (window as unknown as { __game: { setYaw(y: number): void; press(code: string, down: boolean): void } }).__game;
+        g.setYaw(Math.atan2(-x!, -z!));
+        g.press('KeyW', true);
+      }, [-uz * s, ux * s]);
+      await expect.poll(async () => {
+        const r = (await game(b, (g) => g.self))!;
+        return Math.abs((r.x - self.x) * -uz + (r.z - self.z) * ux);
+      }, { timeout: 15_000, intervals: [200], message: 'B never stepped out of A\'s way to the car' }).toBeGreaterThan(2.5);
+      await game(b, (g) => g.press('KeyW', false));
+    }
+  }
   await a.evaluate(([dx, dz]) => {
     const g = (window as unknown as { __game: { setYaw?: (y: number) => void } }).__game;
     g.setYaw?.(Math.atan2(-dx!, -dz!));
