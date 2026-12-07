@@ -27,9 +27,9 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 1. Neighbourhood streets off the highway's boulevard, past the first grid. **Built**: a west avenue near the shore (x 4640), the grid's streets carried west to it, and a north street (z -120) closing the avenues' far ends (`ISLA_ROADS` in `shared/world/isla-larga.ts`). The south is left for the sports fields and the east shore for the boardwalk.
 2. Homes. **Built**: 34 detached stucco houses of one or two storeys, hip or flat roofs, on lots cut along the neighbourhood streets clear of the beach and of downtown, the sports fields, the east shore and the highway's landing (`shared/world/isla-homes.ts`, `isla-districts.ts`, `client/src/isla-homes-view.ts`).
-3. Businesses.
-4. Sports complex and fields.
-5. Beach furniture: chairs, umbrellas, lifeguard stands.
+3. Businesses. **Built**: 22 shops and offices downtown inside the first grid, built to the sidewalk with glass shopfronts, striped awnings, name boards and up to three floors over them (`shared/world/isla-businesses.ts`, `client/src/isla-businesses-view.ts`).
+4. Sports complex and fields. **Built**: Isla Sports Park south of the grid, with a 90 by 46 m football pitch, its goals and a covered stand, four floodlight masts, two basketball courts, a fenced tennis court and a clubhouse, plus a map marker (`shared/world/isla-sports.ts`, `client/src/isla-sports-view.ts`). The courts are for show; Harbor Key's court keeps the playable game.
+5. Beach furniture: chairs, umbrellas, lifeguard stands. **Built**: 24 umbrella sets on the east and south beaches, knockable like Harbor Key's, and three lifeguard stands (`shared/world/isla-beach.ts`, `client/src/isla-beach-view.ts`).
 6. Beachgoers and lifeguards.
 7. Boardwalk deck and promenade.
 8. Boardwalk casinos (one walk-in on the existing casino floor, the rest facades).
@@ -45,10 +45,11 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 1. Air traffic control tower. **Built** (`shared/world/airport-tower.ts`, `client/src/airport-tower-view.ts`).
 2. Four airline hangars with their names and logos: Shiett Airlines, Deport Air, Divided Airlines, Unamerican Airlines. The logos are original marks, not copies of any real carrier's. **Built** (`shared/world/airport-hangars.ts`, `client/src/airport-hangars-view.ts`).
 3. Terminal building with gates out to the apron. **Built** (`shared/world/airport-terminal.ts`, `client/src/airport-terminal-view.ts`).
-4. Car park with parked cars and buses. **Built** (`shared/world/airport-car-park.ts`).
+4. Car park with parked cars and buses. **Built** (`shared/world/airport-car-park.ts`). The two shuttle buses are drivable (`shared/bus.ts`, VehicleModel.Bus): eleven passenger seats, a heavy diesel's pull, drawn with the modelled land vehicles (`client/src/bus-model.ts`, `armor-view.ts`).
+5. Baggage trucks on the gate stand, drivable, loaded with suitcases that fall off when driven roughly (hard swerves, crashes, tipping) and lie where they land; parked back at the stand they are loaded again. **Built** (`shared/baggage-truck.ts`, `server/src/baggage.ts`, `client/src/baggage-truck-model.ts`, `client/src/baggage-drops-view.ts`).
 5. Planting round the terminal and roads. **Built** with the car park: a hedged garden bed and the terminal's planters; the kerb palms come with the roads.
 6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal. The viaduct system (`shared/viaduct.ts`) already carries a road at any height, so the tunnel's road can be a viaduct that dips under the seabed; what it adds is a portal cut in the ground at each end, a dry volume the sea and swimming leave alone, and the tube itself. Split it: route and road, portals and dry volume, tube and signs. **Built in the world:** `shared/world/mudshark-tunnel.ts` has the route (street 61 / avenue 32 east onto a portal island, down a 7 % cut, along the seabed under the airport's west edge, and up a cut on its south shore to a kerb road), the colliders and the dry volume; `client/src/tunnel-view.ts` draws it. Signs over the portals and traffic are still to do.
-7. Traffic through the tunnel.
+7. Traffic through the tunnel. **Built:** each bore is a one-lane `Ramp` (`TUNNEL_RAMPS`) joined to street 61 (waiting for avenue 32's lights) and the airport's kerb road. Its cars are the highway's own, made under the roof for a player near a portal and driven out towards them (`tunnelTraffic` in `server/src/traffic.ts`); the city's cars stay in the city.
 8. Private jet centre (Bayside Jet Center) on the runway's south side: apron, five stands and a taxiway link onto the runway (`shared/world/private-aviation.ts`). Kept north of z 420, clear of the Mudshark Tunnel's south-shore cut.
 9. The jet centre's lounge and private hangar.
 10. Small private jets parked on the stands that players can fly: no hover and no weapons, slower than the F-35B, a pilot and passengers.
@@ -73,7 +74,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 ### E. Fort Boomer (Boomer Key)
 
 1. Boomer Key, east of the mainland and north of the Isla Larga highway, joined by one road bridge (the Boomer Key Bridge) that carries the mainland's north street out to a turning circle. **Built** (`shared/world/fort-island.ts`).
-2. Fort Boomer: a five-sided brick fort with its moat, a bridge over the moat to its gate, and its parade ground.
+2. Fort Boomer: a five-sided brick star fort with its moat, a causeway over the moat to its gate, and its parade ground. **Built** (`shared/world/fort-boomer.ts`, `client/src/fort-view.ts`): five curtains with an arrowhead bastion on every corner and a sentry box on each point, solid walls with one gate, a swimmable moat that follows the star (a `Basin` with a `scarp` on the isle land drives its ground, collider and pool), casemates, guns and a flagstaff.
 
 Boomer Key is the first natural island on the plateau, where sea life lives: `server/src/marine.ts` rolls sea life's homes against the lands without it, so every animal the same seed placed before stays put.
 
