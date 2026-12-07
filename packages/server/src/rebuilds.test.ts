@@ -22,9 +22,26 @@ describe('destructible buildings on the server', () => {
     // while a warm build takes ~20 ms on a quiet one. A build costs 25 to 60 calibration runs on a quiet machine (24 to
     // 31 on a fast laptop, 39 to 59 on a 4-core sandbox), so 80 left almost no margin. Best of three runs, limit 120:
     // a neighbouring process spoils a run, rarely all three, and the regression this guards against costs ~270.
+    // Limit 180: a CI gate runner read 127, 127 and more on the same code that reads 71 to 105 on a 4-core sandbox (the
+    // build allocates and walks memory, the calibration stays in cache, so a memory-heavy neighbour on the runner
+    // slows the build about 20% more). The next test checks the lazy lists directly, on any machine.
     for (let i = 0; i < 2; i++) new Destruction(CITY_WITH_BASE); // warm up the JIT
     const best = Math.min(...[0, 1, 2].map(() => relativeCost(() => new Destruction(CITY_WITH_BASE), 15, 1)));
-    expect(best).toBeLessThan(120);
+    expect(best).toBeLessThan(180);
+  });
+
+  it('builds no neighbour lists until a building first takes damage', () => {
+    // The all-pairs pass this replaced built every chunk's list up front (220 ms). Lists are now made per building on
+    // its first damage (Destruction.neighboursOf).
+    const d = new Destruction(CITY_WITH_BASE);
+    const lists = (d as unknown as { neighbours: (number[] | undefined)[] }).neighbours;
+    expect(lists.filter((l) => l !== undefined)).toHaveLength(0);
+    // And a hit builds only that building's.
+    const chunk = d.chunks[0]!;
+    d.destroy([chunk.id]);
+    const built = lists.map((l, i) => (l ? i : -1)).filter((i) => i >= 0);
+    expect(built.length).toBeGreaterThan(0);
+    expect(built.every((i) => d.chunks[i]!.building === chunk.building)).toBe(true);
   });
 
   it('a blast breaches a shop wall and the room sends the fallen chunks', () => {
