@@ -1,4 +1,4 @@
-import { setFlagsFromString } from 'node:v8';
+import { getHeapSpaceStatistics, setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Buttons, initPhysics, Simulation, MAINLAND, TICK_DT, type InputCommand } from '@game/shared';
@@ -135,7 +135,7 @@ describe('Room', () => {
     expect(relativeCost(tick)).toBeLessThan(4);
   }, 30_000);
 
-  it('dispose frees the physics world, and rooms that come and go leak nothing', () => {
+  it('dispose frees the physics world, and rooms that come and go leak nothing', async () => {
     setFlagsFromString('--expose_gc');
     const gc = runInNewContext('gc') as () => void;
     const options = { traffic: 40, peds: 60, police: true, marine: true };
@@ -151,13 +151,41 @@ describe('Room', () => {
       // The Rapier world is gone: using it now throws instead of touching freed memory.
       expect(() => room.sim.physics.world.step()).toThrow();
     };
+    // Collect what can be collected: let the event loop run (finalizers and V8's deferred work run between tasks),
+    // then two full collections.
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 2; i++) {
+        await new Promise((r) => setImmediate(r));
+        gc();
+      }
+    };
+    /** Live heap by V8 space, for the failure message: where kept memory sits says what kept it. */
+    const spaces = (): Record<string, number> =>
+      Object.fromEntries(getHeapSpaceStatistics().map((s) => [s.space_name, s.space_used_size]));
+    /** Heap growth over `rooms` rooms that come and go, with the growth by space. */
+    const window = async (rooms: number): Promise<{ grew: number; bySpace: string }> => {
+      await settle();
+      const before = process.memoryUsage().heapUsed;
+      const s0 = spaces();
+      for (let i = 0; i < rooms; i++) cycle();
+      await settle();
+      const s1 = spaces();
+      const bySpace = Object.keys(s1).filter((k) => s1[k] !== s0[k]).map((k) => `${k} ${((s1[k]! - s0[k]!) / 1e6).toFixed(2)} MB`).join(', ');
+      return { grew: process.memoryUsage().heapUsed - before, bySpace };
+    };
     // Warm up the JIT and the WASM allocator first.
     for (let i = 0; i < 4; i++) cycle();
-    gc();
-    const before = process.memoryUsage().heapUsed;
-    for (let i = 0; i < 12; i++) cycle();
-    gc();
-    // A leaked room holds megabytes (its simulation, NPCs and maps); measured noise is about 0.1 MB.
-    expect(process.memoryUsage().heapUsed - before).toBeLessThan(2_000_000);
-  });
+    // Then a window of 12 rooms that isn't measured: on a loaded CI runner V8 was still finishing optimised code for the
+    // simulation through the first 12 rooms after the warm-up (the heap grew 11 MB there and the test failed on many
+    // branches, while it grew 0.1 MB locally).
+    await window(12);
+    // Then two measured windows of 12. A leaked room holds megabytes (its simulation, NPCs and maps), in every window;
+    // measured noise is about 0.1 MB. Even so, one window on CI once kept 12.5 MB in old space with no leak to find
+    // (1 run in about 20; reproduced once locally in a full run, never alone): a one-off like that shows in one window,
+    // a leak in both.
+    const first = await window(12);
+    const second = await window(12);
+    const leak = Math.min(first.grew, second.grew);
+    expect(leak, `heap grew ${first.grew} B (${first.bySpace}) then ${second.grew} B (${second.bySpace})`).toBeLessThan(2_000_000);
+  }, 90_000);
 });
