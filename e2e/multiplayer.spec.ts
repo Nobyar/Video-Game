@@ -199,9 +199,17 @@ test('a player shoots another: the target loses health and both see the shots', 
   // pipelines for longer than the default 5 s (CI: the poll timed out with A still seeing nobody).
   await expect.poll(() => game(a, (g) => g.remotes.length), { timeout: 30_000 }).toBe(1);
 
-  // B walks a few metres up the sidewalk, away from A.
+  // B walks a few metres up the sidewalk, away from A, until B stands at least 4 m off. Not for a set time: CI renders
+  // at a frame or two a second, so a 1.2 s hold could move B half a metre, and A's aim ray (over A's right shoulder)
+  // starts past a target that close (CI: B 0.48 m from A, 113 rounds fired, B's health still 100).
+  const apart = async () => {
+    const pa = (await game(a, (g) => g.self))!;
+    const pb = (await game(b, (g) => g.self))!;
+    return Math.hypot(pa.x - pb.x, pa.z - pb.z);
+  };
   await game(b, (g) => g.press('KeyW', true));
   await b.waitForTimeout(1200);
+  await expect.poll(apart, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(4);
   await game(b, (g) => g.press('KeyW', false));
   await b.waitForTimeout(600);
 
@@ -730,15 +738,19 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await game(a, (g) => g.press('KeyW', true));
   // Re-aim at the car while walking, so we round the car's corner instead of pushing into it. The car is wherever
   // earlier tests on this shard's server left it (traffic can shunt it tens of metres up the road), and walking
-  // (1.6 m/s) covers only 32 m in 20 s, so sprint until close and steer at where it is now, with time for the distance
-  // at a conservative 4 m/s (a sprint is about 5.6) on top of 20 s for rounding the car (it was found 64 m off once).
-  const walkMs = 20_000 + Math.min(25_000, (Math.hypot(car.x - self.x, car.z - self.z) / 4) * 1000);
-  let last = { me: self, car };
-  await expect.poll(async () => {
+  // (1.6 m/s) covers only 32 m in 20 s, so sprint until close and steer at where it is now (it was found 64 m off once).
+  // Walk until there, for as long as A keeps closing in: a slow runner (frames and inputs at half speed, CI) took
+  // over 32 s for a 49 m walk while still closing at a jog. Fail only once 15 s pass with no metre gained.
+  const stall = 15_000;
+  let best = Infinity;
+  let bestAt = Date.now();
+  for (;;) {
     const s = (await game(a, (g) => g.self))!;
     const c = (await cheetah()) ?? car;
-    last = { me: s, car: c };
     const d = Math.hypot(s.x - c.x, s.z - c.z);
+    if (d < 4) break;
+    if (d < best - 1) [best, bestAt] = [d, Date.now()];
+    if (Date.now() - bestAt > stall) throw new Error(`A never reached the Cheetah (no closer for ${stall / 1000} s)\n${JSON.stringify({ me: s, car: c })}`);
     // On-foot momentum (#230) carves a sprint's turns wide: sprinting to within 6 m left A circling the car at 4.6 m on
     // a slow runner. Sprint only while far off, and take the last few metres at a walk (Alt).
     await a.evaluate(([dx, dz, far, near]) => {
@@ -747,10 +759,8 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
       g.press('ShiftLeft', far === 1);
       g.press('AltLeft', near === 1);
     }, [c.x - s.x, c.z - s.z, d > 14 ? 1 : 0, d < 7 ? 1 : 0]);
-    return d;
-  }, { timeout: walkMs, intervals: [200], message: 'A never reached the Cheetah' }).toBeLessThan(4).catch((e: Error) => {
-    throw new Error(`${e.message}\n${JSON.stringify(last)}`);
-  });
+    await a.waitForTimeout(200);
+  }
   await game(a, (g) => g.press('KeyW', false));
   await game(a, (g) => g.press('ShiftLeft', false));
   await game(a, (g) => g.press('AltLeft', false));
@@ -862,7 +872,8 @@ test('two players with different looks each see the other’s chosen body', asyn
   const b = await (await other.newContext()).newPage();
   // Bodies 1 (a man, the male clip set) and 4 (a woman) of PLAYER_BODIES.
   const idA = await join(a, undefined, 45_000, '&look=1');
-  const idB = await join(b, undefined, 45_000, '&look=4');
+  // B's browser is a fresh launch: its first page loads cold (on a slow runner it had 1 snapshot after 30 s, CI).
+  const idB = await join(b, undefined, 60_000, '&look=4');
   type Bodies = { bodies(): { id: number; look: number; model: string | null }[] };
   const seen = (page: Page) => game(page, (g) => (g as unknown as Bodies).bodies());
   for (const page of [a, b]) {
