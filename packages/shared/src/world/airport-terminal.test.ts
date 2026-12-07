@@ -3,7 +3,7 @@ import { initPhysics, PhysicsWorld } from '../physics';
 import { AIRPORT_RUNWAY, CITY_WITH_BASE, palmTrees } from '../index';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X } from './isla-larga';
 import { AIRPORT_TOWER } from './airport-tower';
-import { airportTerminalStatics, GATE_CROSSING, GATE_SHELTER, GATE_STAND, TERMINAL, TERMINAL_ENTRANCE_Z, TERMINAL_DESKS, TERMINAL_GATE_X, terminalFittings, terminalShell } from './airport-terminal';
+import { airportTerminalStatics, TERMINAL_KIOSK, TERMINAL_KIOSKS, TERMINAL_LANTERN, TERMINAL_SHOP, TERMINAL_SHOPS, TERMINAL_SEATS, GATE_CROSSING, GATE_SHELTER, GATE_STAND, TERMINAL, TERMINAL_ENTRANCE_Z, TERMINAL_DESKS, TERMINAL_GATE_X, terminalFittings, terminalShell } from './airport-terminal';
 
 beforeAll(() => initPhysics());
 
@@ -73,7 +73,54 @@ describe('the airport terminal', () => {
     physics.addCharacter(4, (TERMINAL_DESKS.x0 + TERMINAL_DESKS.x1) / 2, 3, (TERMINAL_DESKS.z0 + TERMINAL_DESKS.z1) / 2);
     expect(3 - physics.groundBelow(4, 10)!).toBeCloseTo(TERMINAL_DESKS.top, 1);
     physics.removeCharacter(4);
-    physics.addCharacter(3, T.west + 10, 15, T.north + 10);
-    expect(15 - physics.groundBelow(3, 30)!).toBeCloseTo(T.height + T.roof, 0);
+    physics.addCharacter(3, T.west + 3, 18, T.north + 5);
+    expect(18 - physics.groundBelow(3, 30)!).toBeCloseTo(T.height + T.roof, 0);
+    physics.removeCharacter(3);
+    // The roof's lantern is solid too.
+    physics.addCharacter(5, (T.west + T.east) / 2, 18, (T.north + T.south) / 2);
+    expect(18 - physics.groundBelow(5, 30)!).toBeCloseTo(T.height + T.roof + TERMINAL_LANTERN.rise, 0);
+  });
+
+  it('keeps its kiosks, shops, desks and seats inside the hall and apart, with the ways in and out clear', () => {
+    type R = { x0: number; x1: number; z0: number; z1: number; what: string };
+    const k = TERMINAL_KIOSK;
+    const sh = TERMINAL_SHOP;
+    const d = TERMINAL_DESKS;
+    const b = TERMINAL_SEATS;
+    const things: R[] = [
+      ...TERMINAL_KIOSKS.map((q, i) => ({ x0: q.x - k.d / 2, x1: q.x + k.d / 2, z0: q.z - k.w / 2, z1: q.z + k.w / 2, what: `kiosk ${i}` })),
+      ...TERMINAL_SHOPS.map((q) => ({ x0: q.x - sh.w / 2, x1: q.x + sh.w / 2, z0: q.z - sh.d / 2, z1: q.z + sh.d / 2, what: q.name })),
+      { x0: d.x0, x1: d.x1, z0: d.z0, z1: d.z1, what: 'desks' },
+      ...b.rows.map((z) => ({ x0: b.x0, x1: b.x1, z0: z - b.depth / 2, z1: z + b.depth / 2, what: `seats ${z}` })),
+    ];
+    const inner = { x0: T.west + T.wall, x1: T.east - T.wall, z0: T.north + T.wall, z1: T.south - T.wall };
+    for (const r of things) {
+      expect(r.x0 > inner.x0 && r.x1 < inner.x1 && r.z0 > inner.z0 && r.z1 < inner.z1, r.what).toBe(true);
+      for (const o of things) if (o !== r) expect(r.x1 + 0.9 < o.x0 || o.x1 + 0.9 < r.x0 || r.z1 + 0.9 < o.z0 || o.z1 + 0.9 < r.z0, `${r.what} by ${o.what}`).toBe(true);
+    }
+    // A 3 m way in from the entrance to the hall's middle, and down from the hall to the airside doors.
+    const way = (x0: number, x1: number, z0: number, z1: number) => things.every((r) => r.x1 < x0 || r.x0 > x1 || r.z1 < z0 || r.z0 > z1);
+    expect(way(TERMINAL_GATE_X, T.east, TERMINAL_ENTRANCE_Z - 1.5, TERMINAL_ENTRANCE_Z + 1.5)).toBe(true);
+    expect(way(TERMINAL_GATE_X - 1.5, TERMINAL_GATE_X + 1.5, TERMINAL_ENTRANCE_Z, T.south)).toBe(true);
+  });
+
+  it('walks in at the entrance, past the kiosks, and out of the airside doors on foot (from the ground)', () => {
+    const physics = new PhysicsWorld(layout);
+    physics.addCharacter(1, T.east + 3, 0, TERMINAL_ENTRANCE_Z);
+    let at = { x: T.east + 3, y: 0, z: TERMINAL_ENTRANCE_Z };
+    const go = (tx: number, tz: number) => {
+      for (let i = 0; i < 800; i++) {
+        const [dx, dz] = [tx - at.x, tz - at.z];
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.05) return;
+        const s = Math.min(0.1, dist) / dist;
+        at = physics.moveCharacter(1, dx * s, dz * s);
+      }
+    };
+    go(TERMINAL_GATE_X, TERMINAL_ENTRANCE_Z);
+    expect(Math.hypot(at.x - TERMINAL_GATE_X, at.z - TERMINAL_ENTRANCE_Z)).toBeLessThan(0.2);
+    go(TERMINAL_GATE_X, T.south + 3);
+    expect(at.z).toBeGreaterThan(T.south + 2.8);
+    expect(at.y).toBeLessThan(0.3);
   });
 });
