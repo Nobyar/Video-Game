@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_RAMPS, TUNNEL_SITES, tunnelRoadAt, tunnelSigns, viaductPose } from '@game/shared';
-import { TunnelView, tunnelLights, tunnelParts, tunnelSignFaces } from './tunnel-view';
+import { across, strip, TunnelView, tunnelLights, tunnelParts, tunnelRoad, tunnelSignFaces } from './tunnel-view';
 
 const meshesOf = (view: TunnelView): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -10,10 +10,10 @@ const meshesOf = (view: TunnelView): THREE.Mesh[] => {
 };
 
 describe('the Mudshark Tunnel view', () => {
-  it('is two draws per tunnel and one more for the Mudshark Tunnel’s signs, from under the deepest road to the cuts’ parapets, within its route', () => {
+  it('is three draws per tunnel and one more for the Mudshark Tunnel’s signs, from under the deepest road to the cuts’ parapets, within its route', () => {
     const view = new TunnelView(false, 720);
     const meshes = meshesOf(view);
-    expect(meshes.length).toBe(2 * TUNNEL_SITES.length + 1);
+    expect(meshes.length).toBe(3 * TUNNEL_SITES.length + 1);
     expect(view.group.getObjectByName('mudshark-tunnel')!.getObjectByName('tunnel-signs')).toBeDefined();
     expect(view.group.getObjectByName('apron-underpass')!.getObjectByName('tunnel-signs')).toBeUndefined();
     const shell = view.group.getObjectByName('mudshark-tunnel')!.getObjectByName('tunnel-shell') as THREE.Mesh;
@@ -95,5 +95,72 @@ describe('the Mudshark Tunnel view', () => {
     expect(site('mudshark-tunnel').visible).toBe(true);
     expect(site('apron-underpass').visible).toBe(false);
     view.dispose();
+  });
+
+  it('lays the road as strips that meet edge to edge round every bend, with no wedge of open bay between them', () => {
+    // Regression: each strip was squared off to its own 4 m step, so on a curve neighbours gaped on the outside of the
+    // bend and overlapped on the inside: a saw-tooth road edge inside the bore.
+    let bends = 0;
+    for (const v of TUNNEL_BORES) {
+      for (let i = 0; i + 2 < v.points.length; i++) {
+        const [g0, g1] = [strip(v, i, -3, 3, 0, 0xffffff), strip(v, i + 1, -3, 3, 0, 0xffffff)];
+        const corners = (g: THREE.BufferGeometry): number[][] => {
+          const p = g.getAttribute('position');
+          return Array.from({ length: p.count }, (_, k) => [p.getX(k), p.getY(k), p.getZ(k)]);
+        };
+        // The shared point's two corners (left and right of it) are in both strips, exactly.
+        const b = v.points[i + 1]!;
+        const [rx, rz] = across(v, i + 1);
+        for (const l of [-3, 3]) {
+          const want = [b.x + rx * l, b.h, b.z + rz * l];
+          for (const g of [g0, g1]) expect(corners(g).some((c) => Math.hypot(c[0]! - want[0]!, c[1]! - want[1]!, c[2]! - want[2]!) < 1e-4), `${v.id} point ${i + 1}`).toBe(true);
+        }
+        // Both strips face up.
+        for (const g of [g0, g1]) expect(g.getAttribute('normal').getY(0)).toBeGreaterThan(0.5);
+        const [a, c] = [v.points[i]!, v.points[i + 2]!];
+        const turn = Math.abs(Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x));
+        if (turn > 0.01 && turn < 1) bends++;
+        // The mitre keeps the edge its distance from both steps' lines: across the next step's direction it is 3 m.
+        const len = Math.hypot(c.x - b.x, c.z - b.z);
+        expect(Math.abs((rx * -(c.z - b.z) + rz * (c.x - b.x)) / len)).toBeCloseTo(1, 6);
+        g0.dispose();
+        g1.dispose();
+      }
+    }
+    expect(bends).toBeGreaterThan(10);
+  });
+
+  it('draws the road as a mesh of its own in the streets’ asphalt, mapped in metres and dimmed under the roof', () => {
+    const asphalt = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
+    const view = new TunnelView(true, 720, asphalt);
+    for (const site of TUNNEL_SITES) {
+      const road = view.group.getObjectByName(site.name)!.getObjectByName('tunnel-road') as THREE.Mesh;
+      const material = road.material as THREE.MeshStandardNodeMaterial;
+      // A clone of the kit's, tinted by vertex colour, so disposing the view leaves the streets' own alone.
+      expect(material).not.toBe(asphalt);
+      expect(material.vertexColors).toBe(true);
+      const uv = road.geometry.getAttribute('uv');
+      const color = road.geometry.getAttribute('color');
+      let [u0, u1, v0, v1, dark, bright] = [Infinity, -Infinity, Infinity, -Infinity, 1, 0];
+      for (let k = 0; k < uv.count; k++) {
+        [u0, u1, v0, v1] = [Math.min(u0, uv.getX(k)), Math.max(u1, uv.getX(k)), Math.min(v0, uv.getY(k)), Math.max(v1, uv.getY(k))];
+        [dark, bright] = [Math.min(dark, color.getX(k)), Math.max(bright, color.getX(k))];
+      }
+      // Along: the bore's own length. Across: the road and the walls' feet either side.
+      expect(u1 - u0).toBeGreaterThan(100);
+      expect(v1 - v0).toBeGreaterThan(7.5);
+      expect(v1 - v0).toBeLessThan(9);
+      // Untinted in the open cut, dimmed under the roof.
+      expect(bright).toBeCloseTo(1, 5);
+      expect(dark).toBeLessThan(0.6);
+    }
+    // Nothing of a tunnel takes the sun's shadows (the dimming is its shade), though its shell casts them.
+    for (const m of meshesOf(view)) expect(m.receiveShadow, m.name).toBe(false);
+    expect((view.group.getObjectByName('mudshark-tunnel')!.getObjectByName('tunnel-shell') as THREE.Mesh).castShadow).toBe(true);
+    view.dispose();
+    for (const g of tunnelRoad()) {
+      expect(g.index).toBeNull();
+      g.dispose();
+    }
   });
 });
