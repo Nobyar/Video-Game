@@ -27,7 +27,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 1. Neighbourhood streets off the highway's boulevard, past the first grid. **Built**: a west avenue near the shore (x 4640), the grid's streets carried west to it, and a north street (z -120) closing the avenues' far ends (`ISLA_ROADS` in `shared/world/isla-larga.ts`). The south is left for the sports fields and the east shore for the boardwalk.
 2. Homes. **Built**: 34 detached stucco houses of one or two storeys, hip or flat roofs, on lots cut along the neighbourhood streets clear of the beach and of downtown, the sports fields, the east shore and the highway's landing (`shared/world/isla-homes.ts`, `isla-districts.ts`, `client/src/isla-homes-view.ts`).
-3. Businesses.
+3. Businesses. **Built**: 22 shops and offices downtown inside the first grid, built to the sidewalk with glass shopfronts, striped awnings, name boards and up to three floors over them (`shared/world/isla-businesses.ts`, `client/src/isla-businesses-view.ts`).
 4. Sports complex and fields.
 5. Beach furniture: chairs, umbrellas, lifeguard stands.
 6. Beachgoers and lifeguards.
