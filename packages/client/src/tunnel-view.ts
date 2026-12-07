@@ -26,14 +26,38 @@ const LIGHT_EVERY = 3; // points (VIADUCT_STEP apart): a light every 12 m
 
 const dim = (color: number, shade: number): number => new THREE.Color(color).multiplyScalar(shade).getHex();
 
-/** A flat strip along a bore from point i to i + 1, `l0`..`l1` across (right of travel positive), `lift` over its road. */
-function strip(v: Viaduct, i: number, l0: number, l1: number, lift: number, color: number): THREE.BufferGeometry {
+/**
+ * The way across the road at point `j` of a bore (right of travel), mitred between the segments either side of it: the
+ * unit bisector, lengthened so an offset along it keeps its distance from both segments' lines. Adjacent strips share
+ * it, so on a curve they meet edge to edge. (Each strip squared off to its own segment left a wedge of nothing between
+ * strips on the outside of every bend and an overlap on the inside: a saw-tooth road edge with the bay showing through.)
+ */
+export function across(v: Viaduct, j: number): [number, number] {
+  const dir = (a: number, b: number): [number, number] | undefined => {
+    const [p, q] = [v.points[a], v.points[b]];
+    if (!p || !q) return undefined;
+    const len = Math.hypot(q.x - p.x, q.z - p.z);
+    return len > 1e-9 ? [(q.x - p.x) / len, (q.z - p.z) / len] : undefined;
+  };
+  const [before, after] = [dir(j - 1, j), dir(j, j + 1)];
+  const [d0, d1] = [before ?? after!, after ?? before!];
+  let [mx, mz] = [d0[0] + d1[0], d0[1] + d1[1]];
+  const m = Math.hypot(mx, mz);
+  // A hairpin's bisector is undefined: fall back to the segment's own way across.
+  if (m < 1e-6) return [-d1[1], d1[0]];
+  [mx, mz] = [mx / m, mz / m];
+  // cos of half the turn; a 4 m step of a 60 m curve turns under 4 degrees, so this is within a thousandth of 1.
+  const k = 1 / Math.max(0.5, mx * d1[0] + mz * d1[1]);
+  return [-mz * k, mx * k];
+}
+
+/** One step of a bore's road as a strip from `l0` to `l1` across it (right of travel positive), `lift` over the road. */
+export function strip(v: Viaduct, i: number, l0: number, l1: number, lift: number, color: number): THREE.BufferGeometry {
   const [a, b] = [v.points[i]!, v.points[i + 1]!];
-  const len = Math.hypot(b.x - a.x, b.z - a.z);
-  const [rx, rz] = [-(b.z - a.z) / len, (b.x - a.x) / len];
-  const at = (p: { x: number; z: number; h: number }, l: number): number[] => [p.x + rx * l, p.h + lift, p.z + rz * l];
-  // Two triangles facing up: a-left, b-left, b-right and a-left, b-right, a-right (right is +l).
-  const quad = [at(a, l0), at(a, l1), at(b, l1), at(a, l0), at(b, l1), at(b, l0)].flat();
+  const [ra, rb] = [across(v, i), across(v, i + 1)];
+  const at = (p: { x: number; z: number; h: number }, r: [number, number], l: number): number[] => [p.x + r[0] * l, p.h + lift, p.z + r[1] * l];
+  // Two triangles: a-left, a-right, b-right and a-left, b-right, b-left (right is +l).
+  const quad = [at(a, ra, l0), at(a, ra, l1), at(b, rb, l1), at(a, ra, l0), at(b, rb, l1), at(b, rb, l0)].flat();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(quad, 3));
   g.computeVertexNormals();
@@ -67,7 +91,9 @@ export function tunnelParts(bores: readonly Viaduct[] = TUNNEL_BORES, cuts: type
       const section = drawn(v, i);
       if (!section) continue;
       const shade = section === 'covered' ? SHADE : 1;
-      out.push(strip(v, i, -w, w, 0.02, dim(ROAD, shade)));
+      // The road runs on under the walls' feet: the walls are straight along each run (their colliders), so on a bend
+      // their faces wander a few centimetres either side of the road's true edge.
+      out.push(strip(v, i, -w - TUNNEL_WALL / 2, w + TUNNEL_WALL / 2, 0.02, dim(ROAD, shade)));
       for (const l of [-w + 0.35, w - 0.35]) out.push(strip(v, i, l - 0.08, l + 0.08, 0.03, dim(LINE, shade)));
     }
   }
