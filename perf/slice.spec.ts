@@ -540,8 +540,11 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   // and over 5 minutes on different runners. Frame time is reported, not gated (see the top of this
   // file), so the timeout only guards against a hang and leaves room for a slow runner.
   // Raised from 600 s on 2026-11-30: with the resort tower, raised bridges and car crumple in the Medium scene, CI runs hit
-  // 600 s in the last lap (a slow frame, not a hang). The job's own 20-minute limit still bounds it.
-  test.setTimeout(900_000);
+  // 600 s in the last lap (a slow frame, not a hang). Raised again to 1,200 s on 2026-12-07: GitHub's runners come in
+  // two speeds, and on the slow ones every step of the same commit takes about 1.8 times as long (loaded at 46-48 s
+  // against 29-31 s, lap 3 done at 832-857 s against 342-451 s), so the last lap ran past 900 s with nothing hung (main
+  // at 81990bf, #63, #65). The job's own limit (25 minutes, full-suite.yml) still bounds it.
+  test.setTimeout(1_200_000);
   // Seconds into the test at each step, printed and kept in the report: where the time went when a run runs long.
   const t0 = Date.now();
   const phases: Record<string, number> = {};
