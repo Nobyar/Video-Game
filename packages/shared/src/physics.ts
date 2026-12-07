@@ -6,9 +6,12 @@ import { luceroStatics } from './world/club-interior';
 import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
 import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
+import { islaStatics } from './world/isla-city';
+import { ISLA_LARGA } from './world/isla-larga';
 import { airportTowerStatics } from './world/airport-tower';
 import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { airportTerminalStatics } from './world/airport-terminal';
+import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
@@ -54,6 +57,8 @@ export const PLAYER_HALF_HEIGHT = 0.6;
 const CONTROLLER_OFFSET = 0.02;
 /** Capsule centre above the feet. */
 const CAPSULE_LIFT = PLAYER_HALF_HEIGHT + PLAYER_RADIUS + CONTROLLER_OFFSET;
+/** Feet this far over a viaduct's road still stand on it (m): a step's height, so someone a jump up isn't. */
+const VIADUCT_FEET = 0.3;
 /** A standing body, feet to the top of the head (m): the capsule's full height. */
 export const STANDING_HEIGHT = 2 * (PLAYER_HALF_HEIGHT + PLAYER_RADIUS);
 /** Where the probe capsule waits between sweeps, far below everything. */
@@ -289,6 +294,8 @@ export class PhysicsWorld {
         const f = isleField(l);
         const collider = this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.cols - 1, f.rows - 1, f.heights, { x: f.sizeX, y: 1, z: f.sizeZ }).setTranslation(f.cx, 0, f.cz));
         this.ground.add(collider.handle);
+        // Isla Larga's buildings stand on it (world/isla-*.ts).
+        if (l.name === ISLA_LARGA.name) for (const b of islaStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
         continue;
       }
       // The slab, in pieces round every pit inside it (Lantern Point holds two: Palazzo Mare's and Casa Luma's).
@@ -462,6 +469,8 @@ export class PhysicsWorld {
     if (hasAirport(layout.lands)) for (const b of airportTowerStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and its terminal, with the boarding shelter on the gate stand (world/airport-terminal.ts).
     if (hasAirport(layout.lands)) for (const b of airportTerminalStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // ...and its car park's buses, hedge and planters (world/airport-car-park.ts).
+    if (hasAirport(layout.lands)) for (const b of airportCarParkStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and the ground service vehicles parked on its stand and apron (world/airport-ground-vehicles.ts).
     if (hasAirport(layout.lands)) for (const b of airportGroundVehicleStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     this.probe = this.world.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS).setTranslation(PROBE_PARK.x, PROBE_PARK.y, PROBE_PARK.z));
@@ -570,7 +579,7 @@ export class PhysicsWorld {
       const [x, z] = toWorld(b, lx, nearestTip(b, lz, this.bridgeAngles[i]!));
       t = centre(x, deckHeight([b], x, z, [this.bridgeAngles[i]!]) ?? 0, z);
     }
-    if (this.slopeAt(t.x, t.z) !== undefined) {
+    if (this.slopeAt(t.x, t.z, t.y - CAPSULE_LIFT) !== undefined) {
       // On a beach's slope or a bridge's deck: slide along whatever stands there at this height (not the ground
       // slabs or the deck's, which the controller would climb or snap to in steps), and stand on the slope's
       // profile where the move ends.
@@ -579,7 +588,7 @@ export class PhysicsWorld {
       let z = t.z + move.z;
       // Not off a raised leaf's end into the gap, unless leaping: the jump clears it (a jump that falls short is put on the tip next move).
       if (!leaping && deckHeight(this.bridges, x, z, this.bridgeAngles) === null) [x, z] = [t.x, t.z];
-      const feet = Math.fround(this.slopeAt(x, z) ?? 0);
+      const feet = Math.fround(this.slopeAt(x, z, t.y - CAPSULE_LIFT) ?? 0);
       const next = centre(x, feet, z);
       this.characters.set(id, next);
       return { x: next.x, y: feet, z: next.z };
@@ -597,7 +606,7 @@ export class PhysicsWorld {
     let nz = t.z + move.z;
     if (this.hulls.size) [nx, nz] = this.clearOfHulls(t.x, t.z, nx, nz, t.y - CAPSULE_LIFT, height);
     // Stepping off the sand's edge onto a beach's slope, or onto a bridge's ramp.
-    const beach = this.slopeAt(nx, nz);
+    const beach = this.slopeAt(nx, nz, t.y - CAPSULE_LIFT);
     const feet = beach !== undefined ? Math.fround(beach) : Math.max(this.floorAt(nx, nz, t.y - CAPSULE_LIFT), t.y + move.y - CAPSULE_LIFT);
     const next = centre(nx, feet, nz);
     this.characters.set(id, next);
@@ -691,10 +700,18 @@ export class PhysicsWorld {
   }
 
   /** The height of a beach's slope or a bridge's deck under (x, z), or undefined over flat ground (and the water). */
-  slopeAt(x: number, z: number): number | undefined {
+  slopeAt(x: number, z: number, y?: number): number | undefined {
     const deck = deckHeight(this.bridges, x, z, this.bridgeAngles);
     // The gap between raised leaves has no ground of its own: what stands there is the leaf's tip (barred() keeps people off).
-    return deck === undefined ? beachGround(this.lands, x, z) : deck ?? undefined;
+    if (deck !== undefined) return deck ?? undefined;
+    const beach = beachGround(this.lands, x, z);
+    // Feet `y` on a viaduct's deck over a beach's slope (the Isla Larga highway over Boomer Key's shelf): the deck's
+    // collider is the ground there, not the sand under it, which would drop them through into the water.
+    if (beach !== undefined && y !== undefined) {
+      const road = this.viaducts.surfaceAt(x, z, y);
+      if (road && road.h > beach && road.h <= y + VIADUCT_FEET) return undefined;
+    }
+    return beach;
   }
 
   /**

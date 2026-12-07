@@ -45,6 +45,24 @@ async function join(page: Page): Promise<void> {
 }
 
 /**
+ * Waits for the shopper to stand still and for the page to draw two frames after that. The counter panel is worked
+ * out each frame from where the player stands, and a loaded page draws a frame only every few hundred milliseconds
+ * and sends the released key a frame late: a fixed wait read a panel from before the shopper coasted on past the
+ * counter (CI: "served" after the wait, then no panel a moment later).
+ */
+async function settle(page: Page): Promise<void> {
+  await expect
+    .poll(async () => {
+      const a = (await game(page, (g) => g.self))!;
+      await page.waitForTimeout(300);
+      const b = (await game(page, (g) => g.self))!;
+      return Math.hypot(b.x - a.x, b.z - a.z);
+    }, { timeout: 20_000 })
+    .toBeLessThan(0.02);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+}
+
+/**
  * Walks to within `reach` metres of each point in turn, steering at it as it goes. `arrived` ends the last leg early: it is
  * the game's own answer to "is the shopper at the counter", which a distance to a point can't give on a slow page that
  * reacts a few hundred milliseconds late and so rides back and forth along a counter 2.2 m wide.
@@ -63,7 +81,7 @@ async function walk(page: Page, points: [number, number][], reach = 1, sprint = 
             // Stop, let the shopper settle, and only then call it arrived: a lagging page sees "served" while still
             // walking past the counter's end, and a stop there coasts out of reach.
             await game(page, (g) => g.press('KeyW', false));
-            await page.waitForTimeout(600);
+            await settle(page);
             if (await game(page, arrived)) return 0;
             await game(page, (g) => g.press('KeyW', true));
           }
@@ -71,7 +89,7 @@ async function walk(page: Page, points: [number, number][], reach = 1, sprint = 
         },
         { timeout: 120_000, intervals: [100] },
       )
-      .toBeLessThan(last ? reach : Math.max(reach, 1.5))
+      .toBeLessThan(last && (arrived || reach >= 1.5) ? reach : Math.max(reach, 1.5))
       .catch(async (e: Error) => {
         const s = (await game(page, (g) => g.self))!;
         throw new Error(`stuck at (${s.x.toFixed(2)}, ${s.z.toFixed(2)}) on the way to (${x}, ${z})\n${e.message}`);
@@ -79,7 +97,35 @@ async function walk(page: Page, points: [number, number][], reach = 1, sprint = 
   }
   await game(page, (g) => g.press('KeyW', false));
   if (sprint) await game(page, (g) => g.press('ShiftLeft', false));
-  await page.waitForTimeout(400);
+  await settle(page);
+  const [x, z] = points[points.length - 1]!;
+  if (!arrived && reach < 1.5) await step(page, x, z, reach);
+}
+
+/**
+ * Closes the last metre or so to a point closer than running can stop at: short walked steps, each one ended and let
+ * settle before the next is aimed. Running at it with the key held, a loaded page that steers a few hundred ms late
+ * rides past by about a metre each way and circles the point without ever coming within 0.6 m of it (CI: stuck at
+ * (5.97, -187.69) and (6.89, -185.78) on the way to (6.5, -186.7)).
+ */
+async function step(page: Page, x: number, z: number, reach: number): Promise<void> {
+  let d = Infinity;
+  for (let i = 0; i < 30; i++) {
+    const s = (await game(page, (g) => g.self))!;
+    d = Math.hypot(s.x - x, s.z - z);
+    if (d < reach) return;
+    await page.evaluate(([dx, dz]) => (window as unknown as { __game: GameDebug }).__game.setYaw(Math.atan2(-dx!, -dz!)), [x - s.x, z - s.z]);
+    // Two frames so the turn is drawn and sent before the key goes down.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+    await game(page, (g) => g.press('AltLeft', true));
+    await game(page, (g) => g.press('KeyW', true));
+    // About half the way at walking pace (1.6 m/s), so a late release still stops short rather than past.
+    await page.waitForTimeout(Math.max(60, Math.min(400, (d / 1.6) * 500)));
+    await game(page, (g) => g.press('KeyW', false));
+    await game(page, (g) => g.press('AltLeft', false));
+    await settle(page);
+  }
+  throw new Error(`still ${d.toFixed(2)} m from (${x}, ${z}) after 30 steps`);
 }
 
 // MarketActionCode in shared/market: Buy 1, Take 2, TakeAll 3, Use 4. Goods in order: snack 0, wrap 1, tape 2.
