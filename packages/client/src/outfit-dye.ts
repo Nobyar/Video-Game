@@ -266,6 +266,21 @@ export function dyeBody(model: THREE.Object3D, look: Look): void {
   });
 }
 
+/**
+ * Puts outfit colours (sRGB hex, null leaves one as scanned) on a body built from `modelId` that isn't a player's (the
+ * march's people): the same dye as a player's look, keyed and shared the same way.
+ */
+export function dyeOutfit(model: THREE.Object3D, modelId: string, first: string | null, second: string | null): void {
+  const t = tonesOf(modelId);
+  if (!t || (!first && !second)) return;
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    const src = mesh.material as THREE.MeshStandardMaterial;
+    if (src.map && src.name.endsWith('_body')) mesh.material = bodyDye(src, t, first, second, shoeLine(mesh.geometry, t));
+  });
+}
+
 /** Frees every dyed material (a world or the editor closing). */
 export function disposeDyes(): void {
   for (const m of cache.values()) m.dispose();

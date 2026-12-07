@@ -154,10 +154,15 @@ describe('Room', () => {
     // Warm up the JIT and the WASM allocator first.
     for (let i = 0; i < 4; i++) cycle();
     gc();
+    // Then a window of 12 rooms that isn't measured: on a loaded CI runner V8 was still finishing optimised code for the
+    // simulation through the first 12 rooms after the warm-up (the heap grew 11 MB there and the test failed on many
+    // branches, while it grew 0.1 MB locally). Compiled code levels off; a leak doesn't, so the next 12 still show one.
+    for (let i = 0; i < 12; i++) cycle();
+    gc();
     const before = process.memoryUsage().heapUsed;
     for (let i = 0; i < 12; i++) cycle();
     gc();
     // A leaked room holds megabytes (its simulation, NPCs and maps); measured noise is about 0.1 MB.
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(2_000_000);
-  });
+  }, 60_000);
 });
