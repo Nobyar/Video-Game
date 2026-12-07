@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { deepWater, isGuardLook, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
+import { deepWater, isGuardLook, isMarchLook, MARCH_BODIES, MARCH_LOOK, MARCHER_LOOKS, OUTFIT_COLOURS, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
 import { Placards, protesterCast, protesterLook } from './protest-placards';
-import { dyeBody } from './outfit-dye';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
 import { GAITS, groundIdleClip, Locomotion, type HoopPose, type VolleyPose } from './locomotion';
@@ -13,6 +12,7 @@ import type { Hurry } from './deferred-builds';
 import { lightCopies } from './venue-light';
 import { PELVIS_ON_SEAT, partyClip, partySpotAt, personal, SWIMMER_ROOT_Y } from './party-pose';
 import { drawRank } from './people-rank';
+import { dyeBody, dyeOutfit } from './outfit-dye';
 
 type ClipSet = NonNullable<Awaited<ReturnType<AssetLibrary['clipSet']>>>;
 type GaitInfo = Record<(typeof GAITS)[number], { duration: number; groundSpeed: number }>;
@@ -68,6 +68,18 @@ const clubCast = (look: number): { model: string; clips: 'rocketbox/female' | 'r
   return { model: b.model, clips: b.female ? 'rocketbox/female' : 'rocketbox/male' };
 };
 
+/** The march on Cayo Pilar (the server's `look` from MARCH_LOOK): its own bodies, and the clip set for each skeleton. */
+const marchCast = (look: number): { model: string; clips: 'rocketbox/female' | 'rocketbox/male' } => {
+  const b = MARCH_BODIES[MARCHER_LOOKS[look - MARCH_LOOK]!.body]!;
+  return { model: b.model, clips: b.female ? 'rocketbox/female' : 'rocketbox/male' };
+};
+/** Everyday clothes colours a marcher's outfit is dyed in (OUTFIT_COLOURS indices): dark, white, greys, blues, greens, a red, a yellow. */
+const MARCH_DYES = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 15] as const;
+const marchDye = (id: number, salt: number): string | null => {
+  const k = personal(id, salt);
+  // About one in five keeps the colour the scan came in.
+  return k < 0.2 ? null : OUTFIT_COLOURS[MARCH_DYES[Math.floor(((k - 0.2) / 0.8) * MARCH_DYES.length)]!]!;
+};
 /** Every body Club Lucero's people wear, once each: for warming them onto the GPU up front (the soak). */
 export const CLUB_CAST: readonly { model: string; clips: 'rocketbox/female' | 'rocketbox/male' }[] = [...new Set(LUCERO_BODIES.map((b) => b.model))].map((model) => ({
   model,
@@ -144,6 +156,8 @@ export class PedestrianView {
   private shadowTest = new ViewShadowTest();
   drawn = 0;
   private disposed = false;
+  /** The march's placards and banner (pilar-march-view.ts): told of every marcher drawn on their feet each frame, after the clips. */
+  marchers?: { begin(): void; pose(id: number, look: number, avatar: THREE.Object3D): void; end(): void };
   /** Puts a sidearm in officers' hands (the players' gun poser); removed with the officer. */
   armed?: { pose(id: number, avatar: THREE.Object3D, dt: number): void; remove(id: number): void };
   /** What a court regular does with the basketball (Hoops.poseFor); their basketball clips load the first time it's asked. */
@@ -254,7 +268,7 @@ export class PedestrianView {
     const body = isInfected(look) ? zombieBody(look) : -1;
     const cast = isInfected(look)
       ? body >= ZOMBIE_POLICE_BODY ? POLICE_CAST[(body - ZOMBIE_POLICE_BODY) % POLICE_CAST.length]! : PED_CAST[body % this.castSize]!
-      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : PED_CAST[look % this.castSize]!;
+      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isMarchLook(look) ? marchCast(look) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : PED_CAST[look % this.castSize]!;
     const view: View = { root, loco: null, look, loading: true, clips: cast.clips, casters: [] };
     const protester = protesterOf(look);
     if (protester >= 0) {
@@ -269,6 +283,8 @@ export class PedestrianView {
         .then(([model, set]) => {
           if (this.views.get(id) !== view) return;
           castCharacterShadows(model, this.cardShadows);
+          // Marchers in their own clothes, in colours of their own.
+          if (isMarchLook(look)) dyeOutfit(model, cast.model, marchDye(id, 31), marchDye(id, 57));
           view.model = model;
           if (isInfected(look)) this.infectView(id, view, model);
           else if (protester >= 0) dyeBody(model, protesterLook(protester));
@@ -456,7 +472,7 @@ export class PedestrianView {
     this.seen.clear();
     for (const p of peds) {
       this.seen.add(p.id);
-      if (p.act) this.partiers.add(p.id);
+      if (p.act || isMarchLook(p.look)) this.partiers.add(p.id);
     }
     for (const id of this.partiers) if (!this.seen.has(id)) this.partiers.delete(id);
     let crowd = 0;
@@ -472,6 +488,7 @@ export class PedestrianView {
       .filter((e) => (this.partiers.has(e.p.id) || protesterOf(e.p.look) >= 0 ? crowd++ < this.crowdLimit : others++ < this.limit));
     const keep = new Set(near.map((e) => e.p.id));
     for (const id of [...this.views.keys()]) if (!keep.has(id)) this.remove(id);
+    this.marchers?.begin();
     for (const { p } of near) {
       let view = this.views.get(p.id) ?? this.create(p.id, p.look);
       if (isInfected(p.look) && !isInfected(view.look)) view = this.turn(p.id, view, p.look);
@@ -556,12 +573,14 @@ export class PedestrianView {
       }
       // On fire and on their feet: flailing as they run (the infected keep coming, fire or no fire).
       if (!inf && mode === 'anim' && view.loco && this.burning?.(p.id)) poseBurning(view.root, p.yaw, this.seconds + p.id, p.id % 11);
+      if (this.marchers && view.model && mode === 'anim' && isMarchLook(p.look) && !p.cower && !this.burning?.(p.id)) this.marchers.pose(p.id, p.look, view.root);
       if (isOfficer(view.look)) {
         if (view.loco && mode === 'anim' && !this.burning?.(p.id)) this.armed?.pose(p.id, view.root, dt);
         else if (this.burning?.(p.id)) this.armed?.remove(p.id);
         else this.armed?.remove(p.id);
       }
     }
+    this.marchers?.end();
     this.drawn = near.length;
   }
 
