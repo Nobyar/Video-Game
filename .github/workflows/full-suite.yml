@@ -190,7 +190,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The soak takes up to 20 minutes on a slow runner (perf/slice.spec.ts), on top of setup.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

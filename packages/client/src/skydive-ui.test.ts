@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SkydiveStateMessage } from '@game/shared';
-import { skydiveHud } from './skydive-ui';
+import { afterDismiss, skydiveHud } from './skydive-ui';
 
 const state = (you: Partial<SkydiveStateMessage['you']>, board: SkydiveStateMessage['board'] = [], boardCourse = 1): SkydiveStateMessage => ({
   type: 54,
@@ -35,5 +35,21 @@ describe('skydiveHud', () => {
     expect(done.title).toBe('Maravela Hop: 0:04.6 · Gold');
     expect(skydiveHud(state({ phase: 'failed', course: 1, fail: 2 }), 0, 1, 0, true)!.title).toBe('You landed before the last ring');
     expect(skydiveHud(state({ phase: 'failed', course: 1, fail: 2 }), 0, 1, 0, false)).toBeNull();
+  });
+
+  it('marks invitations and results closable, never a run in progress', () => {
+    expect(skydiveHud(state({}), 0, 1, 1)!.kind).toBe('invite');
+    expect(skydiveHud(state({ phase: 'running', course: 1, gate: 1, startTick: 100 }), 190, 1, 1)!.kind).toBe('run');
+    expect(skydiveHud(state({ phase: 'failed', course: 1, fail: 2 }), 0, 1, 0, true)!.kind).toBe('result');
+  });
+
+  it('keeps a closed invitation quiet until the player leaves that start', () => {
+    // Closed at course 1: it stays hidden while the player is still there.
+    expect(afterDismiss(1, 1)).toEqual({ near: 0, closed: 1 });
+    // Walked away: the close is forgotten, so coming back invites again.
+    expect(afterDismiss(0, 1)).toEqual({ near: 0, closed: 0 });
+    expect(afterDismiss(1, 0)).toEqual({ near: 1, closed: 0 });
+    // Another course's start still invites.
+    expect(afterDismiss(2, 1)).toEqual({ near: 2, closed: 0 });
   });
 });

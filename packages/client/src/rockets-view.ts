@@ -70,6 +70,9 @@ export class RocketsView {
   /** A 60 mm mortar bomb along -Z: the teardrop body (nose forward), the tail boom and its fins. Olive with a yellow band. */
   private bombGeometry = mortarBombGeometry();
   private bombMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x4d5238, roughness: 0.55, metalness: 0.3 });
+  /** A fort gun's cannonball: a black iron ball (about a 24-pounder's, 14 cm across). */
+  private ballGeometry = new THREE.SphereGeometry(0.07, 12, 8);
+  private ballMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x1d1d1f, roughness: 0.5, metalness: 0.6 });
   /** A GMLRS rocket along -Z: about 4 m of 227 mm body, an ogive nose, canards up front and fins at the tail. */
   private gmlrsGeometry = gmlrsGeometry();
   private gmlrsMaterial = new THREE.MeshStandardNodeMaterial({ color: 0xc9c6b8, roughness: 0.5, metalness: 0.25 });
@@ -100,6 +103,12 @@ export class RocketsView {
       bomb.castShadow = true;
       this.group.add(bomb);
       return bomb;
+    }
+    if (kind === RocketKind.Cannonball) {
+      const ball = new THREE.Mesh(this.ballGeometry, this.ballMaterial);
+      ball.castShadow = true;
+      this.group.add(ball);
+      return ball;
     }
     if (kind === RocketKind.Shell) {
       const shell = new THREE.Mesh(this.shellGeometry, this.shellMaterial);
@@ -179,9 +188,9 @@ export class RocketsView {
         continue;
       }
       this.flying.set(r.id, { rocket: r, mesh: this.mesh(r.kind), last: null });
-      // An aircraft's (and a HIMARS's) rockets aren't predicted, so our own launch flashes here too.
-      if (r.shooter !== self || r.kind === RocketKind.Hydra || r.kind === RocketKind.Missile || isHimarsRocket(r.kind)) {
-        if (r.kind === RocketKind.Shell) this.fx.cannon(r.x, r.y, r.z, r.dx, r.dy, r.dz);
+      // An aircraft's (and a HIMARS's, and a fort gun's) rockets aren't predicted, so our own launch flashes here too.
+      if (r.shooter !== self || r.kind === RocketKind.Hydra || r.kind === RocketKind.Missile || isHimarsRocket(r.kind) || r.kind === RocketKind.Cannonball) {
+        if (r.kind === RocketKind.Shell || r.kind === RocketKind.Cannonball) this.fx.cannon(r.x, r.y, r.z, r.dx, r.dy, r.dz);
         else if (!isBallistic(r.kind)) this.fx.launch(r.x, r.y, r.z, r.dx, r.dy, r.dz, tubeBehind(r.kind));
         this.onLaunch(r);
       }
@@ -201,7 +210,7 @@ export class RocketsView {
     const out: RocketSound[] = [];
     const add = (id: number, f: Flying) => {
       // A tank shell has no motor to roar.
-      if (f.rocket.kind === RocketKind.Shell || isMortar(f.rocket.kind)) return;
+      if (f.rocket.kind === RocketKind.Shell || f.rocket.kind === RocketKind.Cannonball || isMortar(f.rocket.kind)) return;
       const p = f.mesh.position;
       out.push({ id, x: p.x, y: p.y, z: p.z, dx: f.rocket.dx, dy: f.rocket.dy, dz: f.rocket.dz });
     };
@@ -271,7 +280,7 @@ export class RocketsView {
       return;
     }
     if (r.kind === RocketKind.Shell) this.fx.shellTrail(from.x, from.y, from.z, at.x, at.y, at.z);
-    else if (isMortar(r.kind)) this.fx.mortarTrail(from.x, from.y, from.z, at.x, at.y, at.z);
+    else if (isMortar(r.kind) || r.kind === RocketKind.Cannonball) this.fx.mortarTrail(from.x, from.y, from.z, at.x, at.y, at.z);
     else if (isHimarsRocket(r.kind)) {
       const d = this.p.set(at.x - from.x, at.y - from.y, at.z - from.z);
       const len = d.length();
@@ -297,6 +306,8 @@ export class RocketsView {
     this.shellMaterial.dispose();
     this.bombGeometry.dispose();
     this.bombMaterial.dispose();
+    this.ballGeometry.dispose();
+    this.ballMaterial.dispose();
     this.gmlrsGeometry.dispose();
     this.gmlrsMaterial.dispose();
     this.group.removeFromParent();
