@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_SITES } from '@game/shared';
-import { TunnelView, tunnelLights, tunnelParts } from './tunnel-view';
+import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_RAMPS, TUNNEL_SITES, tunnelRoadAt, tunnelSigns, viaductPose } from '@game/shared';
+import { across, strip, TunnelView, tunnelLights, tunnelParts, tunnelSignFaces } from './tunnel-view';
 
 const meshesOf = (view: TunnelView): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -10,10 +10,12 @@ const meshesOf = (view: TunnelView): THREE.Mesh[] => {
 };
 
 describe('the Mudshark Tunnel view', () => {
-  it('is two draws per tunnel, from under the deepest road to the cuts’ parapets, within its route', () => {
+  it('is two draws per tunnel and one more for the Mudshark Tunnel’s signs, from under the deepest road to the cuts’ parapets, within its route', () => {
     const view = new TunnelView(false, 720);
     const meshes = meshesOf(view);
-    expect(meshes.length).toBe(2 * TUNNEL_SITES.length);
+    expect(meshes.length).toBe(2 * TUNNEL_SITES.length + 1);
+    expect(view.group.getObjectByName('mudshark-tunnel')!.getObjectByName('tunnel-signs')).toBeDefined();
+    expect(view.group.getObjectByName('apron-underpass')!.getObjectByName('tunnel-signs')).toBeUndefined();
     const shell = view.group.getObjectByName('mudshark-tunnel')!.getObjectByName('tunnel-shell') as THREE.Mesh;
     expect(shell.geometry.getAttribute('position').count / 3).toBeLessThan(20000);
     expect((view.group.getObjectByName('apron-underpass')!.getObjectByName('tunnel-shell') as THREE.Mesh).geometry.getAttribute('position').count).toBeGreaterThan(0);
@@ -51,6 +53,25 @@ describe('the Mudshark Tunnel view', () => {
     }
   });
 
+  it('puts a sign over each way in, on its headwall and facing the cars coming in', () => {
+    const signs = tunnelSigns();
+    expect(signs.length).toBe(2);
+    for (const [i, r] of TUNNEL_RAMPS.entries()) {
+      // Each bore's sign faces back along its lane, at the mouth it goes in by.
+      const sign = signs[i]!;
+      const road = tunnelRoadAt(sign.x, sign.z, 0)!;
+      expect(road).toBeLessThan(-4);
+      expect(sign.y - sign.h / 2).toBeGreaterThan(road + TUNNEL_HEADROOM);
+      expect(sign.y + sign.h / 2).toBeLessThan(TUNNEL_PARAPET);
+      const start = viaductPose(r.viaduct, r.laneFrom);
+      expect(Math.hypot(sign.x + sign.nx * 50 - start.x, sign.z + sign.nz * 50 - start.z)).toBeLessThan(Math.hypot(sign.x - start.x, sign.z - start.z));
+    }
+    for (const f of tunnelSignFaces()) {
+      expect(f.getAttribute('position').count).toBe(4);
+      f.dispose();
+    }
+  });
+
   it('is drawn for its first frames wherever the camera is, then hides past its draw distance and shows inside it', () => {
     const view = new TunnelView(false, 300);
     // Its first frames upload it to the GPU, so it doesn't count as growth the first time someone drives near.
@@ -74,5 +95,38 @@ describe('the Mudshark Tunnel view', () => {
     expect(site('mudshark-tunnel').visible).toBe(true);
     expect(site('apron-underpass').visible).toBe(false);
     view.dispose();
+  });
+
+  it('lays the road as strips that meet edge to edge round every bend, with no wedge of open bay between them', () => {
+    // Regression: each strip was squared off to its own 4 m step, so on a curve neighbours gaped on the outside of the
+    // bend and overlapped on the inside: a saw-tooth road edge inside the bore.
+    let bends = 0;
+    for (const v of TUNNEL_BORES) {
+      for (let i = 0; i + 2 < v.points.length; i++) {
+        const [g0, g1] = [strip(v, i, -3, 3, 0, 0xffffff), strip(v, i + 1, -3, 3, 0, 0xffffff)];
+        const corners = (g: THREE.BufferGeometry): number[][] => {
+          const p = g.getAttribute('position');
+          return Array.from({ length: p.count }, (_, k) => [p.getX(k), p.getY(k), p.getZ(k)]);
+        };
+        // The shared point's two corners (left and right of it) are in both strips, exactly.
+        const b = v.points[i + 1]!;
+        const [rx, rz] = across(v, i + 1);
+        for (const l of [-3, 3]) {
+          const want = [b.x + rx * l, b.h, b.z + rz * l];
+          for (const g of [g0, g1]) expect(corners(g).some((c) => Math.hypot(c[0]! - want[0]!, c[1]! - want[1]!, c[2]! - want[2]!) < 1e-4), `${v.id} point ${i + 1}`).toBe(true);
+        }
+        // Both strips face up.
+        for (const g of [g0, g1]) expect(g.getAttribute('normal').getY(0)).toBeGreaterThan(0.5);
+        const [a, c] = [v.points[i]!, v.points[i + 2]!];
+        const turn = Math.abs(Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x));
+        if (turn > 0.01 && turn < 1) bends++;
+        // The mitre keeps the edge its distance from both steps' lines: across the next step's direction it is 3 m.
+        const len = Math.hypot(c.x - b.x, c.z - b.z);
+        expect(Math.abs((rx * -(c.z - b.z) + rz * (c.x - b.x)) / len)).toBeCloseTo(1, 6);
+        g0.dispose();
+        g1.dispose();
+      }
+    }
+    expect(bends).toBeGreaterThan(10);
   });
 });

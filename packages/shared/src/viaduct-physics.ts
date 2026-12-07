@@ -1,5 +1,5 @@
 import { beachProfile, BEACH_REACH, distanceOut, LAND_REACH } from './water';
-import type { Land } from './world/block';
+import { basinGround, type Land } from './world/block';
 import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductRuns, type Viaduct } from './viaduct';
 
 export { ViaductIndex };
@@ -88,6 +88,8 @@ export function viaductColliders(viaducts: readonly Viaduct[]): ViaductCollider[
 
 /** Grid spacing of an isle's ground heightfield (m). */
 export const ISLE_FIELD_STEP = 2;
+/** ...and of one with a moat cut into it. */
+export const BASIN_FIELD_STEP = 1;
 
 /**
  * An isle's ground as a heightfield: street level inside its coast, the beach's profile outside it (water.ts
@@ -121,20 +123,22 @@ const ISLE_FIELDS = new WeakMap<Land, IsleField>();
 
 function buildIsleField(l: Land): IsleField {
   const pad = BEACH_REACH + 2;
+  // An isle with a moat is sampled finer, so the banks' lips and toes stand where they're drawn (within 0.2 m).
+  const step = l.basin ? BASIN_FIELD_STEP : ISLE_FIELD_STEP;
   const [x0, z0] = [l.west - pad, l.north - pad];
-  const rows = Math.ceil((l.east - l.west + 2 * pad) / ISLE_FIELD_STEP) + 1;
-  const cols = Math.ceil((l.south - l.north + 2 * pad) / ISLE_FIELD_STEP) + 1;
+  const rows = Math.ceil((l.east - l.west + 2 * pad) / step) + 1;
+  const cols = Math.ceil((l.south - l.north + 2 * pad) / step) + 1;
   const heights = new Float32Array(rows * cols);
-  const out = l.outline ? coastDistances(l.outline, x0, z0, rows, cols) : undefined;
-  for (let i = 0; i < rows; i++)
+  const out = l.outline ? coastDistances(l.outline, x0, z0, rows, cols, step) : undefined;
+  for (let i = 0; i < rows; i++) {
     for (let j = 0; j < cols; j++) {
-      const x = x0 + i * ISLE_FIELD_STEP;
-      const z = z0 + j * ISLE_FIELD_STEP;
+      const [x, z] = [x0 + i * step, z0 + j * step];
       const o = out?.[i * cols + j];
-      heights[i * cols + j] = beachProfile(o === undefined || Number.isNaN(o) ? distanceOut(l, x, z) : o);
+      heights[i * cols + j] = (l.basin && basinGround(l.basin, x, z)) ?? beachProfile(o === undefined || Number.isNaN(o) ? distanceOut(l, x, z) : o);
     }
-  const sizeX = (rows - 1) * ISLE_FIELD_STEP;
-  const sizeZ = (cols - 1) * ISLE_FIELD_STEP;
+  }
+  const sizeX = (rows - 1) * step;
+  const sizeZ = (cols - 1) * step;
   return { rows, cols, heights, sizeX, sizeZ, cx: x0 + sizeX / 2, cz: z0 + sizeZ / 2 };
 }
 
@@ -151,8 +155,7 @@ const NONE: readonly number[] = [];
  * a grid point with no coast this near needs no nearer edge (Cayo Pilar's bays left points 150 m from any, 1.2 s cold).
  */
 const FLAT_FLOOR = Math.max(LAND_REACH, BEACH_REACH) + 1;
-function coastDistances(poly: readonly (readonly [number, number])[], x0: number, z0: number, rows: number, cols: number): Float64Array {
-  const step = ISLE_FIELD_STEP;
+function coastDistances(poly: readonly (readonly [number, number])[], x0: number, z0: number, rows: number, cols: number, step: number): Float64Array {
   const cell = 8;
   const [ncx, ncz] = [Math.ceil((rows * step) / cell) + 1, Math.ceil((cols * step) / cell) + 1];
   const buckets: number[][] = Array.from({ length: ncx * ncz }, () => []);
