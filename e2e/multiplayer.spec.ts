@@ -18,13 +18,28 @@ interface GameDebug {
 const game = <T>(page: Page, fn: (g: GameDebug) => T) =>
   page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
-async function join(page: Page, server?: string, timeout = 30_000, extra = ''): Promise<number> {
+// A slow runner (its server perf ticks about 1.7 times as long as a fast one's) took a page past 30 s to its third
+// snapshot, in tests that don't share its server (CI on PR 93): the join waits 45 s.
+async function join(page: Page, server?: string, timeout = 45_000, extra = ''): Promise<number> {
   await page.goto(`http://127.0.0.1:5173/?play&quality=low${server ? `&server=${server}` : ''}${extra}`);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout }).toBeGreaterThan(2);
   return game(page, (g) => g.playerId);
 }
 
+/**
+ * The two pages as [mover, watcher]: the mover is the one further down the spawn line (-Z), so its walk north never runs
+ * into the other. Joiners stand 1.2 m apart along +Z by id, wrapping every eight ids, so a later joiner can stand 8 m
+ * ahead of an earlier one: walking into them, the server stopped the mover where its prediction (which leaves remote
+ * players out) walked on, and the drawn pose jumped back 0.2 m (CI, "A jumped back 0.205 m in z at sample 11").
+ */
+async function moverFirst(a: Page, b: Page): Promise<[Page, Page]> {
+  const [sa, sb] = [(await game(a, (g) => g.self))!, (await game(b, (g) => g.self))!];
+  return sa.z <= sb.z ? [a, b] : [b, a];
+}
+
 test('two players in a room share one time of day from the room clock', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above) and the checks after them.
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   // B gets a browser of its own, as a second player has a machine of their own. Pages of one browser share its GPU
   // process, and on CI that is a software renderer: B's first frame queued behind every frame A kept drawing, which
@@ -53,13 +68,14 @@ test('two players in a room share one time of day from the room clock', async ({
 });
 
 test('two players see each other move, with no snapback for the mover', async ({ browser }) => {
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  const first = await (await browser.newContext()).newPage();
+  const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
-  for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
+  for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
 
-  const [idA, idB] = await Promise.all([join(a), join(b)]);
+  const [idA, idB] = await Promise.all([join(first), join(second)]);
   expect(idA).not.toBe(idB);
+  const [a, b] = await moverFirst(first, second);
 
   // Each sees the other. Up to 30 s: the two pages share one browser's GPU process, a software renderer on CI, and
   // right after joining a page can be busy building pipelines for longer than the default 5 s, so the poll's own
@@ -266,11 +282,12 @@ test('at 150 ms round trip the mover never snaps back and the other player still
   test.setTimeout(120_000);
   const { port, server } = await laggyRelay(75);
   const via = `http://127.0.0.1:${port}`;
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  const first = await (await browser.newContext()).newPage();
+  const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
-  for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
-  await Promise.all([join(a, via), join(b, via)]);
+  for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
+  await Promise.all([join(first, via), join(second, via)]);
+  const [a, b] = await moverFirst(first, second);
   await expect.poll(() => game(b, (g) => g.remotes.length), { timeout: 30_000 }).toBe(1);
 
   // Walk, turn mid-walk, then stop: the moments a bad reconcile shows as a jump back.
@@ -729,7 +746,16 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await game(a, (g) => g.press('KeyE', true));
   await a.waitForTimeout(100);
   await game(a, (g) => g.press('KeyE', false));
-  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving)).toBe(1);
+  // The press goes out with A's next frame and comes back in a snapshot: on a loaded runner (SwiftShader frames, a
+  // stalled server tick) that round trip ran past expect.poll's default 5 s (CI on PR 85), so wait as the walk does.
+  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving), { timeout: 15_000 }).toBe(1).catch(async (e: Error) => {
+    const dbg = await game(a, (g) => {
+      const G = g as unknown as { driving: number; self: { x: number; z: number; vehicle: number }; vehicles: { id: number; x: number; z: number; driver: number; wrecked: boolean }[] };
+      const me = G.self;
+      return JSON.stringify({ driving: G.driving, me: [me.x, me.z, me.vehicle], cars: G.vehicles.filter((v) => Math.hypot(v.x - me.x, v.z - me.z) < 10).map((v) => [v.id, v.x, v.z, v.driver, v.wrecked]) });
+    });
+    throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
+  });
 
   // Hold the throttle until A's own car has gone 12 m (a launch is traction-limited, about
   // 8 m/s², and a slow headless runner steps fewer ticks per wall-clock second).
@@ -786,12 +812,14 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
 });
 
 test('two players with different looks each see the other’s chosen body', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above) and the checks after them.
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   const other = await browser.browserType().launch();
   const b = await (await other.newContext()).newPage();
   // Bodies 1 (a man, the male clip set) and 4 (a woman) of PLAYER_BODIES.
-  const idA = await join(a, undefined, 30_000, '&look=1');
-  const idB = await join(b, undefined, 30_000, '&look=4');
+  const idA = await join(a, undefined, 45_000, '&look=1');
+  const idB = await join(b, undefined, 45_000, '&look=4');
   type Bodies = { bodies(): { id: number; look: number; model: string | null }[] };
   const seen = (page: Page) => game(page, (g) => (g as unknown as Bodies).bodies());
   for (const page of [a, b]) {

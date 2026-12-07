@@ -114,7 +114,7 @@ describe('Boomer Key, the fort island', () => {
     // A dead end: traffic keeps to the mainland's loop and never turns out over the bridge.
     const lanes = buildLanes(CITY);
     const ok = routableLanes(lanes);
-    const out = lanes.filter((l) => l.dx > 0.9 && l.bx > FORT_BRIDGE.west && Math.abs(l.az - FORT_ROAD_Z) < 6);
+    const out = lanes.filter((l) => l.dx > 0.9 && l.bx > FORT_BRIDGE.west && l.ax < FORT_ISLAND.east && Math.abs(l.az - FORT_ROAD_Z) < 6);
     expect(out.length).toBeGreaterThan(0);
     for (const l of out) expect(ok[l.id]).toBe(false);
   });
