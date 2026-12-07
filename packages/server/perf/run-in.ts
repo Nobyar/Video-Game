@@ -45,14 +45,19 @@ const CROSSING_REACH = 18;
 const CROSS_STREET_HALF_WIDTH = 8;
 const CROSSING = { x: SWING.x + RUN_IN.x * GAP_AT * 0.55, z: SWING.z + RUN_IN.z * GAP_AT * 0.55 };
 
-/** Whether another car stands in the run in or is driving at its crossing, so the bot should wait short of SWING. */
-export function runInBlocked(vehicles: readonly { id: number; x: number; z: number; speed: number; wrecked?: boolean }[], mine: number): boolean {
+/**
+ * Whether another car stands in the run in ('lane') or is driving at its crossing ('crossing'), so the bot should wait
+ * short of SWING, or false. A car in the lane is the worse of the two: rammed, it is shoved into the gap by the café and
+ * wedged against its face, where traffic leaves it while anyone is near (traffic.ts) and it blocks every run after.
+ */
+export function runInBlocked(vehicles: readonly { id: number; x: number; z: number; speed: number; wrecked?: boolean }[], mine: number): 'lane' | 'crossing' | false {
+  let crossing = false;
   for (const v of vehicles) {
     if (v.id === mine) continue;
     const along = (v.x - SWING.x) * RUN_IN.x + (v.z - SWING.z) * RUN_IN.z;
     const across = Math.abs((v.x - SWING.x) * RUN_IN.z - (v.z - SWING.z) * RUN_IN.x);
-    if (along > -2 && along < GAP_AT + 3 && across < LANE_HALF_WIDTH) return true;
-    if (Math.abs(v.speed) > 1 && Math.abs(v.x - CROSSING.x) < CROSSING_REACH && Math.abs(v.z - CROSSING.z) < CROSS_STREET_HALF_WIDTH) return true;
+    if (along > -2 && along < GAP_AT + 3 && across < LANE_HALF_WIDTH) return 'lane';
+    if (Math.abs(v.speed) > 1 && Math.abs(v.x - CROSSING.x) < CROSSING_REACH && Math.abs(v.z - CROSSING.z) < CROSS_STREET_HALF_WIDTH) crossing = true;
   }
-  return false;
+  return crossing ? 'crossing' : false;
 }
