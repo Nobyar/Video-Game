@@ -84,6 +84,7 @@ import {
 } from '@game/shared';
 import { Bank } from './bank';
 import { ArmoredTruck } from './armored-truck';
+import { BaggageLoads } from './baggage';
 import { Market } from './market';
 import { LanternCafe } from './lantern-cafe';
 import { LuceroCrowd } from './club-lucero';
@@ -255,6 +256,8 @@ export class Room {
   readonly bank: Bank;
   /** The cash truck's runs (free roam with traffic, or a test that asks for it); null in rooms without one. */
   readonly truck: ArmoredTruck | null;
+  /** The airport baggage trucks' suitcases: shaken loose by rough driving, loaded again at their stand. */
+  readonly baggage: BaggageLoads;
   /** Harbor Key Market: counters, shopkeepers and inventories. */
   readonly market: Market;
   /** Caffè Lanterna's barista, scooper and customer. */
@@ -539,6 +542,7 @@ export class Room {
         take: (id) => void this.peds.take(id),
       },
     });
+    this.baggage = new BaggageLoads(this.sim);
     // The cash truck: rooms that ask for it (the game server does in rooms with traffic); never in zombie rooms.
     this.truck = this.mode !== 'zombies' && (options.truck ?? options.truckFirstSeconds !== undefined)
       ? new ArmoredTruck(this.sim, this.traffic, createRng((options.seed ?? 1) + 47), {
@@ -838,6 +842,7 @@ export class Room {
   dispose(): void {
     for (const id of [...this.players.keys()]) this.removePlayer(id);
     this.truck?.dispose();
+    this.baggage.dispose();
     this.buildingFire.dispose();
     this.smuggling.dispose();
     this.fishing.dispose();
@@ -984,6 +989,7 @@ export class Room {
     this.skatePark?.step(this.tick);
     this.bank.step(this.tick);
     this.truck?.step(this.tick);
+    this.baggage.step();
     this.market.step(this.tick);
     this.cafe.step(this.tick);
     this.estates.step(this.tick);
@@ -1319,6 +1325,7 @@ export class Room {
       ...(v.slumped ? { slumped: true } : {}),
       ...(isTank(v) || isHimars(v) ? { turret: v.turret ?? 0, gun: v.gun ?? 0 } : {}),
       ...(v.flares !== undefined ? { flares: v.flares } : {}),
+      ...(v.bags !== undefined ? { bags: v.bags } : {}),
       ...(v.wrecked && isBoat(v) ? { wreckAge: this.wreckAge(v.id) } : {}),
     }));
   }
