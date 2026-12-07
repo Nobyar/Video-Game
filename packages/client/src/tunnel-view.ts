@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelStatics, type Viaduct } from '@game/shared';
+import { TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
  * The Mudshark Tunnel (shared world/mudshark-tunnel.ts has the route and the colliders): each bore's road with its edge
  * lines, the retaining walls and median of the open cuts, the walls and roof of the covered tube (they are its outer
  * shell on the seabed too), a headwall over each portal, and a row of ceiling lights down each covered bore. The
+ * Mudshark Tunnel also has a green sign with its name over each way in (one more draw, on its site's group). The
  * concrete and road are one vertex-coloured mesh and the lights a second (unlit), so each tunnel (TUNNEL_SITES: the
  * Mudshark Tunnel, the apron underpass) is two draws, hidden past the draw distance from its own bounds. Under the roof the colours are dimmed: no tier lights the inside by itself (the sun has no
  * shadows on Low), so the dimming stands in for the roof's shade.
@@ -16,6 +17,7 @@ const LINE = 0xe9e6dc;
 const CONCRETE = 0xc9c7c0;
 const ROOF = 0xa7a6a1;
 const LIGHT = 0xfff0cf;
+const SIGN_GREEN = 0x0b6b3a;
 /** How much of the daylight is left under the roof. */
 const SHADE = 0.5;
 /** Frames the tunnel is drawn wherever the camera is, once built (like HighwayView's cells). */
@@ -92,7 +94,42 @@ export function tunnelParts(bores: readonly Viaduct[] = TUNNEL_BORES, cuts: type
       out.push(paint(g, CONCRETE));
     }
   }
+  // Each sign's backing: a green panel a little larger than its face, on the headwall.
+  for (const sg of tunnelSigns()) {
+    const g = new THREE.BoxGeometry(sg.w + 0.2, sg.h + 0.2, 0.1).toNonIndexed();
+    g.rotateY(Math.atan2(sg.nx, sg.nz)).translate(sg.x - sg.nx * 0.05, sg.y, sg.z - sg.nz * 0.05);
+    out.push(paint(g, SIGN_GREEN));
+  }
   return out;
+}
+
+/** The signs' faces: a quad each, facing the traffic coming in, mapped to the whole sign texture. */
+export function tunnelSignFaces(): THREE.BufferGeometry[] {
+  return tunnelSigns().map((sg) => new THREE.PlaneGeometry(sg.w, sg.h).rotateY(Math.atan2(sg.nx, sg.nz)).translate(sg.x + sg.nx * 0.01, sg.y, sg.z + sg.nz * 0.01));
+}
+
+/** The sign's face, drawn once on a canvas: white lettering and border on highway green, like the highway's guide signs. */
+function signTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const g = typeof c.getContext === 'function' ? c.getContext('2d') : null;
+  if (!g) return null;
+  g.fillStyle = '#0b6b3a';
+  g.fillRect(0, 0, 1024, 256);
+  g.strokeStyle = '#f4f4ef';
+  g.lineWidth = 10;
+  g.strokeRect(14, 14, 996, 228);
+  g.fillStyle = '#f4f4ef';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '600 120px "Arial Narrow", Arial, sans-serif';
+  g.fillText(TUNNEL_NAME, 512, 134, 940);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
 }
 
 /** The road's height at a cut's end, from the nearest point of either bore. */
@@ -137,6 +174,8 @@ export class TunnelView {
   readonly group = new THREE.Group();
   private readonly shell = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   private readonly glow = new THREE.MeshBasicNodeMaterial({ color: LIGHT });
+  private readonly signs = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0, color: 0xffffff });
+  private readonly sheet = signTexture();
   private readonly reach: number;
   /** One group per tunnel, with its plan bounds. */
   private readonly sites: { group: THREE.Group; box: [number, number, number, number] }[] = [];
@@ -161,6 +200,12 @@ export class TunnelView {
       shell.receiveShadow = true;
       const lights = tunnelLights(site.bores);
       if (lights.length > 0) add(lights, this.glow, 'tunnel-lights');
+      // The Mudshark Tunnel's name over each portal (the underpass has no signs).
+      if (site.name === 'mudshark-tunnel') {
+        if (this.sheet) this.signs.map = this.sheet;
+        else this.signs.color.setHex(SIGN_GREEN);
+        add(tunnelSignFaces(), this.signs, 'tunnel-signs');
+      }
       this.group.add(group);
       this.sites.push({ group, box: bounds(site.bores) });
     }
@@ -186,6 +231,8 @@ export class TunnelView {
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.shell.dispose();
     this.glow.dispose();
+    this.signs.dispose();
+    this.sheet?.dispose();
     this.group.removeFromParent();
   }
 }

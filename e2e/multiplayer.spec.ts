@@ -404,13 +404,33 @@ test('pedestrians walk the sidewalks and both players see the same people', asyn
   // Compare both players' pedestrians at one server tick, from snapshots both still hold: read one page after the other, a
   // page a few seconds behind on a busy runner showed people several metres back along their walk (77 of 92 matched).
   type Held = { holdSnapshots(): { oldest: number; latest: number }; releaseSnapshots(): void; pedsAt(tick: number): Ped[] };
-  const spans = await Promise.all([a, b].map((p) => p.evaluate(() => (window as unknown as { __game: Held }).__game.holdSnapshots())));
+  const hold = (p: Page) => p.evaluate(() => (window as unknown as { __game: Held }).__game.holdSnapshots());
+  const release = (p: Page) => p.evaluate(() => (window as unknown as { __game: Held }).__game.releaseSnapshots());
+  const spans = await Promise.all([a, b].map(hold));
+  // A page can run so far behind that the two hold no tick in common (CI: ticks 8817 to 8911 against 8701 to 8795, a page
+  // taking its snapshots four seconds late). The one behind lets go and reads on until it has reached into the other's
+  // held span, then holds again.
+  const behind = spans[0]!.latest < spans[1]!.latest ? 0 : 1;
+  const ahead = spans[1 - behind]!;
+  if (spans[behind]!.latest <= ahead.oldest) {
+    const page = [a, b][behind]!;
+    const target = Math.min(ahead.oldest + 10, ahead.latest);
+    await release(page);
+    await expect
+      .poll(async () => {
+        const s = await hold(page);
+        if (s.latest < target) await release(page);
+        else spans[behind] = s;
+        return s.latest;
+      }, { timeout: 30_000, intervals: [250] })
+      .toBeGreaterThanOrEqual(target);
+  }
   const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
   expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
   const tick = Math.floor((lo + hi) / 2);
   const at = (page: Page) => page.evaluate((t) => (window as unknown as { __game: Held }).__game.pedsAt(t).filter((p) => p.health > 0), tick);
   const [pa, pb] = await Promise.all([at(a), at(b)]);
-  await Promise.all([a, b].map((p) => p.evaluate(() => (window as unknown as { __game: Held }).__game.releaseSnapshots())));
+  await Promise.all([a, b].map(release));
   const shared = pa.filter((p) => pb.some((o) => o.id === p.id && Math.hypot(o.x - p.x, o.z - p.z) < 6));
   expect(shared.length).toBeGreaterThanOrEqual(Math.min(pa.length, pb.length) - 2);
   expect(errors).toEqual([]);
