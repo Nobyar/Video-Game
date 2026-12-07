@@ -124,6 +124,20 @@ export const CAYO_PILAR_ROADS: readonly Road[] = [
   ]),
 ];
 
+/**
+ * The diamond's ramps (pilar-ramps.ts): one each way off and on, either side of the highway, all four coming down to a
+ * short ramp street across the middle avenue. Each runs `join` metres alongside the deck at its height (the gap in the
+ * deck's barriers where traffic changes over), then `descent` metres down to the ground, where its street starts
+ * `street` metres from the avenue. West of the avenue: eastbound off, westbound on; east of it: eastbound on,
+ * westbound off.
+ */
+export const PILAR_RAMP = { join: 35, descent: 200, street: 30 } as const;
+/** The stretches (x) of the deck where the ramps run alongside: the west pair's and the east pair's. */
+export const PILAR_RAMP_JOINS = {
+  west: { from: PILAR_MIDDLE - PILAR_RAMP.street - PILAR_RAMP.descent - PILAR_RAMP.join, to: PILAR_MIDDLE - PILAR_RAMP.street - PILAR_RAMP.descent },
+  east: { from: PILAR_MIDDLE + PILAR_RAMP.street + PILAR_RAMP.descent, to: PILAR_MIDDLE + PILAR_RAMP.street + PILAR_RAMP.descent + PILAR_RAMP.join },
+} as const;
+
 /** The strip under the highway's deck (z), parapet to parapet: the streets cross it, and the camp lives in it. */
 export const UNDER_DECK = { north: CROSSING - 15.05, south: CROSSING + 15.05 } as const;
 
