@@ -1,11 +1,12 @@
 import type { StaticBox } from '../casino/geometry';
 import { islaBusinessStatics } from './isla-businesses';
 import { islaHomeStatics } from './isla-homes';
+import { islaSportsStatics } from './isla-sports';
 
 /**
  * Every solid that Isla Larga's city adds (docs/FORK-ROADMAP.md, line A), gathered in one place so physics adds them
  * with the island's ground: each district's module lists its own.
  */
 export function islaStatics(): StaticBox[] {
-  return [...islaHomeStatics(), ...islaBusinessStatics()];
+  return [...islaHomeStatics(), ...islaBusinessStatics(), ...islaSportsStatics()];
 }
