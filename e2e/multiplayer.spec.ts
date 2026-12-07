@@ -18,7 +18,9 @@ interface GameDebug {
 const game = <T>(page: Page, fn: (g: GameDebug) => T) =>
   page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
-async function join(page: Page, server?: string, timeout = 30_000, extra = ''): Promise<number> {
+// A slow runner (its server perf ticks about 1.7 times as long as a fast one's) took a page past 30 s to its third
+// snapshot, in tests that don't share its server (CI on PR 93): the join waits 45 s.
+async function join(page: Page, server?: string, timeout = 45_000, extra = ''): Promise<number> {
   await page.goto(`http://127.0.0.1:5173/?play&quality=low${server ? `&server=${server}` : ''}${extra}`);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout }).toBeGreaterThan(2);
   return game(page, (g) => g.playerId);
@@ -36,6 +38,8 @@ async function moverFirst(a: Page, b: Page): Promise<[Page, Page]> {
 }
 
 test('two players in a room share one time of day from the room clock', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above) and the checks after them.
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   // B gets a browser of its own, as a second player has a machine of their own. Pages of one browser share its GPU
   // process, and on CI that is a software renderer: B's first frame queued behind every frame A kept drawing, which
@@ -750,7 +754,16 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await game(a, (g) => g.press('KeyE', true));
   await a.waitForTimeout(100);
   await game(a, (g) => g.press('KeyE', false));
-  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving)).toBe(1);
+  // The press goes out with A's next frame and comes back in a snapshot: on a loaded runner (SwiftShader frames, a
+  // stalled server tick) that round trip ran past expect.poll's default 5 s (CI on PR 85), so wait as the walk does.
+  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving), { timeout: 15_000 }).toBe(1).catch(async (e: Error) => {
+    const dbg = await game(a, (g) => {
+      const G = g as unknown as { driving: number; self: { x: number; z: number; vehicle: number }; vehicles: { id: number; x: number; z: number; driver: number; wrecked: boolean }[] };
+      const me = G.self;
+      return JSON.stringify({ driving: G.driving, me: [me.x, me.z, me.vehicle], cars: G.vehicles.filter((v) => Math.hypot(v.x - me.x, v.z - me.z) < 10).map((v) => [v.id, v.x, v.z, v.driver, v.wrecked]) });
+    });
+    throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
+  });
 
   // Hold the throttle until A's own car has gone 12 m (a launch is traction-limited, about
   // 8 m/s², and a slow headless runner steps fewer ticks per wall-clock second).
@@ -814,12 +827,14 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
 });
 
 test('two players with different looks each see the other’s chosen body', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above) and the checks after them.
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   const other = await browser.browserType().launch();
   const b = await (await other.newContext()).newPage();
   // Bodies 1 (a man, the male clip set) and 4 (a woman) of PLAYER_BODIES.
-  const idA = await join(a, undefined, 30_000, '&look=1');
-  const idB = await join(b, undefined, 30_000, '&look=4');
+  const idA = await join(a, undefined, 45_000, '&look=1');
+  const idB = await join(b, undefined, 45_000, '&look=4');
   type Bodies = { bodies(): { id: number; look: number; model: string | null }[] };
   const seen = (page: Page) => game(page, (g) => (g as unknown as Bodies).bodies());
   for (const page of [a, b]) {

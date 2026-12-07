@@ -11,6 +11,7 @@ export * from './net/bounty-codec';
 export * from './bounty';
 export * from './look';
 export * from './physics';
+export * from './physics-workload';
 export * from './vehicle';
 export * from './armor';
 export * from './bus';
