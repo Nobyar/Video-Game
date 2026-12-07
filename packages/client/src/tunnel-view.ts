@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TUNNEL_BORE_OFFSET, TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_TAPERS, TUNNEL_TO_AIRPORT, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
+import { TUNNEL_BORE_OFFSET, TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_SHORE_Z, TUNNEL_TAPERS, TUNNEL_TO_AIRPORT, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
@@ -8,8 +8,8 @@ import { paint } from './rental-shack-view';
  * lines, the retaining walls and median of the open cuts, the walls and roof of the covered tube (they are its outer
  * shell on the seabed too), a headwall over each portal, and a row of ceiling lights down each covered bore. The
  * Mudshark Tunnel also has a green sign with its name over each way in (one more draw, on its site's group). The
- * concrete and road are one vertex-coloured mesh and the lights a second (unlit), so each tunnel (TUNNEL_SITES: the
- * Mudshark Tunnel, the apron underpass) is two draws, hidden past the draw distance from its own bounds. Under the roof the colours are dimmed: no tier lights the inside by itself (the sun has no
+ * concrete is one vertex-coloured mesh, the road a second in the streets' asphalt and the lights a third (unlit), so
+ * each tunnel (TUNNEL_SITES: the Mudshark Tunnel, the apron underpass) is three draws, hidden past the draw distance from its own bounds. Under the roof the colours are dimmed: no tier lights the inside by itself (the sun has no
  * shadows on Low), so the dimming stands in for the roof's shade.
  */
 const ROAD = 0x45464a;
@@ -26,35 +26,37 @@ const LIGHT_EVERY = 3; // points (VIADUCT_STEP apart): a light every 12 m
 
 const dim = (color: number, shade: number): number => new THREE.Color(color).multiplyScalar(shade).getHex();
 
-/** A segment's unit right (right of travel) on the plan, from point k to k + 1. */
-function segmentRight(v: Viaduct, k: number): [number, number] {
-  const [a, b] = [v.points[k]!, v.points[k + 1]!];
-  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-  return [-(b.z - a.z) / len, (b.x - a.x) / len];
-}
-
 /**
- * The right vector at a bore's point k, mitred: along the bisector of its two segments and long enough that an offset
- * of l lands l from both segments' lines. Strips either side of a point then share its edge exactly, so a curve's road
- * and lines have no wedge-shaped slivers between their pieces for the seabed (or the sea) to show through.
+ * The way across the road at point `j` of a bore (right of travel), mitred between the segments either side of it: the
+ * unit bisector, lengthened so an offset along it keeps its distance from both segments' lines. Adjacent strips share
+ * it, so on a curve they meet edge to edge. (Each strip squared off to its own segment left a wedge of nothing between
+ * strips on the outside of every bend and an overlap on the inside: a saw-tooth road edge with the bay showing through.)
  */
-function mitre(v: Viaduct, k: number): [number, number] {
-  const last = v.points.length - 1;
-  const r0 = segmentRight(v, Math.max(0, Math.min(last - 1, k - 1)));
-  const r1 = segmentRight(v, Math.max(0, Math.min(last - 1, k)));
-  const [mx, mz] = [r0[0] + r1[0], r0[1] + r1[1]];
+export function across(v: Viaduct, j: number): [number, number] {
+  const dir = (a: number, b: number): [number, number] | undefined => {
+    const [p, q] = [v.points[a], v.points[b]];
+    if (!p || !q) return undefined;
+    const len = Math.hypot(q.x - p.x, q.z - p.z);
+    return len > 1e-9 ? [(q.x - p.x) / len, (q.z - p.z) / len] : undefined;
+  };
+  const [before, after] = [dir(j - 1, j), dir(j, j + 1)];
+  const [d0, d1] = [before ?? after!, after ?? before!];
+  let [mx, mz] = [d0[0] + d1[0], d0[1] + d1[1]];
   const m = Math.hypot(mx, mz);
-  if (m < 1e-6) return r1;
-  const cos = (mx * r1[0] + mz * r1[1]) / m;
-  return [mx / m / cos, mz / m / cos];
+  // A hairpin's bisector is undefined: fall back to the segment's own way across.
+  if (m < 1e-6) return [-d1[1], d1[0]];
+  [mx, mz] = [mx / m, mz / m];
+  // cos of half the turn; a 4 m step of a 60 m curve turns under 4 degrees, so this is within a thousandth of 1.
+  const k = 1 / Math.max(0.5, mx * d1[0] + mz * d1[1]);
+  return [-mz * k, mx * k];
 }
 
-/** A flat strip along a bore from point i to i + 1, `l0`..`l1` across (right of travel positive), `lift` over its road. */
-function strip(v: Viaduct, i: number, l0: number, l1: number, lift: number, color: number): THREE.BufferGeometry {
+/** One step of a bore's road as a strip from `l0` to `l1` across it (right of travel positive), `lift` over the road. */
+export function strip(v: Viaduct, i: number, l0: number, l1: number, lift: number, color: number): THREE.BufferGeometry {
   const [a, b] = [v.points[i]!, v.points[i + 1]!];
-  const [ra, rb] = [mitre(v, i), mitre(v, i + 1)];
+  const [ra, rb] = [across(v, i), across(v, i + 1)];
   const at = (p: { x: number; z: number; h: number }, r: [number, number], l: number): number[] => [p.x + r[0] * l, p.h + lift, p.z + r[1] * l];
-  // Two triangles facing up: a-left, b-left, b-right and a-left, b-right, a-right (right is +l).
+  // Two triangles: a-left, a-right, b-right and a-left, b-right, b-left (right is +l).
   const quad = [at(a, ra, l0), at(a, ra, l1), at(b, rb, l1), at(a, ra, l0), at(b, rb, l1), at(b, rb, l0)].flat();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(quad, 3));
@@ -69,7 +71,16 @@ function strip(v: Viaduct, i: number, l0: number, l1: number, lift: number, colo
     }
     g.computeVertexNormals();
   }
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2));
+  // Metres along the bore and across it, as the highway's and the streets' asphalt is mapped (set after any flip above).
+  const pos = g.getAttribute('position');
+  const uv: number[] = [];
+  for (let k = 0; k < pos.count; k++) {
+    const atB = Math.hypot(pos.getX(k) - a.x, pos.getZ(k) - a.z) > Math.hypot(pos.getX(k) - b.x, pos.getZ(k) - b.z);
+    const [p, r] = atB ? [b, rb] : [a, ra];
+    const l = (pos.getX(k) - p.x) * r[0] + (pos.getZ(k) - p.z) * r[1];
+    uv.push(v.s[atB ? i + 1 : i]!, l / (r[0] * r[0] + r[1] * r[1]));
+  }
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return paint(g, color);
 }
 
@@ -87,20 +98,13 @@ export function tunnelParts(bores: readonly Viaduct[] = TUNNEL_BORES, cuts: type
   for (const v of bores) {
     for (let i = 0; i + 1 < v.points.length; i++) {
       const section = drawn(v, i);
-      if (!section) {
-        // At street level before the first cut (the mainland's promenade, between avenue 32 and the portal island) the
-        // mouth is paved from the centreline out, so the street runs on into the tunnel over the promenade instead of
-        // stopping at a sidewalk and a lawn (ground-zones.ts leaves no lawn there).
-        if (v.tunnel) out.push(strip(v, i, -TUNNEL_BORE_OFFSET, w, 0.025, ROAD));
-        continue;
-      }
+      if (!section) continue;
       const shade = section === 'covered' ? SHADE : 1;
-      out.push(strip(v, i, -w, w, 0.02, dim(ROAD, shade)));
       for (const l of [-w + 0.35, w - 0.35]) out.push(strip(v, i, l - 0.08, l + 0.08, 0.03, dim(LINE, shade)));
     }
   }
-  // The merge tapers past the airport cut's end, with the bore's edge line carried down each one's long side.
-  if (bores.includes(TUNNEL_TO_AIRPORT)) for (const t of TUNNEL_TAPERS) out.push(...taperParts(t));
+  // The edge lines carried down the merge tapers past the airport cut's end.
+  if (bores.includes(TUNNEL_TO_AIRPORT)) for (const t of TUNNEL_TAPERS) out.push(...taperLine(t));
   const q = new THREE.Quaternion();
   for (const b of tunnelStatics(bores)) {
     const covered = tunnelCutAt(b.x, b.z) < 0;
@@ -133,8 +137,42 @@ export function tunnelParts(bores: readonly Viaduct[] = TUNNEL_BORES, cuts: type
   return out;
 }
 
-/** An upward-facing triangle at height y, whichever way its corners wind, vertex-coloured. */
-function flatTriangle(corners: readonly (readonly [number, number])[], y: number, color: number): THREE.BufferGeometry {
+/**
+ * Each bore's road (non-indexed, with uvs in metres along and across), to merge into one mesh drawn in the streets'
+ * asphalt. `tint` colours it: white in an open cut (the texture as it is), dimmed under the roof. Drawn with no
+ * texture (`plain`), the tint is the old flat road grey.
+ */
+export function tunnelRoad(bores: readonly Viaduct[] = TUNNEL_BORES, plain = false): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const w = TUNNEL_BORE_WIDTH / 2;
+  for (const v of bores) {
+    for (let i = 0; i + 1 < v.points.length; i++) {
+      const section = drawn(v, i);
+      if (!section) {
+        // At street level before the first cut (the mainland's promenade, between avenue 32 and the portal island) the
+        // mouth is paved from the centreline out, so the street runs on into the tunnel over the promenade instead of
+        // stopping at a sidewalk and a lawn (ground-zones.ts leaves no lawn there, block-view.ts breaks the kerb).
+        if (v.tunnel) out.push(strip(v, i, -TUNNEL_BORE_OFFSET, w, 0.025, dim(plain ? ROAD : 0xffffff, 1)));
+        continue;
+      }
+      // The road runs on under the walls' feet: the walls are straight along each run (their colliders), so on a bend
+      // their faces wander a few centimetres either side of the road's true edge.
+      out.push(strip(v, i, -w - TUNNEL_WALL / 2, w + TUNNEL_WALL / 2, 0.02, dim(plain ? ROAD : 0xffffff, section === 'covered' ? SHADE : 1)));
+    }
+  }
+  // The merge tapers past the airport cut's end (mapped in metres on the plan).
+  if (bores.includes(TUNNEL_TO_AIRPORT)) {
+    for (const t of TUNNEL_TAPERS) {
+      // Mapped as the bores are: metres along the road, and across from the bore's line beside it.
+      const line = TUNNEL_SHORE_Z + Math.sign(t[0]![1] - TUNNEL_SHORE_Z) * TUNNEL_BORE_OFFSET;
+      out.push(flatTriangle(t, 0.022, dim(plain ? ROAD : 0xffffff, 1), (x, z) => [x, z - line]));
+    }
+  }
+  return out;
+}
+
+/** An upward-facing triangle at height y, whichever way its corners wind, vertex-coloured (uvs from `mapped`, or none). */
+function flatTriangle(corners: readonly (readonly [number, number])[], y: number, color: number, mapped?: (x: number, z: number) => [number, number]): THREE.BufferGeometry {
   const [a, b, c] = corners as [readonly [number, number], readonly [number, number], readonly [number, number]];
   // Counter-clockwise seen from above (+y up, z south): the cross product's y must be positive.
   const up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0;
@@ -142,21 +180,21 @@ function flatTriangle(corners: readonly (readonly [number, number])[], y: number
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(order.flatMap(([x, z]) => [x, y, z]), 3));
   g.computeVertexNormals();
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(6).fill(0), 2));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(mapped ? order.flatMap(([x, z]) => mapped(x, z)) : new Array(6).fill(0), 2));
   return paint(g, color);
 }
 
-/** A taper's asphalt, and the edge line along its long side (from the bore's outer edge to the road's). */
-function taperParts(t: readonly (readonly [number, number])[]): THREE.BufferGeometry[] {
-  const [outer, , end] = t as [readonly [number, number], readonly [number, number], readonly [number, number]];
+/** The edge line down a taper's long side (from the bore's outer edge to the road's), in from it as the bore's line is. */
+function taperLine(t: readonly (readonly [number, number])[]): THREE.BufferGeometry[] {
+  const [outer, inner, end] = t as [readonly [number, number], readonly [number, number], readonly [number, number]];
   const [dx, dz] = [end[0] - outer[0], end[1] - outer[1]];
   const len = Math.hypot(dx, dz);
-  // In from the edge by the bore's line inset (0.35 m), 0.16 m wide.
   const [nx, nz] = [-dz / len, dx / len];
-  const side = Math.sign((t[1]![1] - outer[1]) * nz + (t[1]![0] - outer[0]) * nx) || 1;
+  // Towards the asphalt (the corner on the road's edge is on that side of the long side).
+  const side = Math.sign((inner[0] - outer[0]) * nx + (inner[1] - outer[1]) * nz) || 1;
   const at = (p: readonly [number, number], l: number): [number, number] => [p[0] + nx * side * l, p[1] + nz * side * l];
-  const line = [at(outer, 0.27), at(end, 0.27), at(end, 0.43), at(outer, 0.43)];
-  return [flatTriangle(t, 0.022, ROAD), flatTriangle([line[0]!, line[1]!, line[2]!], 0.03, LINE), flatTriangle([line[0]!, line[2]!, line[3]!], 0.03, LINE)];
+  const line = [at(outer, 0.27), at(end, 0.27), at(end, 0.43), at(outer, 0.43)] as [number, number][];
+  return [flatTriangle([line[0]!, line[1]!, line[2]!], 0.03, LINE), flatTriangle([line[0]!, line[2]!, line[3]!], 0.03, LINE)];
 }
 
 /** The signs' faces: a quad each, facing the traffic coming in, mapped to the whole sign texture. */
@@ -232,14 +270,25 @@ export class TunnelView {
   private readonly glow = new THREE.MeshBasicNodeMaterial({ color: LIGHT });
   private readonly signs = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0, color: 0xffffff });
   private readonly sheet = signTexture();
+  private readonly road: THREE.Material;
   private readonly reach: number;
   /** One group per tunnel, with its plan bounds. */
   private readonly sites: { group: THREE.Group; box: [number, number, number, number] }[] = [];
   private warm = WARM_FRAMES;
 
   /** Each tunnel is hidden once the camera is `drawDistance` from its plan bounds. */
-  constructor(shadows: boolean, drawDistance: number) {
+  constructor(shadows: boolean, drawDistance: number, asphalt?: THREE.Material) {
     this.reach = drawDistance;
+    // The road is the streets' asphalt, tinted by vertex colour to dim it under the roof; with no kit (a test), flat grey.
+    if (asphalt) {
+      const road = (asphalt as THREE.MeshStandardNodeMaterial).clone();
+      road.vertexColors = true;
+      // The edge lines lie a centimetre over the road in the shell's mesh: push the road back in depth so they win
+      // at any distance (the kit's asphalt is offset the other way, to win over the ground it lies on in the streets).
+      Object.assign(road, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
+      road.name = 'tunnel-road';
+      this.road = road;
+    } else this.road = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     this.group.name = 'tunnels';
     for (const site of TUNNEL_SITES) {
       const group = new THREE.Group();
@@ -253,7 +302,11 @@ export class TunnelView {
       };
       const shell = add(tunnelParts(site.bores, site.cuts), this.shell, 'tunnel-shell');
       shell.castShadow = shadows;
-      shell.receiveShadow = true;
+      // Nothing of a tunnel takes the sun's shadows. Under the roof the dimmed colours are the shade; real shadows on
+      // top darkened it twice wherever the shadow map reached and not beyond, a hard diagonal edge across the road a
+      // few car lengths ahead of whoever drove through.
+      shell.receiveShadow = false;
+      add(tunnelRoad(site.bores, !asphalt), this.road, 'tunnel-road').receiveShadow = false;
       const lights = tunnelLights(site.bores);
       if (lights.length > 0) add(lights, this.glow, 'tunnel-lights');
       // The Mudshark Tunnel's name over each portal (the underpass has no signs).
@@ -286,6 +339,7 @@ export class TunnelView {
   dispose(): void {
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.shell.dispose();
+    this.road.dispose();
     this.glow.dispose();
     this.signs.dispose();
     this.sheet?.dispose();

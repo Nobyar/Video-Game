@@ -30,7 +30,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 3. Businesses. **Built**: 22 shops and offices downtown inside the first grid, built to the sidewalk with glass shopfronts, striped awnings, name boards and up to three floors over them (`shared/world/isla-businesses.ts`, `client/src/isla-businesses-view.ts`).
 4. Sports complex and fields. **Built**: Isla Sports Park south of the grid, with a 90 by 46 m football pitch, its goals and a covered stand, four floodlight masts, two basketball courts, a fenced tennis court and a clubhouse, plus a map marker (`shared/world/isla-sports.ts`, `client/src/isla-sports-view.ts`). The courts are for show; Harbor Key's court keeps the playable game.
 5. Beach furniture: chairs, umbrellas, lifeguard stands. **Built**: 24 umbrella sets on the east and south beaches, knockable like Harbor Key's, and three lifeguard stands (`shared/world/isla-beach.ts`, `client/src/isla-beach-view.ts`).
-6. Beachgoers and lifeguards.
+6. Beachgoers and lifeguards. **Built**: beachgoers chatting in twos or standing with a drink by every third umbrella set, and a lifeguard on each stand's deck. They're posted pedestrians who can be shot, run over or scared, and anyone killed is replaced a minute later (`shared/world/isla-beach-people.ts`, `server/src/isla-beach-people.ts`).
 7. Boardwalk deck and promenade.
 8. Boardwalk casinos (one walk-in on the existing casino floor, the rest facades).
 9. Resorts.
@@ -75,8 +75,22 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 1. Boomer Key, east of the mainland and north of the Isla Larga highway, joined by one road bridge (the Boomer Key Bridge) that carries the mainland's north street out to a turning circle. **Built** (`shared/world/fort-island.ts`).
 2. Fort Boomer: a five-sided brick star fort with its moat, a causeway over the moat to its gate, and its parade ground. **Built** (`shared/world/fort-boomer.ts`, `client/src/fort-view.ts`): five curtains with an arrowhead bastion on every corner and a sentry box on each point, solid walls with one gate, a swimmable moat that follows the star (a `Basin` with a `scarp` on the isle land drives its ground, collider and pool), casemates, guns and a flagstaff.
+3. Two floors and a way up: every curtain but the gate's holds two tiers of casemate rooms, open to the parade ground through arcades, with gun ports in the outer wall and the gun deck on their roof. A stair inside each climbs from the ground floor to a landing on the second floor and on up to the guns, through wells with rails round them. **Built** (`CASEMATE` and `casemateParts` in `shared/world/fort-boomer.ts`).
+4. Furnish and improve the fort: guns in the casemates, barracks, a powder magazine and lanterns. Planned.
+5. Working cannons on the gun deck: a player walks up behind one of the 20 guns (two on each curtain, one on each bastion face), presses the use key to man it, aims it with the view within its arc and fires a cannonball that flies the shells' arc and bursts where it lands, every few seconds; the use key again, or walking off, leaves it. **Built** (`shared/world/fort-guns.ts`, `server/src/fort-guns.ts`, `RocketKind.Cannonball`, `FortGunsMessage`; the barrels are one instanced mesh in `client/src/fort-view.ts`).
 
 Boomer Key is the first natural island on the plateau, where sea life lives: `server/src/marine.ts` rolls sea life's homes against the lands without it, so every animal the same seed placed before stays put.
+
+### F. Cayo Pilar (the mid-bridge island)
+
+The owner's ask of 2026-12-05: an island between the mainland and Isla Larga that the highway passes over and stands on, with beaches, businesses, houses and streets, highway ramps down to it, and a homeless camp under the highway (abandoned cars, burning oil drums, tents, trash, dogs, people in worn clothes: gritty, never a caricature of the people living there).
+
+1. The island, its beaches and streets, the highway lifted 10 m over it on piers (columns with colliders where they stand on its ground), and the airport's drawbridge leaving from its south shore. **Built** (`shared/world/cayo-pilar.ts`; the deck's profile in `isla-highway.ts`). The owner asked for it large: about 700 by up to 570 m (some 25 ha), filling the water between its neighbours, with a 9-avenue, 8-street grid and 560 m of open ground under the deck between the end streets. Only the end streets and the middle avenue pass under the deck (`underpass` roads, so highway traffic doesn't stop at them); the other avenues stop at the frontage streets, leaving the strips beside the deck for the ramps. Zombie rooms draw their spawns from every corner but the island's, so the city's waves don't thin out.
+2. On and off ramps: a diamond at the middle avenue. **Built** (`shared/world/pilar-ramps.ts`): each carriageway has an exit and an entrance, one-lane ramps on their own girders beside the deck (35 m alongside it where its barriers open, `RAMP_OPENINGS` in `isla-highway.ts`, then 200 m down at under 7 %), meeting two short ramp streets that cross the middle avenue at x 646. Their columns have colliders where they stand on ground; the client draws them into the highway's cell meshes (no extra draws).
+3. The camp under the highway, between the piers.
+4. Houses and businesses.
+
+Cayo Pilar stands in the deep off the plateau: `server/src/marine.ts` leaves it out of sea life's seeding lands, like Boomer Key.
 
 ## Lessons from the first attempt (on `fork-before-rebase`)
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hasTunnel, TUNNEL_CUTS, TUNNEL_MOUTH, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, PRIVATE_ISLAND_LANDS, shoreEdges, SWIM_POOLS, basinInner, basinPolygon, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { CAYO_PILAR, CAYO_PILAR_ROADS, hasTunnel, TUNNEL_CUTS, TUNNEL_MOUTH, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge, jetCenterPavement, jetStandMarkings, PRIVATE_ISLAND_LANDS, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST, basinInner, basinPolygon } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -170,7 +170,7 @@ export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
-/** How far past Isla Larga's land a part may reach and still be drawn with the island (its seawall, its beach). */
+/** How far past Isla Larga's (or Cayo Pilar's) land a part may reach and still be drawn with the island (its seawall, its beach). */
 const FAR_MARGIN = 40;
 /** How far past an offshore island's land a part may reach and still be drawn with the island (its beach). */
 const OFFSHORE_MARGIN = 40;
@@ -212,22 +212,27 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const decks = bridgesOf(layout.lands);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => groundRect(x0, x1, z0, z1, y, decks);
   const geometries: THREE.BufferGeometry[] = [];
-  // Isla Larga's ground and streets, out across the crossing, merge into meshes of their own too (drawn with the
-  // streets, not range-limited like an offshore island's): in one with the mainland's they'd share its bounds and be
-  // drawn from everywhere.
-  const isla = layout.lands.includes(ISLA_LARGA) ? ISLA_LARGA : null;
-  const onIsla = (g: THREE.BufferGeometry): boolean => {
-    if (!isla) return false;
+  // Isla Larga's and Cayo Pilar's ground and streets, out across the crossing, merge into meshes of their own: in one
+  // with the mainland's they'd share its bounds and be drawn from everywhere, though mostly far past the camera's reach.
+  const fars = ([[ISLA_LARGA, '-isla'], [CAYO_PILAR, '-pilar']] as const).filter(([l]) => layout.lands.includes(l));
+  const farOf = (g: THREE.BufferGeometry): string => {
+    if (!fars.length) return '';
     g.computeBoundingBox();
     const b = g.boundingBox!;
-    return b.min.x >= isla.west - FAR_MARGIN && b.max.x <= isla.east + FAR_MARGIN && b.min.z >= isla.north - FAR_MARGIN && b.max.z <= isla.south + FAR_MARGIN;
+    const hit = fars.find(([far]) => b.min.x >= far.west - FAR_MARGIN && b.max.x <= far.east + FAR_MARGIN && b.min.z >= far.north - FAR_MARGIN && b.max.z <= far.south + FAR_MARGIN);
+    return hit ? hit[1] : '';
   };
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
-    const away = parts.filter(onFar);
-    const onIslaParts = parts.filter((p) => !away.includes(p) && onIsla(p));
-    const near = parts.filter((p) => !away.includes(p) && !onIslaParts.includes(p));
-    for (const [list, parent, suffix] of [[near, group, ''], [onIslaParts, group, '-isla'], [away, offshore, '-offshore']] as const) {
-      if (!list.length) continue;
+    // An offshore island's parts (Cayo Sereno's) go in the offshore group; the crossing's islands' in meshes of their own.
+    const bySuffix = new Map<string, THREE.BufferGeometry[]>();
+    for (const p of parts) {
+      const suffix = onFar(p) ? '-offshore' : farOf(p);
+      bySuffix.set(suffix, [...(bySuffix.get(suffix) ?? []), p]);
+    }
+    for (const suffix of ['', ...fars.map(([, s]) => s), '-offshore']) {
+      const list = bySuffix.get(suffix);
+      if (!list?.length) continue;
+      const parent = suffix === '-offshore' ? offshore : group;
       const merged = mergeGeometries(list);
       for (const p of list) p.dispose();
       geometries.push(merged);
@@ -254,6 +259,8 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     ...(airport ? cutOut(airportApron(), cuts).map(([w, e, n, s]) => rect(w, e, n, s, 0.01)) : []),
     // Isla Larga's sidewalks: a strip each side of its streets, over the grass.
     ...(isles.length ? ISLA_ROADS.flatMap((r) => islaSidewalks(r).map(([w, e, n, s]) => rect(w, e, n, s, 0.018))) : []),
+    // ...and Cayo Pilar's.
+    ...(layout.lands.includes(CAYO_PILAR) ? CAYO_PILAR_ROADS.flatMap((r) => islaSidewalks(r).map(([w, e, n, s]) => rect(w, e, n, s, 0.018))) : []),
   ], materials.sidewalk, 'sidewalk');
   // Beaches: sand, and the slope walkers wade down into the water (beach-shore.ts).
   const sands = layout.lands.filter((l) => l.kind === 'sand');
@@ -369,7 +376,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
 
 type Rect = [west: number, east: number, north: number, south: number];
 
-/** A sidewalk each side of one of Isla Larga's streets (3 m wide, out to the road's ends). */
+/** A sidewalk each side of one of Isla Larga's or Cayo Pilar's streets (3 m wide, out to the road's ends). */
 function islaSidewalks(r: Road): Rect[] {
   const [a, b] = [r.at - r.width / 2, r.at + r.width / 2];
   const W = 3;
