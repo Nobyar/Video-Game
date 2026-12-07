@@ -88,6 +88,7 @@ import { BaggageLoads } from './baggage';
 import { Market } from './market';
 import { LanternCafe } from './lantern-cafe';
 import { LuceroCrowd } from './club-lucero';
+import { PilarMarch } from './pilar-march';
 import { Basketball } from './basketball';
 import { Volleyball } from './volleyball';
 import { SkatePark } from './skate-park';
@@ -266,6 +267,8 @@ export class Room {
   /** Caffè Lanterna's barista, scooper and customer. */
   readonly cafe: LanternCafe;
   readonly luceroCrowd: LuceroCrowd;
+  /** The march round a block on Cayo Pilar, out while a player is near. */
+  readonly march: PilarMarch;
   readonly clerks: ShopClerks;
   readonly islaBeach: IslaBeachPeople;
   /** Gear players own and wear (the scuba set). */
@@ -611,6 +614,20 @@ export class Room {
       where: (id) => this.peds.partierAt(id),
       isAlive: (id) => this.peds.isAlive(id),
       players: () => this.sim.players.values(),
+    });
+    this.march = new PilarMarch(this.sim, {
+      postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
+      stage: (id, x, z, yaw, speed, act, y) => this.peds.stage(id, x, z, yaw, speed, act, y),
+      hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
+      fright: (id, tick) => this.peds.fright(id, tick),
+      where: (id) => this.peds.partierAt(id),
+      isAlive: (id) => this.peds.isAlive(id),
+      take: (id) => { this.peds.take(id); },
+      players: () => this.sim.players.values(),
+      groundAt: (x, z) => this.sim.physics.roadAt(x, z),
+      spawnCar: (x, z, yaw, follow) => this.traffic.spawnLocal(x, z, yaw, follow),
+      followCar: (id, x, z, yaw) => this.traffic.followLocal(id, x, z, yaw),
+      isCar: (id) => this.traffic.isLocalCar(id),
     });
     this.clerks = new ShopClerks(this.sim, {
       postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
@@ -993,6 +1010,7 @@ export class Room {
     this.volleyball?.step(this.tick);
     this.beachClub?.step(this.tick);
     this.luceroCrowd.step(this.tick);
+    this.march.step(this.tick);
     this.clerks.step(this.tick);
     this.islaBeach.step(this.tick);
     this.skatePark?.step(this.tick);
