@@ -70,9 +70,44 @@ export function airlineHangarBoxes(h: AirlineHangar): StaticBox[] {
   ];
 }
 
+/**
+ * The roof's two pitches as steps to walk on (over the flat slab, under the drawn pitches): HANGAR_ROOF_STEPS strips
+ * each side from the eaves to the ridge, each as high as the drawn roof at its outer edge, so feet never show over it
+ * and every step is one the character takes in its stride.
+ */
+export const HANGAR_ROOF_STEPS = 16;
+/** How far the drawn pitches oversail the walls, and their thickness (client airport-hangars-view.ts). */
+export const HANGAR_EAVES_OUT = 0.8;
+const PITCH = 0.25;
+
+/** The drawn roof's top `d` m in from a side wall's outer face. */
+export function hangarRoofTop(d: number): number {
+  const { width, eave, ridge, roof } = AIRLINE_HANGAR;
+  const rise = ridge - eave - roof;
+  const half = width / 2 + HANGAR_EAVES_OUT;
+  const slope = Math.atan2(rise, half);
+  return eave + roof + 0.1 + PITCH / 2 / Math.cos(slope) + (d + HANGAR_EAVES_OUT) * Math.tan(slope);
+}
+
+/** The top of the `k`th roof step in from a side wall (0 the outermost). */
+export const hangarRoofStep = (k: number): number => hangarRoofTop((k * AIRLINE_HANGAR.width) / 2 / HANGAR_ROOF_STEPS) - 0.02;
+
+/** One hangar's roof steps: from each side wall in to the ridge, outermost first. */
+export function airlineHangarRoofSteps(h: AirlineHangar): StaticBox[] {
+  const { width, north: n, south: s, eave, roof } = AIRLINE_HANGAR;
+  const strip = width / 2 / HANGAR_ROOF_STEPS;
+  const out: StaticBox[] = [];
+  for (let k = 0; k < HANGAR_ROOF_STEPS; k++) {
+    const top = hangarRoofStep(k);
+    const [w0, e0] = [h.x - width / 2 + k * strip, h.x + width / 2 - (k + 1) * strip];
+    out.push(box(w0, w0 + strip, eave + roof, top, n, s), box(e0, e0 + strip, eave + roof, top, n, s));
+  }
+  return out;
+}
+
 /** Every hangar's solids. */
 export function airlineHangarStatics(): StaticBox[] {
-  return AIRPORT_HANGARS.flatMap(airlineHangarBoxes);
+  return AIRPORT_HANGARS.flatMap((h) => [...airlineHangarBoxes(h), ...airlineHangarRoofSteps(h)]);
 }
 
 /** The row's bounds on the ground (for the client's draw range and the tests). */
