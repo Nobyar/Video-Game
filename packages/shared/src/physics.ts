@@ -14,6 +14,7 @@ import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics 
 import { HIGHWAY_DECK, landPierColumns, PIER_COLUMN } from './world/isla-highway';
 import { CAYO_PILAR_NAME } from './world/cayo-pilar';
 import { PILAR_RAMP_VIADUCTS, RAMP_COLUMN, rampColumns } from './world/pilar-ramps';
+import { campStatics } from './world/pilar-camp';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
@@ -347,6 +348,11 @@ export class PhysicsWorld {
     // The highway's pier columns on Cayo Pilar's ground (isla-highway.ts), from under the ground up to the girder.
     if (this.viaducts.viaducts.some((v) => v.id === HIGHWAY_DECK.id) && layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
       for (const c of landPierColumns()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(PIER_COLUMN.x / 2, (c.top + 1) / 2, PIER_COLUMN.z / 2).setTranslation(c.x, (c.top - 1) / 2, c.z));
+      // The camp under it (pilar-camp.ts): its tents, drums, cars and the bigger things people keep.
+      for (const b of campStatics()) {
+        const half = Math.sin(b.yaw / 2);
+        this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: half, z: 0, w: Math.cos(b.yaw / 2) }));
+      }
     }
     // ...and its ramps' columns (pilar-ramps.ts), where they stand on the ground.
     for (const v of this.viaducts.viaducts.filter((q) => PILAR_RAMP_VIADUCTS.includes(q))) {

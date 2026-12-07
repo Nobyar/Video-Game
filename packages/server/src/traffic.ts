@@ -161,6 +161,8 @@ const HIGHWAY_FORGET = 700;
 const HIGHWAY_SPAWN_AWAY = 170;
 /** A highway car that has driven off the highway into a town is retired once no player is this close (m): out of sight. */
 const HIGHWAY_OFF_FORGET = 120;
+/** Cars spawnLocal put on a far street are cleared once this far from every player (m). */
+const LOCAL_FORGET = 300;
 /**
  * The Mudshark Tunnel's cars (tunnelTraffic): a player at a portal (within TUNNEL_NEAR of its mouth, down in its cut or
  * by it, which is well out of the city's streets) brings them, made under the roof in the bore heading out towards them, at least
@@ -595,7 +597,73 @@ export class Traffic {
     if (v) v.horn = false;
   }
 
+  /**
+   * Cars put on streets the city's traffic never drives (Cayo Pilar's march: spawnLocal), counted apart from the city's
+   * so its own count isn't eaten, and cleared once more than LOCAL_FORGET from every player.
+   */
+  private readonly localCars = new Set<number>();
+
+  /**
+   * A car on the street lane through (x, z) heading about `yaw`, out of every player's sight (SPAWN_OUT_OF_VIEW). It
+   * drives on like any traffic car from there. Returns its id, or 0 when there's no such lane or the spot isn't clear.
+   */
+  spawnLocal(x: number, z: number, yaw: number, follow?: { x: number; z: number; yaw: number }): number {
+    if (this.count <= 0) return 0;
+    const at = this.streetLane(x, z, yaw);
+    if (!at) return 0;
+    const id = this.spawn(at.lane, at.along, false, SPAWN_OUT_OF_VIEW);
+    if (!id) return 0;
+    this.localCars.add(id);
+    if (follow) this.followLocal(id, follow.x, follow.z, follow.yaw);
+    return id;
+  }
+
+  /** Sends a car from spawnLocal on toward the street lane through (x, z) heading about `yaw` (it turns that way at junctions). */
+  followLocal(id: number, x: number, z: number, yaw: number): void {
+    if (!this.localCars.has(id)) return;
+    const at = this.streetLane(x, z, yaw);
+    if (at) this.setGoal(id, at.lane.id);
+  }
+
+  /** The routable street lane (not the highway's) through (x, z), within 4 m, heading within 0.4 rad of `yaw`, and how far along it the spot is. */
+  private streetLane(x: number, z: number, yaw: number): { lane: Lane; along: number } | null {
+    let best: Lane | null = null;
+    let bestOff = 4;
+    let bestAlong = 0;
+    for (const lane of this.lanes) {
+      if (lane.highway || !this.routable[lane.id]) continue;
+      let turn = lane.yaw - yaw;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      if (Math.abs(turn) > 0.4) continue;
+      const along = (x - lane.ax) * lane.dx + (z - lane.az) * lane.dz;
+      if (along < 4 || along > lane.length - 4) continue;
+      const off = Math.abs((x - lane.ax) * -lane.dz + (z - lane.az) * lane.dx);
+      if (off < bestOff) {
+        best = lane;
+        bestOff = off;
+        bestAlong = along;
+      }
+    }
+    return best ? { lane: best, along: bestAlong } : null;
+  }
+
+  /** Whether a car from spawnLocal is still driven by traffic. */
+  isLocalCar(id: number): boolean {
+    return this.localCars.has(id) && this.drivers.has(id);
+  }
+
+  /** Forgets local cars traffic no longer drives, and clears those far from everyone. */
+  private localTraffic(tick: number): void {
+    if (tick % 15 !== 0 || !this.localCars.size) return;
+    for (const id of [...this.localCars]) {
+      const v = this.sim.vehicles.get(id);
+      if (!v || !this.drivers.has(id)) this.localCars.delete(id);
+      else if (this.nearestPlayer(v.x, v.z) > LOCAL_FORGET) this.remove(id);
+    }
+  }
+
   private remove(id: number): void {
+    this.localCars.delete(id);
     this.drivers.delete(id);
     this.blocked.delete(id);
     this.heldUp.delete(id);
@@ -640,8 +708,9 @@ export class Traffic {
     }
     this.clearUp(tick);
     this.highwayTraffic(tick);
+    this.localTraffic(tick);
     // Keep the grid topped up, out of everyone's sight: mid-block and well away from every player.
-    if (this.drivers.size - this.highwayCars < this.count && this.spawnLanes.length && tick % 15 === 0) {
+    if (this.drivers.size - this.highwayCars - this.localCars.size < this.count && this.spawnLanes.length && tick % 15 === 0) {
       const lane = this.spawnLanes[this.rng.int(0, this.spawnLanes.length)]!;
       this.spawn(lane, 4 + this.rng.next() * (lane.length - 8), false, SPAWN_OUT_OF_VIEW);
     }
