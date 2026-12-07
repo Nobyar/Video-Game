@@ -8,8 +8,13 @@ const car = CRASH_CAR;
 /** Metres along the run in: how far ahead of itself the car aims, and how far short of the gap it backs out to for another go. */
 const LOOK_AHEAD = 8;
 const BACK_OUT = 9;
-/** Longest the bot waits for the run in to clear before going anyway (seconds): the server perf gives it 20 s in all. */
+/**
+ * Longest the bot waits for the run in to clear before going anyway (seconds): the server perf gives it 20 s in all.
+ * MAX_WAIT for cars driving at the crossing, LANE_WAIT for a car standing in the run in itself, which going anyway
+ * rams into the gap by the café: wedged against its face, it blocked every run after (soak on PR 92, 2026-12-07).
+ */
 const MAX_WAIT = 6;
+const LANE_WAIT = 14;
 /** How far short of SWING the bot waits, so it reaches the turn at speed (metres). */
 const STAGE = 16;
 /**
@@ -80,7 +85,7 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
       // gap by the café, where the bot then sat stuck behind it for the rest of the run (soak and server perf, 2026-12-02).
       const blocked = phase === 'drive' && leg === 0 && runInBlocked(vehicles, me.vehicle);
       if (blocked && waitingSince < 0) waitingSince = t;
-      const hold = blocked && t - waitingSince < MAX_WAIT;
+      const hold = !!blocked && t - waitingSince < (blocked === 'lane' ? LANE_WAIT : MAX_WAIT);
       if (!blocked) waitingSince = -1;
       if (phase === 'drive' && leg === 0 && !hold && Math.hypot(me.x - SWING.x, me.z - SWING.z) < 4) leg = 1;
       // On the run in, aim at the point LOOK_AHEAD along the line from wherever the car is, so it settles onto the line.
