@@ -5,6 +5,7 @@ import { CITY } from './city';
 import { sides } from './kit-plan';
 import { SIDEWALK } from './mainland';
 import { PILAR_BUILDINGS, PILAR_RESERVED } from './pilar-buildings';
+import { EPHUE_BANK_FOOTPRINT } from '../bank/sites';
 
 const rect = (b: { x: number; z: number; w: number; d: number }) => ({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 });
 
@@ -63,6 +64,11 @@ describe("Cayo Pilar's buildings", () => {
       expect(r.z1 < UNDER_DECK.north || r.z0 > UNDER_DECK.south, b.id).toBe(true);
       for (const v of PILAR_RESERVED) expect(r.x0 < v.east && r.x1 > v.west && r.z0 < v.south && r.z1 > v.north, b.id).toBe(false);
     }
+  });
+
+  it("keep the lot that Ephue Bank stands on: the bank's footprint is inside it", () => {
+    const r = rect(EPHUE_BANK_FOOTPRINT);
+    expect(PILAR_RESERVED.some((v) => r.x0 >= v.west && r.x1 <= v.east && r.z0 >= v.north && r.z1 <= v.south)).toBe(true);
   });
 
   it('keep low under the airliners’ approach over the south-east lobe', () => {
