@@ -20,8 +20,11 @@ import { DEEP_WRECK_SITE } from '../water';
 import type { BlockLayout, Land } from './block';
 import { RENTAL_DESK } from './city';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './isla-larga';
-import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
+import { ISLA_PITCH } from './isla-sports';
+import { FORT_ISLAND, FORT_NAME } from './fort-island';
+import { FORT_CENTRE } from './fort-boomer';
 import { CAYO_PILAR, PILAR_MIDDLE, PILAR_ST_SOUTH } from './cayo-pilar';
+import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from './private-island';
 import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -164,9 +167,13 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   // The airport's private side (private-aviation.ts): the jet centre south of the runway, where the private jets park.
   if (lands.some((l) => l.name === AIRPORT_ISLAND.name)) out.push({ id: 'jet-center', kind: PoiKind.Airport, name: JET_CENTER.name, note: 'private jets, south of the runway', x: (JET_CENTER.west + JET_CENTER.east) / 2, z: (JET_CENTER.north + JET_CENTER.south) / 2 });
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-larga', kind: PoiKind.Town, name: 'Isla Larga', note: 'over the bridge from the bayfront', x: (ISLA_LARGA.west + ISLA_LARGA.east) / 2, z: (ISLA_LARGA.north + ISLA_LARGA.south) / 2 });
+  // Isla Larga's sports park, south of the grid (isla-sports.ts).
+  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-sports', kind: PoiKind.Park, name: 'Isla Sports Park', note: 'football, basketball, tennis', x: (ISLA_PITCH.west + ISLA_PITCH.east) / 2, z: (ISLA_PITCH.north + ISLA_PITCH.south) / 2 });
   // Cayo Pilar (cayo-pilar.ts): the island under the highway half way across, reached down its ramps.
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'cayo-pilar', kind: PoiKind.Town, name: CAYO_PILAR.name, note: 'under the highway, half way to Isla Larga', x: PILAR_MIDDLE - 33, z: PILAR_ST_SOUTH - 25 });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
+  // Cayo Sereno (private-island.ts): the private resort island off the reef wall, no bridge.
+  if (lands.some((l) => l.name === PRIVATE_ISLAND.name)) out.push({ id: 'private-island', kind: PoiKind.Town, name: PRIVATE_ISLAND.name, note: 'private island: boat only', x: PRIVATE_ISLAND_CENTRE.x, z: PRIVATE_ISLAND_CENTRE.z });
   return out;
 }

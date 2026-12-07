@@ -31,6 +31,7 @@ interface GameDebug {
   cash: number;
   fishMarket: { bag: unknown[] };
   fishing: { state: { phase: number; fight: Fight | null } | null; ready: boolean; prompt: string; banner: string; anglers: number[]; rodTip: number[] | null };
+  gear: { desk: { button: { item: string } | null } | null };
   press(code: string, down: boolean): void;
 }
 
@@ -56,23 +57,33 @@ test('an angler buys a rod, casts off the jetty, fights a fish in and is paid; a
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   const [aId] = await Promise.all([join(a), join(b)]);
 
-  // The dive desk offers the scuba set first, then the diver scooter, then the rod: U buys each.
+  // The dive desk offers the scuba set first, then the diver scooter, then the rod: U buys each. U buys whatever the
+  // desk offers when it's pressed, and the offer moves on only once the gear message and a frame have caught up with
+  // the purchase, which on a loaded runner is after the cash in the snapshot: wait for each offer before pressing (CI:
+  // a second U bought the scuba set again, refused, and the cash stayed at 700).
+  const offered = (item: string) => expect.poll(() => game(a, (g) => g.gear.desk?.button?.item ?? null)).toBe(item);
+  await offered('scuba');
   await a.keyboard.press('KeyU');
   await expect.poll(() => game(a, (g) => g.cash)).toBe(700);
+  await offered('scooter');
   await a.keyboard.press('KeyU');
   await expect.poll(() => game(a, (g) => g.cash)).toBe(100);
+  await offered('rod');
   await a.keyboard.press('KeyU');
   await expect.poll(() => game(a, (g) => g.fishing.ready)).toBe(true);
   expect(await game(a, (g) => g.cash)).toBe(0);
   await expect.poll(() => game(a, (g) => g.fishing.prompt)).toMatch(/to cast/);
 
   // Cast, wait for a strike, set the hook and play the fish (reel unless it runs or the line is near breaking). A fish lost
-  // to a snapped line (the angler here reacts a round trip late) is cast for again.
+  // to a snapped line (the angler here reacts a round trip late) is cast for again; a missed strike leaves the line out,
+  // and the next attempt waits on with it without pressing (holding Fire with the line out reels it back in).
   const cash = await game(a, (g) => g.cash);
-  for (let attempt = 0; attempt < 3 && !/\+\$/.test(await game(a, (g) => g.fishing.banner)); attempt++) {
-    await game(a, (g) => g.press('Mouse0', true));
-    await a.waitForTimeout(1500);
-    await game(a, (g) => g.press('Mouse0', false));
+  for (let attempt = 0; attempt < 5 && !/\+\$/.test(await game(a, (g) => g.fishing.banner)); attempt++) {
+    if ((await game(a, (g) => g.fishing.state?.phase ?? 0)) === 0) {
+      await game(a, (g) => g.press('Mouse0', true));
+      await a.waitForTimeout(1500);
+      await game(a, (g) => g.press('Mouse0', false));
+    }
     await expect.poll(() => game(a, (g) => g.fishing.prompt)).toMatch(/Waiting for a bite/);
     await expect.poll(() => game(a, (g) => g.fishing.rodTip !== null)).toBe(true);
     // The other player sees the angler with a rod and a line out.
@@ -93,7 +104,9 @@ test('an angler buys a rod, casts off the jetty, fights a fish in and is paid; a
         g.press('Mouse0', s.phase === STRIKE_ || (!!f && !f.running && !f.warning && f.tension < 0.8));
       }, 33);
     });
-    await expect.poll(() => game(a, (g) => g.fishing.state?.phase), { timeout: 150_000, intervals: [250] }).toBe(0);
+    // Landed or lost (back to idle), or the strike was missed (a slow page sets the hook too late: the server says
+    // "Too slow" and the line stays out, waiting for the next bite, so the next attempt waits on with it).
+    await expect.poll(() => game(a, (g) => g.fishing.state?.phase ?? 0), { timeout: 150_000, intervals: [250] }).toBeLessThan(STRIKE);
     await a.waitForTimeout(500);
   }
   await expect.poll(() => game(a, (g) => g.fishing.banner), { timeout: 5_000 }).toMatch(/cm · .* kg · \+\$/);
