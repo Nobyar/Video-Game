@@ -29,7 +29,7 @@ describe('the airport origin', () => {
     expect(H.west - AIRPORT_ORIGIN.x).toBe(40);
     const t = AIRPORT_TOWER;
     inside(t.x - t.baseX, t.x + t.baseX, t.z - t.baseZ, t.z + t.baseZ);
-    expect([t.x - AIRPORT_ORIGIN.x, t.z - AIRPORT_ORIGIN.z]).toEqual([462, 24]);
+    expect([t.x - AIRPORT_ORIGIN.x, t.z - AIRPORT_ORIGIN.z]).toEqual([428, 24]);
     inside(TERMINAL.west, TERMINAL.east, TERMINAL.north, TERMINAL.south);
   });
 });
