@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { beachPalmPoses, BEACH_STATICS, CITY, palmPoses, signalPoses, CLUB_DECK, COURT, HARBOR_BEACH, MAINLAND, SKATE_PARK, VOLLEY_COURT, type BlockLayout } from '@game/shared';
 import * as THREE from 'three/webgpu';
-import { palmSets } from './props';
+import { palmSets, signalsDrawn } from './props';
 
 const inside = (l: BlockLayout, x: number, z: number) => l.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2);
 const onRoad = (l: BlockLayout, x: number, z: number) => l.roads.some((r) => Math.abs((r.axis === 'ns' ? x : z) - r.at) < r.width / 2);
@@ -86,5 +86,19 @@ describe('palmSets', () => {
     const out = { near: [] as number[], far: [] as number[], distant: [] as number[] };
     const row = [palm(0, -10), palm(0, -40), palm(0, -90), palm(0, -150)];
     expect(palmSets(row, new THREE.Vector3(), 130, 32, true, ahead, out, 60)).toEqual({ near: [0], far: [1], distant: [2] });
+  });
+
+  it('Low: draws only the signals in range and in view, in their order', () => {
+    const at = signalPoses(MAINLAND).map((p) => ({ x: p.x, y: 0, z: p.z }));
+    const all = signalsDrawn(at, { x: 0, z: 0 }, Infinity, () => true);
+    expect(all.length).toBe(at.length);
+    const near = signalsDrawn(at, { x: 0, z: 0 }, 60, () => true);
+    expect(near.length).toBeGreaterThan(0);
+    expect(near.length).toBeLessThan(at.length);
+    for (const i of near) expect(Math.hypot(at[i]!.x, at[i]!.z)).toBeLessThanOrEqual(60);
+    expect([...near].sort((a, b) => a - b)).toEqual(near);
+    // In view: only those the test passes (here, north of the eye).
+    const ahead = signalsDrawn(at, { x: 0, z: 0 }, 130, (p) => p.z < 0);
+    expect(ahead.every((i) => at[i]!.z < 0)).toBe(true);
   });
 });

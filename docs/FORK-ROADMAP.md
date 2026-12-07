@@ -25,8 +25,8 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 ### A. Isla Larga city
 
-1. Neighbourhood streets off the highway's boulevard, past the first grid.
-2. Homes.
+1. Neighbourhood streets off the highway's boulevard, past the first grid. **Built**: a west avenue near the shore (x 4640), the grid's streets carried west to it, and a north street (z -120) closing the avenues' far ends (`ISLA_ROADS` in `shared/world/isla-larga.ts`). The south is left for the sports fields and the east shore for the boardwalk.
+2. Homes. **Built**: 34 detached stucco houses of one or two storeys, hip or flat roofs, on lots cut along the neighbourhood streets clear of the beach and of downtown, the sports fields, the east shore and the highway's landing (`shared/world/isla-homes.ts`, `isla-districts.ts`, `client/src/isla-homes-view.ts`).
 3. Businesses.
 4. Sports complex and fields.
 5. Beach furniture: chairs, umbrellas, lifeguard stands.
@@ -45,14 +45,17 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 1. Air traffic control tower. **Built** (`shared/world/airport-tower.ts`, `client/src/airport-tower-view.ts`).
 2. Four airline hangars with their names and logos: Shiett Airlines, Deport Air, Divided Airlines, Unamerican Airlines. The logos are original marks, not copies of any real carrier's. **Built** (`shared/world/airport-hangars.ts`, `client/src/airport-hangars-view.ts`).
 3. Terminal building with gates out to the apron. **Built** (`shared/world/airport-terminal.ts`, `client/src/airport-terminal-view.ts`).
-4. Car park with parked cars and buses.
-5. Planting round the terminal and roads.
+4. Car park with parked cars and buses. **Built** (`shared/world/airport-car-park.ts`).
+5. Planting round the terminal and roads. **Built** with the car park: a hedged garden bed and the terminal's planters; the kerb palms come with the roads.
 6. Mudshark Tunnel: an underwater road tunnel from the airport back to the city's roads, with a green highway sign reading "Mudshark Tunnel" over each portal. The viaduct system (`shared/viaduct.ts`) already carries a road at any height, so the tunnel's road can be a viaduct that dips under the seabed; what it adds is a portal cut in the ground at each end, a dry volume the sea and swimming leave alone, and the tube itself. Split it: route and road, portals and dry volume, tube and signs. **Built in the world:** `shared/world/mudshark-tunnel.ts` has the route (street 61 / avenue 32 east onto a portal island, down a 7 % cut, along the seabed under the airport's west edge, and up a cut on its south shore to a kerb road), the colliders and the dry volume; `client/src/tunnel-view.ts` draws it. Signs over the portals and traffic are still to do.
 7. Traffic through the tunnel.
+8. Private jet centre (Bayside Jet Center) on the runway's south side: apron, five stands and a taxiway link onto the runway (`shared/world/private-aviation.ts`). Kept north of z 420, clear of the Mudshark Tunnel's south-shore cut.
+9. The jet centre's lounge and private hangar.
+10. Small private jets parked on the stands that players can fly: no hover and no weapons, slower than the F-35B, a pilot and passengers.
 
 ### C. Private island (boat only)
 
-1. Land, beaches and shoreline, with no bridge; map marker.
+1. Land, beaches and shoreline, with no bridge; map marker. **Built**: Cayo Sereno, an isle off the east reef wall, x 330..476, z -534..-406, about 250 m east of East Quay (`shared/world/private-island.ts`). A cave mouth on its west side (C14) means a new branch of the caves running east under the plateau to the wall facing it.
 2. Residents' docks with moored boats and jet skis.
 3. Cart paths.
 4. Golf cart (a new drivable vehicle) and its garage.
