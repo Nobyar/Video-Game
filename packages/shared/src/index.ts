@@ -87,6 +87,7 @@ export * from './world/ground-zones';
 export * from './world/surface';
 export * from './world/trees';
 export * from './world/dock-ladders';
+export * from './world/building-ladders';
 export * from './heat';
 export * from './economy';
 export * from './accounts';
