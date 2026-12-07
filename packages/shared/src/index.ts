@@ -13,6 +13,8 @@ export * from './look';
 export * from './physics';
 export * from './vehicle';
 export * from './armor';
+export * from './bus';
+export * from './baggage-truck';
 export * from './tank';
 export * from './himars';
 export * from './tumble';
