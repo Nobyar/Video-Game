@@ -275,7 +275,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       };
       // Table changes go out at once (they are events, not a stream); costs nothing when nobody is inside.
       room.casino.flush(sendEvent);
-      room.bank.flush(room.players.keys(), sendEvent);
+      for (const bank of room.banks) bank.flush(room.players.keys(), sendEvent);
       room.truck?.flush(sendEvent);
       room.fortGuns?.flush(room.players.keys(), room.tick, sendEvent);
       room.market.flush(room.players.keys(), sendEvent);
@@ -381,7 +381,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         const message = decode(data instanceof ArrayBuffer ? data : new Uint8Array(data as Buffer));
         if (message.type === MessageType.Input) room.receiveInputs(id, message.inputs);
         else if (message.type === MessageType.CasinoAction) room.casino.action(id, message.action, message.arg, room.tick);
-        else if (message.type === MessageType.BankAction) room.bank.action(id, message.action, message.item, room.tick);
+        else if (message.type === MessageType.BankAction) room.banks[message.site]?.action(id, message.action, message.item, room.tick);
         else if (message.type === MessageType.TruckAction) room.truck?.action(id, message.action, room.tick);
         else if (message.type === MessageType.EstateAction) room.estates.action(id, message.item, room.tick);
         else if (message.type === MessageType.MarketAction) room.market.action(id, message.action, message.stall, message.item);
