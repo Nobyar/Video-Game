@@ -222,7 +222,7 @@ export function coastNormals(ring: readonly (readonly [number, number])[]): [num
 
 /**
  * A natural island (a land with an `outline`): its beach swept all the way round the coast, a band of dry sand inland
- * of it, and the grass inside that, at street level. Returns the sand parts (for `shoreMaterial`) and the grass.
+ * of it, and the grass inside that, at street level, open over `holes`. Returns the sand parts (for `shoreMaterial`) and the grass.
  */
 export function isleParts(l: Land, holes: readonly (readonly [number, number])[][] = []): { sand: THREE.BufferGeometry[]; grass: THREE.BufferGeometry[] } {
   const ring = l.outline!;

@@ -6,7 +6,7 @@ import { rampSurface } from './world/stunts';
 import { dentPull, dentSpeedScale } from './dents';
 import { axleGrip, FLAT_DRAG, FLAT_PULL, FLAT_DRAG_PACE, FLAT_TOP_SPEED, flatCount, sideFlats } from './tyres';
 import { carTilt, WATER_LEVEL } from './water';
-import { tunnelDryAt } from './world/mudshark-tunnel';
+import { dryAt } from './world/dry';
 import { isShowroomCar } from './casino/terrace';
 import { HUMVEE, HUMVEE_SPEC, isHumvee, isTank, TANK, TANK_SPEC, type LandShape } from './armor';
 import { BUS, BUS_SPEC, isBus } from './bus';
@@ -756,7 +756,7 @@ export function settle(v: VehicleState, physics: PhysicsWorld, dt: number, x0: n
   const level = v.y;
   let g = physics.carGround(v.x, v.z, level).y;
   // Inside the Mudshark Tunnel the sea is kept out: no floating, no sinking, however far under the water the road is.
-  const sea = physics.tunnel && tunnelDryAt(v.x, g + 0.1, v.z) ? -Infinity : WATER_LEVEL;
+  const sea = physics.dryAt(v.x, g + 0.1, v.z) ? -Infinity : WATER_LEVEL;
   const air = v.vy !== undefined;
   // Climbing as the deck does where the car was (bridges); elsewhere it simply follows the ground.
   const climb = air ? undefined : climbRate(physics, v.y, x0, z0, v.x - x0, v.z - z0, dt);
@@ -807,7 +807,7 @@ export function settle(v: VehicleState, physics: PhysicsWorld, dt: number, x0: n
 }
 
 /** Whether a car's roof is under the water: nobody stays at the wheel (not in the Mudshark Tunnel, which is dry). */
-export const carSubmerged = (v: VehicleState): boolean => v.y + CAR_ROOF < WATER_LEVEL && !tunnelDryAt(v.x, v.y + 0.1, v.z);
+export const carSubmerged = (v: VehicleState): boolean => v.y + CAR_ROOF < WATER_LEVEL && !dryAt(v.x, v.y + 0.1, v.z);
 
 /** One dynamics substep: tyre forces, the friction circles, assists, then the chassis moves. Returns the wheelspin, 0..1. */
 function integrate(

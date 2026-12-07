@@ -26,6 +26,7 @@ import { WALK_IN } from './isla-restaurants';
 import { COURTYARD_CENTRE, COURTYARD_NAME } from './isla-courtyard';
 import { STAGE_DECK, STAGE_NAME } from './isla-stage';
 import { ISLA_BARS } from './isla-bars';
+import { ISLA_SEWER_NAME, SEWER_CUT } from './isla-sewer';
 import { ISLA_MARINA_LANDS, ISLA_MARINA_NAME, ISLA_MARINA_SPINE } from './isla-marina';
 import { FORT_ISLAND, FORT_NAME } from './fort-island';
 import { FORT_CENTRE } from './fort-boomer';
@@ -186,6 +187,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-bars', kind: PoiKind.Club, name: ISLA_BARS[0]!.name, note: 'beach bar below the boardwalk; two more along the shore', x: ISLA_BARS[0]!.x, z: ISLA_BARS[0]!.z });
   // Puerto Isla, the marina off Isla Larga's west shore (isla-marina.ts).
   if (lands.includes(ISLA_MARINA_LANDS[0]!)) out.push({ id: 'puerto-isla', kind: PoiKind.Marina, name: ISLA_MARINA_NAME, note: 'marina off the west shore, north of the highway', x: (ISLA_MARINA_SPINE.west + ISLA_MARINA_SPINE.east) / 2, z: (ISLA_MARINA_SPINE.north + ISLA_MARINA_SPINE.south) / 2 });
+  // The storm drain's mouth south of Isla Larga's boulevard, and the sewer under the shore avenue (isla-sewer.ts).
+  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-storm-drain', kind: PoiKind.Park, name: ISLA_SEWER_NAME, note: 'tunnel mouth by the highway landing; the sewer runs under the shore avenue', x: (SEWER_CUT.west + SEWER_CUT.east) / 2, z: (SEWER_CUT.north + SEWER_CUT.south) / 2 });
   // Cayo Pilar (cayo-pilar.ts): the island under the highway half way across, reached down its ramps.
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'cayo-pilar', kind: PoiKind.Town, name: CAYO_PILAR.name, note: 'under the highway, half way to Isla Larga', x: PILAR_MIDDLE - 33, z: PILAR_ST_SOUTH - 25 });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
