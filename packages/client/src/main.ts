@@ -1401,40 +1401,46 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const underwater = new Underwater(layout.lands, underwaterQuality(profile.tier, profile.water.refraction), haveAssets ? assets : null);
   world.scene.add(underwater.group);
   world.scene.fog = underwater.fog;
+  // Everything growing or living on the seabed, under one group: hidden while the camera is inside the Mudshark Tunnel,
+  // whose roof lies on the seabed (sea grass and critters planted round it would show through the ceiling).
+  const seabedGroup = new THREE.Group();
+  seabedGroup.name = 'seabed life';
+  disposers.push(() => seabedGroup.removeFromParent());
+  world.scene.add(seabedGroup);
   // The reefs (coral heads, sea fans, sponges, the wreck) and the sea grass meadows: drawn only under water or low over it.
   const reefs = new ReefView(haveAssets ? assets : null, layout.lands, reefQuality(profile.tier, profile.water.refraction));
-  world.scene.add(reefs.group);
+  seabedGroup.add(reefs.group);
   const seagrass = new Seagrass(layout.lands, grassQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seagrass.group);
+  seabedGroup.add(seagrass.group);
   // Sea fans, rods and sponges on the rock outcrops across the open floor between the reefs, and along the reef wall's ledges.
   const outcropLife = new SeabedGrowth([...seabedOutcrops(layout.lands).growth, ...wallGrowth(), ...archGrowth(), ...debrisGrowth(layout.lands)], growthQuality(profile.tier, profile.water.refraction));
-  world.scene.add(outcropLife.group);
+  seabedGroup.add(outcropLife.group);
   // The anemone and sponge gardens along the swims out to the dive sites.
   const gardens = new GardensView(layout.lands, haveAssets ? assets : null, gardensQuality(profile.tier));
-  world.scene.add(gardens.group);
+  seabedGroup.add(gardens.group);
   // The big shipwreck on the deep floor north of Lantern Point (built and loaded only once the camera nears it).
   const shipwreck = new ShipwreckView(haveAssets ? assets : null, wreckQuality(profile.tier, profile.water.refraction), profile.tier);
-  world.scene.add(shipwreck.group);
+  seabedGroup.add(shipwreck.group);
   const reefLife = new AmbientFish(layout.lands, profile.tier === 'low' ? 0.5 : 1, profile.tier === 'low' ? 30 : 45, wreckSchools());
-  world.scene.add(reefLife.group);
+  seabedGroup.add(reefLife.group);
   // Crabs, lobsters, hermit crabs, stars, urchins, sea cucumbers and loggerhead turtles on and round the wreck and the reefs.
   const seabedLife = new SeabedLife(haveAssets ? assets : null, layout.lands, critterQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seabedLife.group);
+  seabedGroup.add(seabedLife.group);
   const morays = new MorayView(layout.lands, morayQuality(profile.tier, profile.water.refraction));
-  world.scene.add(morays.group);
+  seabedGroup.add(morays.group);
   const octos = new OctopusView(layout.lands, octoQuality(profile.tier, profile.water.refraction));
-  world.scene.add(octos.group);
+  seabedGroup.add(octos.group);
   const groupers = new GoliathView(layout.lands, goliathQuality(profile.tier, profile.water.refraction));
-  world.scene.add(groupers.group);
+  seabedGroup.add(groupers.group);
   // Giant mantas, spotted eagle rays and southern stingrays (built in code, nothing to download).
   const seaRays = new SeaRays(layout.lands, rayQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seaRays.group);
+  seabedGroup.add(seaRays.group);
   // Moon jelly blooms and sea nettles (built in code, nothing to download).
   const seaJellies = new SeaJellies(layout.lands, jellyQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seaJellies.group);
+  seabedGroup.add(seaJellies.group);
   // The whale shark on its long circuit through the deep (drawn only when a diver is near it; the sculpted body downloads then).
   const whaleShark = new WhaleSharkView(whaleSharkRange(profile.tier), assets);
-  world.scene.add(whaleShark.group);
+  seabedGroup.add(whaleShark.group);
   const wetness = new Wetness();
   const boatPoses: VehicleSnapshot[] = [];
   /** The boats as drawn: the snapshot's, with any screenshot override (debug.boatPose) on top. */
@@ -5168,6 +5174,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       lit.sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
       diveLights.update(mine, lit);
     }
+    seabedGroup.visible = !underwater.inTunnel;
     reefs.update(camera);
     shipwreck.update(camera);
     seagrass.update(camera);
@@ -5200,7 +5207,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // over from the plain one the water refracts; that one drops just under ours to fill in beyond the bay's bounds.
     const refracted = bay?.group.getObjectByName('seabed');
     if (refracted) {
-      refracted.visible = !underwater.submerged;
+      refracted.visible = !underwater.submerged && !underwater.inTunnel;
       refracted.position.y = underwater.group.visible ? -0.6 : 0;
     }
     // The screenshot camera stands in for a player where it looks: the sun's shadow box follows that, as the cells do.

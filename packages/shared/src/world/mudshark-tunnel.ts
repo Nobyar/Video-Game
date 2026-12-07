@@ -94,6 +94,30 @@ export const tunnelRoadHeight = (s: number): number => PROFILE(s);
 /** Where the road comes up out of the airport cut onto the shore road (x): the kerb road starts here. */
 export const TUNNEL_SHORE_END = CENTRE.at(-1)!.x;
 
+/** The shore road's half width at the airport end (airport-roads.ts's kerb road is 10 m wide). */
+const SHORE_ROAD_HALF = 5;
+/** How far past the airport cut's end each bore's outer half, wider than the kerb road, tapers into it (m). */
+export const TUNNEL_TAPER = 30;
+/** A bore's outer edge off the tunnel's centreline. */
+const BORE_OUTER = TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2;
+/**
+ * The merge tapers at the airport end: the two bores together are wider than the kerb road they come up onto, so past
+ * the cut's end each one's outer half narrows into the road over TUNNEL_TAPER, paved (tunnel-view.ts) and kept clear of
+ * the kerb's lamps and palms, so a car that comes out of the tunnel in the middle of its bore drives on into the road's
+ * lane instead of into a lamp post. Each is a triangle on the plan, [x, z] corners.
+ */
+export const TUNNEL_TAPERS: readonly (readonly [number, number])[][] = [1, -1].map((side) => [
+  [TUNNEL_SHORE_END, TUNNEL_SHORE_Z + side * BORE_OUTER],
+  [TUNNEL_SHORE_END, TUNNEL_SHORE_Z + side * SHORE_ROAD_HALF],
+  [TUNNEL_SHORE_END + TUNNEL_TAPER, TUNNEL_SHORE_Z + side * SHORE_ROAD_HALF],
+]);
+
+/** Whether (x, z) is by a taper: along it, and from the road's edge to `pad` past the bore's outer edge. */
+export function nearTunnelTaper(x: number, z: number, pad = 1): boolean {
+  const across = Math.abs(z - TUNNEL_SHORE_Z);
+  return x > TUNNEL_SHORE_END && x < TUNNEL_SHORE_END + TUNNEL_TAPER && across > SHORE_ROAD_HALF && across < BORE_OUTER + pad;
+}
+
 /** A bore: `side` 1 is right of the centreline going from the mainland, -1 left; points run in its direction of travel. */
 function bore(id: string, side: 1 | -1): Viaduct {
   const points = CENTRE.map((p, i) => ({ x: p.x - Math.sin(p.heading) * side * TUNNEL_BORE_OFFSET, z: p.z + Math.cos(p.heading) * side * TUNNEL_BORE_OFFSET, s: ALONG[i]! }));
@@ -176,6 +200,13 @@ export const TUNNEL_PORTAL_LANDS: readonly Land[] = [
   { name: 'Mudshark portal south', kind: 'land', west: 150, east: 192, north: 76, south: 96, ownShelf: true },
 ];
 
+/**
+ * The tunnel's mouth on the mainland: from avenue 32's east kerb across the promenade to the portal island, as wide as
+ * the two bores. The street runs on into it there, so the avenue's kerb is broken across it (block-view.ts) and the
+ * promenade's lawn stops short of it (ground-zones.ts).
+ */
+export const TUNNEL_MOUTH = { west: START.x - 0.5, east: TUNNEL_PORTAL_LANDS[0]!.west, north: START.z - BORE_OUTER, south: START.z + BORE_OUTER } as const;
+
 /** Whether a layout has the tunnel. */
 export const hasTunnel = (lands: readonly { name: string }[]): boolean => lands.some((l) => l.name === TUNNEL_PORTAL_LANDS[0]!.name);
 
@@ -242,6 +273,9 @@ export function tunnelDryAt(x: number, y: number, z: number): boolean {
   return !!s && y > s.h - 0.5 && y < s.h + TUNNEL_HEADROOM;
 }
 
+/** How far each wall, median and roof piece reaches past its joint with the next on a straight (m). */
+const JOINT_OVERLAP = 0.15;
+
 /** A static box turned to lie along a run (as viaduct-physics.ts's): centre, half sizes and turn. */
 export interface TunnelBox {
   kind: 'wall' | 'roof';
@@ -262,7 +296,16 @@ export interface TunnelBox {
 export function tunnelStatics(bores: readonly Viaduct[] = TUNNEL_BORES): TunnelBox[] {
   const out: TunnelBox[] = [];
   for (const v of bores) {
-    for (const { i0, i1 } of splitRuns(v)) {
+    const runs = splitRuns(v);
+    // A run's plan direction, to find the turn at each of its ends.
+    const dir = (r: { i0: number; i1: number } | undefined): [number, number] | undefined => {
+      if (!r) return undefined;
+      const [a, b] = [v.points[r.i0]!, v.points[r.i1]!];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      return len < 1e-6 ? undefined : [(b.x - a.x) / len, (b.z - a.z) / len];
+    };
+    for (let r = 0; r < runs.length; r++) {
+      const { i0, i1 } = runs[r]!;
       const [a, b] = [v.points[i0]!, v.points[i1]!];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (len < 1e-6) continue;
@@ -270,8 +313,23 @@ export function tunnelStatics(bores: readonly Viaduct[] = TUNNEL_BORES): TunnelB
       const grade = (b.h - a.h) / len;
       const q = runQuat(dx, dz, grade);
       const slope = Math.hypot(1, grade);
-      const half = (len * slope) / 2 + 0.15;
-      const [mx, mz, mh] = [(a.x + b.x) / 2, (a.z + b.z) / 2, (a.h + b.h) / 2];
+      // Each end reaches past its joint far enough to close the wedge on the outside of a bend, out to the farthest
+      // face (the roof's and the median's, TUNNEL_BORE_OFFSET from the bore's line), so no daylight, sea or seabed
+      // shows between the pieces round a curve; on a straight it's the plain 15 cm overlap. A piece tilted to its grade
+      // leans its end back by the grade over its height, so it reaches that much further too (the plumb wall of a cut
+      // doesn't lean, and stops short of the headwall over the portal).
+      const reach = (other: [number, number] | undefined, lean: number): number => {
+        if (!other) return JOINT_OVERLAP;
+        const turn = Math.abs(Math.atan2(dx * other[1] - dz * other[0], dx * other[0] + dz * other[1]));
+        return JOINT_OVERLAP + TUNNEL_BORE_OFFSET * Math.tan(Math.min(turn, 0.5) / 2) + lean;
+      };
+      const tilt = (TUNNEL_COVER + BORE_DEPTH) * Math.abs(grade);
+      const [e0, e1] = [reach(dir(runs[r - 1]), tilt), reach(dir(runs[r + 1]), tilt)];
+      const [p0, p1] = [reach(dir(runs[r - 1]), 0), reach(dir(runs[r + 1]), 0)];
+      const half = (len * slope + e0 + e1) / 2;
+      // The box's centre moves along the run by half the difference of its two ends' reach.
+      const shift = (e1 - e0) / 2 / slope;
+      const [mx, mz, mh] = [(a.x + b.x) / 2 + dx * shift, (a.z + b.z) / 2 + dz * shift, (a.h + b.h) / 2 + grade * shift];
       const [ux, uy, uz] = [(-dx * grade) / slope, 1 / slope, (-dz * grade) / slope];
       // A box `off` right of the bore's line (right of travel is (-dz, dx)), from y0 to y1 over its road, hz across.
       const box = (kind: TunnelBox['kind'], off: number, y0: number, y1: number, hz: number): TunnelBox => {
@@ -289,9 +347,10 @@ export function tunnelStatics(bores: readonly Viaduct[] = TUNNEL_BORES): TunnelB
         // In a cut: the outer retaining wall up to a parapet over the ground, and a solid median to barrier height.
         // The outer wall stands plumb (level along the run) from under the lower end's road to the parapet's top, since
         // the ground it holds back is level while the road falls away from it.
-        const [cx, cz] = [mx - dz * edge, mz + dx * edge];
+        const plumb = (p1 - p0) / 2 - shift;
+        const [cx, cz] = [mx + dx * plumb - dz * edge, mz + dz * plumb + dx * edge];
         const [y0, y1] = [Math.min(a.h, b.h) - BORE_DEPTH, Math.max(TUNNEL_PARAPET, Math.max(a.h, b.h) + TUNNEL_PARAPET)];
-        out.push({ kind: 'wall', x: cx, y: (y0 + y1) / 2, z: cz, hx: len / 2 + 0.15, hy: (y1 - y0) / 2, hz: TUNNEL_WALL / 2, q: runQuat(dx, dz, 0) });
+        out.push({ kind: 'wall', x: cx, y: (y0 + y1) / 2, z: cz, hx: (len + p0 + p1) / 2, hy: (y1 - y0) / 2, hz: TUNNEL_WALL / 2, q: runQuat(dx, dz, 0) });
         out.push(box('wall', (m0 + m1) / 2, -BORE_DEPTH, TUNNEL_PARAPET, (m1 - m0) / 2));
         continue;
       }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { TUNNEL_BORES, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_RAMPS, TUNNEL_SITES, tunnelRoadAt, tunnelSigns, viaductPose } from '@game/shared';
+import { CITY, TUNNEL_MOUTH, TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_SHORE_END, TUNNEL_SHORE_Z, TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND, tunnelCutAt, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PARAPET, TUNNEL_RAMPS, TUNNEL_SITES, tunnelRoadAt, tunnelSigns, viaductPose } from '@game/shared';
 import { TunnelView, tunnelLights, tunnelParts, tunnelSignFaces } from './tunnel-view';
+import { kerbParts } from './block-view';
 
 const meshesOf = (view: TunnelView): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -96,4 +97,77 @@ describe('the Mudshark Tunnel view', () => {
     expect(site('apron-underpass').visible).toBe(false);
     view.dispose();
   });
+
+  /** The up-facing triangles of the shell's parts, flattened to the plan with their height: [ax, az, bx, bz, cx, cz, y]. */
+  const floors = (): number[][] => {
+    const out: number[][] = [];
+    for (const g of tunnelParts()) {
+      const pos = g.getAttribute('position');
+      const normal = g.getAttribute('normal');
+      for (let t = 0; t < pos.count; t += 3) {
+        if (normal.getY(t) < 0.9) continue;
+        out.push([pos.getX(t), pos.getZ(t), pos.getX(t + 1), pos.getZ(t + 1), pos.getX(t + 2), pos.getZ(t + 2), pos.getY(t)]);
+      }
+      g.dispose();
+    }
+    return out;
+  };
+  const paved = (tris: number[][], x: number, z: number, y?: number): boolean =>
+    tris.some(([ax, az, bx, bz, cx, cz, h]) => {
+      if (y !== undefined && Math.abs(h! - y) > 0.4) return false;
+      const d1 = (x - bx!) * (az! - bz!) - (ax! - bx!) * (z - bz!);
+      const d2 = (x - cx!) * (bz! - cz!) - (bx! - cx!) * (z - cz!);
+      const d3 = (x - ax!) * (cz! - az!) - (cx! - ax!) * (z - az!);
+      // (A hair's tolerance: a point on the edge two pieces share, in float32, may fall a hair outside both.)
+      const e = 1e-3;
+      return !((d1 < -e || d2 < -e || d3 < -e) && (d1 > e || d2 > e || d3 > e));
+    });
+
+  // Regression: the street stopped at the promenade's sidewalk and lawn before the mouth, and the bores came up onto
+  // the airport's kerb road with their outer halves off its edge.
+  it('paves its mouth across the promenade from bore to bore, and the tapers onto the airport\'s kerb road', () => {
+    const tris = floors();
+    for (const z of [54, 58, 61, 64, 68]) expect(paved(tris, 40, z), `mouth at 40, ${z}`).toBe(true);
+    // No kerb stone or gutter across it: avenue 32's east kerb breaks for it.
+    for (const g of kerbParts(CITY.roads, [], [TUNNEL_MOUTH])) {
+      const b = new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute);
+      const across = b.max.x > TUNNEL_MOUTH.west && b.min.x < TUNNEL_MOUTH.east && b.max.z > TUNNEL_MOUTH.north + 0.5 && b.min.z < TUNNEL_MOUTH.south - 0.5;
+      expect(across, `kerb at ${b.min.x.toFixed(1)}..${b.max.x.toFixed(1)}, ${b.min.z.toFixed(1)}..${b.max.z.toFixed(1)}`).toBe(false);
+      g.dispose();
+    }
+    for (const side of [1, -1]) {
+      expect(paved(tris, TUNNEL_SHORE_END + 2, TUNNEL_SHORE_Z + side * 7), `taper by the cut`).toBe(true);
+      expect(paved(tris, TUNNEL_SHORE_END + 28, TUNNEL_SHORE_Z + side * 7), `past the taper`).toBe(false);
+    }
+  });
+
+  // Regression: round the curves each piece of road was a separate quad, leaving wedge-shaped slits on the outside of
+  // each joint that showed what was under the road.
+  it('leaves no slit between the pieces of its road round the curves', () => {
+    const tris = floors();
+    for (const v of [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND]) {
+      for (let k = 1; k + 1 < v.points.length; k++) {
+        const [a, b, c] = [v.points[k - 1]!, v.points[k]!, v.points[k + 1]!];
+        if (tunnelCutAt(b.x, b.z) >= 0 || b.h > -1) continue;
+        const turn = Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x);
+        if (Math.abs(turn) < 1e-3) continue;
+        // Across the joint, along the bisector of its two segments (where the slit opened, on the outside of the bend),
+        // out to just inside each edge.
+        const right = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
+          const len = Math.hypot(q.x - p.x, q.z - p.z);
+          return [-(q.z - p.z) / len, (q.x - p.x) / len];
+        };
+        const [r0, r1] = [right(a, b), right(b, c)];
+        const m = Math.hypot(r0[0] + r1[0], r0[1] + r1[1]);
+        const cos = ((r0[0] + r1[0]) * r1[0] + (r0[1] + r1[1]) * r1[1]) / m;
+        const [rx, rz] = [(r0[0] + r1[0]) / m / cos, (r0[1] + r1[1]) / m / cos];
+        const near = tris.filter((t) => Math.abs(t[0]! - b.x) < 12 && Math.abs(t[1]! - b.z) < 12);
+        for (const l of [-3.6, -2, 0, 2, 3.6]) {
+          const lw = (l * TUNNEL_BORE_WIDTH) / 7.5;
+          expect(paved(near, b.x + rx * lw, b.z + rz * lw, b.h + 0.02), `${v.id} joint ${k}, ${l} across`).toBe(true);
+        }
+      }
+    }
+  });
 });
+
