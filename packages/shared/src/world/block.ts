@@ -194,9 +194,9 @@ export interface ShoreEdge {
 /** Every land's edges, minus the stretches another land continues across (a causeway's ends, a beach's join). */
 /**
  * Where a road leaves the land onto a structure and the seawall stops for it: the Isla Larga highway's mouth on the
- * mainland's east shore (its two carriageways, z -21.1..3.1; isla-highway.ts checks it matches).
+ * mainland's east shore (its whole deck, sidewalks and all, z -24.05..6.05; isla-highway.test.ts checks it matches).
  */
-export const SEAWALL_OPENINGS: readonly { axis: 'x' | 'z'; at: number; from: number; to: number }[] = [{ axis: 'z', at: 43, from: -21.1, to: 3.1 }];
+export const SEAWALL_OPENINGS: readonly { axis: 'x' | 'z'; at: number; from: number; to: number }[] = [{ axis: 'z', at: 43, from: -24.05, to: 6.05 }];
 
 export function shoreEdges(lands: readonly Land[]): ShoreEdge[] {
   const edges: ShoreEdge[] = [];
@@ -249,13 +249,23 @@ export function polygonDistance(poly: readonly (readonly [number, number])[], x:
   let best = Infinity;
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i]!;
-    const [xj, zj] = poly[j]!;
+    const pi = poly[i]!;
+    const pj = poly[j]!;
+    const xi = pi[0];
+    const zi = pi[1];
+    const xj = pj[0];
+    const zj = pj[1];
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-    const [ex, ez] = [xi - xj, zi - zj];
+    const ex = xi - xj;
+    const ez = zi - zj;
     const len2 = ex * ex + ez * ez;
     const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / len2)) : 0;
-    const d = Math.hypot(x - (xj + ex * t), z - (zj + ez * t));
+    const dx = x - (xj + ex * t);
+    const dz = z - (zj + ez * t);
+    // Math.hypot is never below the larger leg, so an edge whose leg already reaches `best` can't be nearer: skipping
+    // its hypot (the slow part, on a coast of hundreds of edges) leaves the answer exactly as it was.
+    if (Math.abs(dx) >= best || Math.abs(dz) >= best) continue;
+    const d = Math.hypot(dx, dz);
     if (d < best) best = d;
   }
   return inside ? -best : best;

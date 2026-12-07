@@ -1,4 +1,4 @@
-import { CHANNEL, mapPois, mapRoadGraph, routeTo, type BlockLayout, type MapPoi, type Route } from '@game/shared';
+import { mapPois, mapRoadGraph, routeTo, type BlockLayout, type MapPoi, type Route } from '@game/shared';
 import { bakeMap, disposeBake, MAP_COLOURS, type BakedMap } from './map-bake';
 import { clampToRim, fitView, formatDistance, hitPoi, minimapPoint, minimapRadius, poiStyle, screenToWorld, worldToScreen, zoomAt, type MapView } from './map-math';
 
@@ -610,31 +610,8 @@ export class MapUi {
       c.save();
       c.translate(o.x, o.z);
       c.scale(v.scale, v.scale);
-      // The cruise channel the high bridge spans: a dashed band across the bay, labelled once the map is near enough.
-      if (this.layout.highways?.length) {
-        c.setLineDash([12, 9]);
-        c.lineWidth = 1.5 / v.scale;
-        c.strokeStyle = 'rgba(160,210,240,.55)';
-        for (const x of [CHANNEL.west, CHANNEL.east]) {
-          c.beginPath();
-          c.moveTo(x, CHANNEL_REACH.north);
-          c.lineTo(x, CHANNEL_REACH.south);
-          c.stroke();
-        }
-        c.setLineDash([]);
-      }
       strokeDecks(c, this.decks, 1 / v.scale);
       c.restore();
-      if (this.layout.highways?.length && v.scale > 0.12) {
-        const s = worldToScreen(v, w, h, (CHANNEL.west + CHANNEL.east) / 2, CHANNEL_REACH.north + 40);
-        c.save();
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.font = '600 11px system-ui,sans-serif';
-        c.fillStyle = 'rgba(190,225,245,.75)';
-        c.fillText('CRUISE CHANNEL', s.x, s.z);
-        c.restore();
-      }
     }
 
     // District names, down each island's west shore.
@@ -761,8 +738,6 @@ interface MapDeck {
   width: number;
 }
 
-/** How far north and south of the highway the map's channel band runs (m). */
-const CHANNEL_REACH = { north: -420, south: 400 } as const;
 
 /** The layout's viaducts as map lines: a point every few metres where they bend, the straights in one piece. */
 function mapDecks(layout: BlockLayout): MapDeck[] {

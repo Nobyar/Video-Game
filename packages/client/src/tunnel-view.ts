@@ -1,15 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
+import { TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
  * The Mudshark Tunnel (shared world/mudshark-tunnel.ts has the route and the colliders): each bore's road with its edge
  * lines, the retaining walls and median of the open cuts, the walls and roof of the covered tube (they are its outer
- * shell on the seabed too), a headwall over each portal with a green "Mudshark Tunnel" sign over the way in, and a row
- * of ceiling lights down each covered bore. The concrete and road are one vertex-coloured mesh, the lights a second
- * (unlit) and the signs' faces a third, so the tunnel is three draws, hidden
- * past the draw distance. Under the roof the colours are dimmed: no tier lights the inside by itself (the sun has no
+ * shell on the seabed too), a headwall over each portal, and a row of ceiling lights down each covered bore. The
+ * Mudshark Tunnel also has a green sign with its name over each way in (one more draw, on its site's group). The
+ * concrete and road are one vertex-coloured mesh and the lights a second (unlit), so each tunnel (TUNNEL_SITES: the
+ * Mudshark Tunnel, the apron underpass) is two draws, hidden past the draw distance from its own bounds. Under the roof the colours are dimmed: no tier lights the inside by itself (the sun has no
  * shadows on Low), so the dimming stands in for the roof's shade.
  */
 const ROAD = 0x45464a;
@@ -59,10 +59,10 @@ function drawn(v: Viaduct, i: number): 'cut' | 'covered' | undefined {
 }
 
 /** The tunnel's concrete and road (non-indexed, vertex-coloured, with normals and uvs), to merge into one mesh. */
-export function tunnelParts(): THREE.BufferGeometry[] {
+export function tunnelParts(bores: readonly Viaduct[] = TUNNEL_BORES, cuts: typeof TUNNEL_CUTS = TUNNEL_CUTS): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
   const w = TUNNEL_BORE_WIDTH / 2;
-  for (const v of TUNNEL_BORES) {
+  for (const v of bores) {
     for (let i = 0; i + 1 < v.points.length; i++) {
       const section = drawn(v, i);
       if (!section) continue;
@@ -72,7 +72,7 @@ export function tunnelParts(): THREE.BufferGeometry[] {
     }
   }
   const q = new THREE.Quaternion();
-  for (const b of tunnelStatics()) {
+  for (const b of tunnelStatics(bores)) {
     const covered = tunnelCutAt(b.x, b.z) < 0;
     const color = dim(b.kind === 'roof' ? ROOF : CONCRETE, covered ? SHADE : 1);
     const g = new THREE.BoxGeometry(b.hx * 2, b.hy * 2, b.hz * 2).toNonIndexed();
@@ -80,13 +80,13 @@ export function tunnelParts(): THREE.BufferGeometry[] {
     out.push(paint(g, color));
   }
   // A headwall over each covered portal, from the roof's top up to the cut's parapet, across both bores.
-  for (const c of TUNNEL_CUTS) {
+  for (const c of cuts) {
     for (const x of [c.west, c.east]) {
       const z = (c.north + c.south) / 2;
       // Only the deep end of a cut opens into the tube: just outside it the tunnel is covered.
       const beyond = x + (x === c.west ? -1 : 1);
       if (tunnelCutAt(beyond, z) >= 0) continue;
-      const h = headwallRoad(x, z);
+      const h = headwallRoad(bores, x, z);
       if (h === undefined || h > -0.3 - TUNNEL_HEADROOM / 2) continue;
       const y0 = h + TUNNEL_HEADROOM;
       const y1 = TUNNEL_PARAPET;
@@ -133,9 +133,9 @@ function signTexture(): THREE.CanvasTexture | null {
 }
 
 /** The road's height at a cut's end, from the nearest point of either bore. */
-function headwallRoad(x: number, z: number): number | undefined {
+function headwallRoad(bores: readonly Viaduct[], x: number, z: number): number | undefined {
   let best: { d: number; h: number } | undefined;
-  for (const v of TUNNEL_BORES) for (const p of v.points) {
+  for (const v of bores) for (const p of v.points) {
     const d = Math.hypot(p.x - x, p.z - z);
     if (!best || d < best.d) best = { d, h: p.h };
   }
@@ -143,9 +143,9 @@ function headwallRoad(x: number, z: number): number | undefined {
 }
 
 /** The ceiling lights: a short bright panel down the middle of each covered bore, every few points. */
-export function tunnelLights(): THREE.BufferGeometry[] {
+export function tunnelLights(bores: readonly Viaduct[] = TUNNEL_BORES): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
-  for (const v of TUNNEL_BORES) {
+  for (const v of bores) {
     for (let i = 0; i + 1 < v.points.length; i += LIGHT_EVERY) {
       if (drawn(v, i) !== 'covered') continue;
       const g = strip(v, i, -0.25, 0.25, TUNNEL_HEADROOM - 0.06, LIGHT);
@@ -163,10 +163,10 @@ export function tunnelLights(): THREE.BufferGeometry[] {
   return out;
 }
 
-/** The tunnel's plan bounds (x0, x1, z0, z1). */
-function bounds(): [number, number, number, number] {
-  const xs = TUNNEL_BORES.flatMap((v) => v.points.map((p) => p.x));
-  const zs = TUNNEL_BORES.flatMap((v) => v.points.map((p) => p.z));
+/** A tunnel's plan bounds (x0, x1, z0, z1). */
+function bounds(bores: readonly Viaduct[]): [number, number, number, number] {
+  const xs = bores.flatMap((v) => v.points.map((p) => p.x));
+  const zs = bores.flatMap((v) => v.points.map((p) => p.z));
   return [Math.min(...xs) - TUNNEL_HALF, Math.max(...xs) + TUNNEL_HALF, Math.min(...zs) - TUNNEL_HALF, Math.max(...zs) + TUNNEL_HALF];
 }
 
@@ -177,27 +177,38 @@ export class TunnelView {
   private readonly signs = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0, color: 0xffffff });
   private readonly sheet = signTexture();
   private readonly reach: number;
-  private readonly box = bounds();
+  /** One group per tunnel, with its plan bounds. */
+  private readonly sites: { group: THREE.Group; box: [number, number, number, number] }[] = [];
   private warm = WARM_FRAMES;
 
-  /** Hidden once the camera is `drawDistance` from the tunnel's plan bounds. */
+  /** Each tunnel is hidden once the camera is `drawDistance` from its plan bounds. */
   constructor(shadows: boolean, drawDistance: number) {
     this.reach = drawDistance;
-    this.group.name = 'mudshark-tunnel';
-    const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string): THREE.Mesh => {
-      const mesh = new THREE.Mesh(mergeGeometries(parts, false)!, material);
-      for (const p of parts) p.dispose();
-      mesh.name = name;
-      this.group.add(mesh);
-      return mesh;
-    };
-    const shell = add(tunnelParts(), this.shell, 'tunnel-shell');
-    shell.castShadow = shadows;
-    shell.receiveShadow = true;
-    add(tunnelLights(), this.glow, 'tunnel-lights');
-    if (this.sheet) this.signs.map = this.sheet;
-    else this.signs.color.setHex(SIGN_GREEN);
-    add(tunnelSignFaces(), this.signs, 'tunnel-signs');
+    this.group.name = 'tunnels';
+    for (const site of TUNNEL_SITES) {
+      const group = new THREE.Group();
+      group.name = site.name;
+      const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string): THREE.Mesh => {
+        const mesh = new THREE.Mesh(mergeGeometries(parts, false)!, material);
+        for (const p of parts) p.dispose();
+        mesh.name = name;
+        group.add(mesh);
+        return mesh;
+      };
+      const shell = add(tunnelParts(site.bores, site.cuts), this.shell, 'tunnel-shell');
+      shell.castShadow = shadows;
+      shell.receiveShadow = true;
+      const lights = tunnelLights(site.bores);
+      if (lights.length > 0) add(lights, this.glow, 'tunnel-lights');
+      // The Mudshark Tunnel's name over each portal (the underpass has no signs).
+      if (site.name === 'mudshark-tunnel') {
+        if (this.sheet) this.signs.map = this.sheet;
+        else this.signs.color.setHex(SIGN_GREEN);
+        add(tunnelSignFaces(), this.signs, 'tunnel-signs');
+      }
+      this.group.add(group);
+      this.sites.push({ group, box: bounds(site.bores) });
+    }
   }
 
   update(camera: THREE.Vector3): void {
@@ -205,13 +216,15 @@ export class TunnelView {
     // uploaded the first time someone drives near (the soak counts that as growth).
     if (this.warm > 0) {
       this.warm--;
-      this.group.visible = true;
+      for (const s of this.sites) s.group.visible = true;
       return;
     }
-    const [x0, x1, z0, z1] = this.box;
-    const dx = Math.max(x0 - camera.x, 0, camera.x - x1);
-    const dz = Math.max(z0 - camera.z, 0, camera.z - z1);
-    this.group.visible = Math.hypot(dx, dz) < this.reach;
+    for (const s of this.sites) {
+      const [x0, x1, z0, z1] = s.box;
+      const dx = Math.max(x0 - camera.x, 0, camera.x - x1);
+      const dz = Math.max(z0 - camera.z, 0, camera.z - z1);
+      s.group.visible = Math.hypot(dx, dz) < this.reach;
+    }
   }
 
   dispose(): void {

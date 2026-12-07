@@ -147,7 +147,10 @@ export function deckAt(b: Bridge, z: number, angle = 0): { h: number; grade: num
 
 /** Whether world (x, z) is over a bridge's footprint (its full width, end to end). */
 export function overBridge(b: Bridge, x: number, z: number): boolean {
-  const [lx, lz] = toLocal(b, x, z);
+  // toLocal without its array: this runs for every bridge on every ground lookup.
+  const ew = b.axis === 'ew';
+  const lx = ew ? z : x;
+  const lz = ew ? -x : z;
   return Math.abs(lx - b.x) <= b.width / 2 && lz <= b.south && lz >= b.north;
 }
 

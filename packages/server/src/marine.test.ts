@@ -617,3 +617,29 @@ describe('sea life', () => {
 function sectionToLocalV(s: (typeof WRECK_SECTIONS)[number], x: number, z: number): number {
   return (x - s.x) * Math.sin(s.yaw) + (z - s.z) * Math.cos(s.yaw);
 }
+
+describe('sea life and the crossing', () => {
+  // Moving Isla Larga next to the mainland (and dropping the drawbridge's old landing) reshuffled the seeded shore draws
+  // for the manatees. A pod or group rolled against a shore it can't reach picks a new goal every tick (sea life's tick
+  // cost doubled the last time), so: nobody re-picks more than a few times in 30 s, and every home is open water.
+  it('settles every animal: a few goals in 30 s at most, each home in open water clear of every land', () => {
+    const room = new Room(CITY);
+    const marine = new Marine(room.sim, createRng(9));
+    for (let t = 1; t <= 300; t++) marine.step(t);
+    const goals = new Map<number, number>();
+    const last = new Map<number, string>();
+    for (let t = 301; t <= 1200; t++) {
+      marine.step(t);
+      for (const a of marine.animals) {
+        const g = `${a.goalX.toFixed(1)},${a.goalZ.toFixed(1)}`;
+        if (last.get(a.id) !== g) goals.set(a.id, (goals.get(a.id) ?? 0) + 1);
+        last.set(a.id, g);
+      }
+    }
+    for (const a of marine.animals) {
+      expect(goals.get(a.id) ?? 0, `animal ${a.id}`).toBeLessThanOrEqual(5);
+      expect(openWater(CITY.lands, a.home.x, a.home.z, 1, 0), `animal ${a.id}'s home`).toBe(true);
+    }
+    room.sim.dispose();
+  });
+});

@@ -155,8 +155,10 @@ export const HIGHWAY_CARS = 6;
 const HIGHWAY_NEAR = 450;
 /** Only players out on the crossing (this far from either end of it, m) bring its cars: round the towns at its ends they'd
  * only drive off it into the streets, to be retired and made again (churn the 0.5 CPU tick can't afford). */
-const HIGHWAY_SHORE = 150;
+const HIGHWAY_SHORE = 60;
 const HIGHWAY_FORGET = 700;
+/** How far from every player the highway's cars appear (m): out of sight round the hump of the 455 m bridge, or at its far end. */
+const HIGHWAY_SPAWN_AWAY = 170;
 /** A highway car that has driven off the highway into a town is retired once no player is this close (m): out of sight. */
 const HIGHWAY_OFF_FORGET = 120;
 /**
@@ -267,6 +269,11 @@ export class Traffic {
    * while the traffic moves, so they are gathered once a tick rather than walked (and filtered) for every car.
    */
   private people: number[] = [];
+  /** `people` bucketed into strips of x, refilled with it each tick, so ahead() looks only near its corridor. */
+  private peopleByX = new StripIndex();
+  /** Every vehicle in the map's order, for ahead() (walking the map itself for each car was most of its cost). */
+  private allVehicles: VehicleState[] = [];
+  private allVehiclesVersion = -1;
   /** Scratch: the cars someone is pulling their driver out of this tick. */
   private jacked = new Set<number>();
   /** Scratch: this tick's police cars with sirens on, for sirenNear. */
@@ -350,12 +357,12 @@ export class Traffic {
       const along = (p.x - lane.ax) * lane.dx + (p.z - lane.az) * lane.dz;
       const off = Math.abs((p.x - lane.ax) * -lane.dz + (p.z - lane.az) * lane.dx);
       if (off > HIGHWAY_NEAR || along < -HIGHWAY_NEAR || along > lane.length + HIGHWAY_NEAR) continue;
-      const s = along + (this.highwayRng.next() < 0.5 ? -1 : 1) * (350 + this.highwayRng.next() * 200);
+      const s = along + (this.highwayRng.next() < 0.5 ? -1 : 1) * (HIGHWAY_SPAWN_AWAY + this.highwayRng.next() * 100);
       if (s < 20 || s > lane.length - 20) continue;
       const x = lane.ax + lane.dx * s;
       const z = lane.az + lane.dz * s;
-      if (this.nearestPlayer(x, z) < 300) continue;
-      if (this.spawn(lane, s, false, 300)) {
+      if (this.nearestPlayer(x, z) < HIGHWAY_SPAWN_AWAY) continue;
+      if (this.spawn(lane, s, false, HIGHWAY_SPAWN_AWAY)) {
         this.highwayCars++;
         return;
       }
@@ -616,6 +623,7 @@ export class Traffic {
       if (!p.vehicle && !isDead(p)) people.push(p.x, p.z);
     }
     for (const p of this.peds?.targets() ?? []) people.push(p.x, p.z);
+    this.peopleByX.fill(people);
     for (const [id, d] of this.drivers) {
       const v = this.sim.vehicles.get(id);
       // Taken by a player, burning or blown up: no longer traffic's to drive.
@@ -664,7 +672,7 @@ export class Traffic {
    */
   private untangle(v: VehicleState, d: Driver): void {
     const by = this.blocked.get(v.id) ?? this.heldUp.get(v.id);
-    if (d.markX === undefined || Math.hypot(v.x - d.markX, v.z - (d.markZ ?? 0)) > STALL_HEADWAY) {
+    if (d.markX === undefined || farther(v.x - d.markX, v.z - (d.markZ ?? 0), STALL_HEADWAY)) {
       d.markX = v.x;
       d.markZ = v.z;
       d.stalled = 0;
@@ -1047,7 +1055,15 @@ export class Traffic {
     // limit), so it is passed over before the projections; a metre's margin keeps rounding from cutting anything.
     const carFar = range + CHEETAH.halfLength + CHEETAH.halfWidth * 2 + 1.3;
     const carSide = CHEETAH.halfWidth * 2 + 0.3;
-    for (const o of this.sim.vehicles.values()) {
+    // The same vehicles in the same order as the map: rebuilt whenever one is added or removed.
+    if (this.allVehiclesVersion !== this.sim.vehiclesVersion) {
+      this.allVehicles.length = 0;
+      for (const o of this.sim.vehicles.values()) this.allVehicles.push(o);
+      this.allVehiclesVersion = this.sim.vehiclesVersion;
+    }
+    const all = this.allVehicles;
+    for (let i = 0; i < all.length; i++) {
+      const o = all[i]!;
       const dx = o.x - x;
       const dz = o.z - z;
       if (dx > carFar || dx < -carFar || dz > carFar || dz < -carFar) continue;
@@ -1063,10 +1079,14 @@ export class Traffic {
       }
     }
     // People are 0.4 m long and 0.5 m wide.
-    const people = this.people;
+    // Only the people in the strips of x round the corridor, from peopleByX (a metre wider than personFar each way, so
+    // rounding never leaves anyone out): the test on each is the same, and the nearest gap doesn't depend on the order.
     const personFar = range + 0.4 + CHEETAH.halfWidth + 0.5 + 1.3;
     const personSide = CHEETAH.halfWidth + 0.5 + 0.3;
-    for (let i = 0; i < people.length; i += 2) {
+    const byX = this.peopleByX;
+    const people = byX.xz;
+    byX.span(x - personFar - 1, x + personFar + 1);
+    for (let i = byX.from, to = byX.to; i < to; i += 2) {
       const dx = people[i]! - x;
       const dz = people[i + 1]! - z;
       if (dx > personFar || dx < -personFar || dz > personFar || dz < -personFar) continue;
@@ -1107,3 +1127,74 @@ export class Traffic {
     }
   }
 }
+
+/** Math.hypot(dx, dz) > r, without the (slow) hypot when a leg alone is past r: hypot is never below either leg. */
+function farther(dx: number, dz: number, r: number): boolean {
+  return dx > r || dx < -r || dz > r || dz < -r || Math.hypot(dx, dz) > r;
+}
+
+/**
+ * Points (x, z pairs) sorted into strips STRIP m wide by x, with a counting sort: span(x0, x1) gives the run of `xz`
+ * holding every point whose strip overlaps [x0, x1] (and perhaps a few beside it). Allocation-free once grown.
+ */
+export class StripIndex {
+  xz = new Float64Array(0);
+  private start = new Int32Array(0);
+  private west = 0;
+  private strips = 0;
+
+  fill(points: readonly number[]): void {
+    const n = points.length;
+    if (this.xz.length < n) this.xz = new Float64Array(n * 2);
+    let west = Infinity;
+    let east = -Infinity;
+    for (let i = 0; i < n; i += 2) {
+      const x = points[i]!;
+      // (Not finite: it goes in the first strip, and the caller's own test passes over it as before.)
+      if (!Number.isFinite(x)) continue;
+      if (x < west) west = x;
+      if (x > east) east = x;
+    }
+    if (west > east) [west, east] = [0, 0];
+    // A spread too wide for MAX_STRIPS puts the far ones in the last strip, which still holds them.
+    const strips = n === 0 ? 0 : Math.min(MAX_STRIPS, Math.floor((east - west) / STRIP) + 1);
+    this.west = west;
+    this.strips = strips;
+    if (this.start.length < strips + 1) this.start = new Int32Array(strips * 2 + 1);
+    const start = this.start;
+    start.fill(0, 0, strips + 1);
+    for (let i = 0; i < n; i += 2) start[this.strip(points[i]!) + 1]! += 2;
+    for (let k = 0; k < strips; k++) start[k + 1]! += start[k]!;
+    // Place each point at its strip's next slot (start[k] moves along, then is put back).
+    for (let i = 0; i < n; i += 2) {
+      const k = this.strip(points[i]!);
+      const at = start[k]!;
+      this.xz[at] = points[i]!;
+      this.xz[at + 1] = points[i + 1]!;
+      start[k] = at + 2;
+    }
+    for (let k = strips; k > 0; k--) start[k] = start[k - 1]!;
+    start[0] = 0;
+  }
+
+  /** The run of `xz` covering x0..x1: [from, to) as `from` and `to`. */
+  from = 0;
+  to = 0;
+  span(x0: number, x1: number): void {
+    if (this.strips === 0) {
+      this.from = this.to = 0;
+      return;
+    }
+    this.from = this.start[this.strip(x0)]!;
+    this.to = this.start[this.strip(x1) + 1]!;
+  }
+
+  private strip(x: number): number {
+    const k = Math.floor((x - this.west) / STRIP);
+    // !(k >= 0) also catches NaN.
+    return !(k >= 0) ? 0 : k >= this.strips ? this.strips - 1 : k;
+  }
+}
+
+const STRIP = 16;
+const MAX_STRIPS = 4096;
