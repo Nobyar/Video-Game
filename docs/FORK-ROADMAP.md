@@ -39,6 +39,9 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 12. Tunnel mouth there, and the sewer below.
 13. Marina docks.
 14. Yachts.
+15. Courtyard (asked for on 2026-12-05). **Built** (`shared/world/isla-courtyard.ts`, `client/isla-courtyard-view.ts`): Plaza del Sol, the open middle of the downtown block south of the boulevard, reached down the alleys between the shops. Terracotta paving round a two-tier fountain, hedged planters in the corners, benches facing the fountain, café tables under umbrellas along the long sides and strings of lights overhead. The fountain, planters and benches are solid. It has a map marker.
+16. Music stage (asked for on 2026-12-05).
+17. Bars (asked for on 2026-12-05).
 
 ### B. Airport
 
