@@ -11,6 +11,7 @@ import { ISLA_LARGA } from './world/isla-larga';
 import { airportTowerStatics } from './world/airport-tower';
 import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { airportTerminalStatics } from './world/airport-terminal';
+import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
 import { jetCenterStatics } from './world/private-aviation';
 import { fishStallStatics } from './world/fish-stall';
@@ -469,6 +470,8 @@ export class PhysicsWorld {
     if (hasAirport(layout.lands)) for (const b of airportTowerStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and its terminal, with the boarding shelter on the gate stand (world/airport-terminal.ts).
     if (hasAirport(layout.lands)) for (const b of airportTerminalStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // ...and its car park's buses, hedge and planters (world/airport-car-park.ts).
+    if (hasAirport(layout.lands)) for (const b of airportCarParkStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and the ground service vehicles parked on its stand and apron (world/airport-ground-vehicles.ts).
     if (hasAirport(layout.lands)) for (const b of airportGroundVehicleStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and the jet centre's lounge and private hangar south of the runway (world/private-aviation.ts).

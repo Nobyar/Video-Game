@@ -74,7 +74,7 @@ export interface LotRule {
  */
 export function frontageLots(rule: LotRule): Lot[] {
   const lots: Lot[] = [];
-  const bands = ISLA_ROADS.map((r) => roadBand(r, 1));
+  const bands = ISLA_ROADS.map((r) => roadBand(r));
   for (const r of rule.roads ?? [...ISLA_ROADS].sort((a, b) => (a.axis === b.axis ? 0 : a.axis === 'ew' ? -1 : 1))) {
     for (const side of [-1, 1] as const) {
       const front = r.at + side * (r.width / 2 + ISLA_SIDEWALK + rule.setback);

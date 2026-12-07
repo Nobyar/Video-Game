@@ -78,12 +78,14 @@ import { FuelView } from './fuel-view';
 import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { IslaHomesView } from './isla-homes-view';
+import { IslaBusinessesView } from './isla-businesses-view';
 import { AirportTowerView } from './airport-tower-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
 import { AirportLightsView } from './airport-lights-view';
 import { AirportTerminalView } from './airport-terminal-view';
 import { JetCenterView } from './jet-center-view';
+import { AirportCarParkView } from './airport-car-park-view';
 import { pedFloor } from './ped-height';
 import { DiveView, divePose, divePrompt } from './dive-view';
 import { PromptLine } from './prompt-line';
@@ -873,6 +875,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.scene.add(islaHomes.group);
     disposers.push(() => islaHomes.dispose());
   }
+  // ...and its shops and offices downtown (shared world/isla-businesses.ts).
+  const islaShops = hasIsla(layout.lands) ? new IslaBusinessesView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaShops) {
+    world.scene.add(islaShops.group);
+    disposers.push(() => islaShops.dispose());
+  }
   // The East Quay rental shack on the jetty head (shared world/rental-shack.ts), where the layout has the head.
   const rentalShack = layout.lands.some((l) => l.name === 'East Quay jetty head') ? new RentalShackView(profile.tier !== 'low') : null;
   if (rentalShack) {
@@ -914,6 +922,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (terminalView) {
     world.scene.add(terminalView.group);
     disposers.push(() => terminalView.dispose());
+  }
+  // ...and its car park's lines, buses and planting (shared world/airport-car-park.ts).
+  const carParkView = hasAirport(layout.lands) ? new AirportCarParkView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (carParkView) {
+    world.scene.add(carParkView.group);
+    disposers.push(() => carParkView.dispose());
   }
   // ...and the jet centre's lounge and private hangar south of the runway (shared world/private-aviation.ts).
   const jetCenterView = hasAirport(layout.lands) ? new JetCenterView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -3592,6 +3606,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     releaseSnapshots: () => buffer.release(),
     vehiclesAt: (tick: number): VehicleSnapshot[] => buffer.sampleVehicles(tick, TICK_DT),
     peds: [] as PedSnapshot[],
+    /** Pedestrians as received, sampled at any tick still buffered (see holdSnapshots). */
+    pedsAt: (tick: number): PedSnapshot[] => buffer.samplePeds(tick, TICK_DT),
     get pedsDrawn() { return pedView.drawn; },
     dogs: [] as DogSnapshot[],
     get dogsDrawn() { return dogView.drawn; },
@@ -6166,6 +6182,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     pointLights.update(camera, frameDt);
     diveView.update(camera.position);
     islaHomes?.update(camera.position);
+    islaShops?.update(camera.position);
     hangarsView?.update(camera.position);
     towerView?.update(camera.position);
     groundVehiclesView?.update(camera.position);
@@ -6173,6 +6190,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     airfieldView?.update(camera.position);
     terminalView?.update(camera.position);
     jetCenterView?.update(camera.position);
+    carParkView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
       smallCull.setRange(palazzo.group, range);

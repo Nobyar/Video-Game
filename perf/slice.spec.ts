@@ -477,10 +477,11 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // aren't owned by cells; the soak below covers them coming and going.
   await game(page, 'g.holdPeople = true');
   await expect.poll(() => game<number>(page, 'return g.peopleHeld'), { timeout: 60_000 }).toBe(0);
-  // Cells stream round the player, who can be shoved along by a passing car (traffic still runs on the server): a
-  // reload around a spot a few metres on loaded 37 cells instead of 38 (#66's run). Pin the camera, and so the streaming
-  // centre, where the player stands now.
-  await game(page, 'const me = g.self; g.view = [me.x, 3, me.z + 25, me.x, 2, me.z]');
+  // The cells stream round the player, who can still be shunted off the spawn by traffic on the server (holdPeople only
+  // hides people here): a reload that came back with 37 cells to the first load's 38 was a step over a cell's edge, not
+  // a leak. Stream round a fixed view of where the player stands now instead, so every cycle loads the same cells.
+  const at = (await game<{ x: number; y: number; z: number }>(page, 'return g.self'));
+  await game(page, `g.view = ${JSON.stringify([at.x, at.y + 4, at.z + 8, at.x, at.y + 1.5, at.z])}`);
   const memory = () => game<RenderInfo>(page, 'return g.renderInfo()');
   const cells = () => game<string[]>(page, 'return g.cells');
   const settle = async (radius: number) => {
@@ -525,6 +526,7 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   }
   // Every reload builds the same set.
   expect(new Set(cycles).size).toBe(1);
+  await game(page, 'g.view = null');
   results.streaming = { cells: full, geometriesLoaded: cycles[0], geometriesUnloaded: baseline.geometries, textures: baseline.textures };
   expect(errors).toEqual([]);
 });
