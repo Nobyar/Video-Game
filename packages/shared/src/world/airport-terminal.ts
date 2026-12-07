@@ -3,21 +3,24 @@ import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_RUNWAY, AIRPORT_SPUR_X } from 
 
 /**
  * The airport's terminal: a passenger hall on the apron just west of the spur road, between the control tower and the
- * drawbridge's road. Plan (metres, x east, z south): the hall is 32 x 30 m and 9 m high. Its landside front is the
- * east wall on the spur road, with the entrance (6 m wide) in its middle; inside, check-in desks run along the west
- * wall and rows of seats fill the south half; the airside doors (6 m wide) are in the south wall. From them a marked
+ * drawbridge's road. Plan (metres, x east, z south): the hall is 64 x 32 m and 12 m high. Its landside front is the
+ * east wall on the spur road, with the entrance (6 m wide, sliding glass doors) in its middle; inside, two banks of
+ * self check-in kiosks flank the way in, check-in desks run along the west wall, a coffee bar and a newsstand stand on
+ * the north side and rows of seats fill the south half; the airside doors (6 m wide, sliding glass too) are in the
+ * south wall, toward its east end. From them a marked
  * crossing leads over the apron road to the gate stand: paving from the road to the runway's edge, with a boarding
  * shelter where passengers wait. So a walker goes road, entrance, hall, gates, runway, as through any terminal.
  *
  * Everything solid is a collider (airportTerminalStatics), so the server, prediction and bullets agree on it; the
- * client draws the same parts (client airport-terminal-view.ts).
+ * client draws the same parts (client airport-terminal-view.ts). The glass doors are drawn only: they slide open for
+ * anyone near, so their openings are always clear.
  */
 export const TERMINAL = {
-  west: AIRPORT_SPUR_X - 42,
+  west: AIRPORT_SPUR_X - 74,
   east: AIRPORT_SPUR_X - 10,
-  north: AIRPORT_ISLAND.north + 10,
+  north: AIRPORT_ISLAND.north + 8,
   south: AIRPORT_ISLAND.north + 40,
-  height: 9,
+  height: 12,
   wall: 0.4,
   roof: 0.4,
   /** Door openings: their width and head. */
@@ -28,12 +31,38 @@ export const TERMINAL = {
 const T = TERMINAL;
 /** The landside entrance's centre (z) in the east wall, and the airside doors' centre (x) in the south wall. */
 export const TERMINAL_ENTRANCE_Z = (T.north + T.south) / 2;
-export const TERMINAL_GATE_X = (T.west + T.east) / 2;
+export const TERMINAL_GATE_X = T.east - 16;
 
 /** The check-in desks: a run of counters along the west wall. */
-export const TERMINAL_DESKS = { x0: T.west + 3.2, x1: T.west + 4.4, z0: T.north + 3, z1: T.north + 15, top: 1.1 } as const;
+export const TERMINAL_DESKS = { x0: T.west + 3.2, x1: T.west + 4.4, z0: T.north + 4, z1: T.north + 22, top: 1.1 } as const;
 /** Seat rows in the south half, each a bench running east-west (centre z), from x0 to x1. */
-export const TERMINAL_SEATS = { x0: T.west + 4, x1: T.east - 12, rows: [T.south - 12, T.south - 8.5, T.south - 5] as readonly number[], depth: 1.1, top: 0.45 } as const;
+export const TERMINAL_SEATS = { x0: T.west + 14, x1: TERMINAL_GATE_X - 4, rows: [T.south - 12, T.south - 8.5, T.south - 5] as readonly number[], depth: 1.1, top: 0.45 } as const;
+
+/**
+ * Self check-in kiosks inside the entrance: two banks of six facing the hall's middle, either side of the way in from
+ * the doors. Each is `w` across (along z), `d` deep and `h` high, its centre at (x, z), its screen on the west face.
+ */
+export const TERMINAL_KIOSK = { w: 0.7, d: 0.5, h: 1.5 } as const;
+export const TERMINAL_KIOSKS: readonly { x: number; z: number }[] = [0, 1, 2, 3, 4, 5].flatMap((i) => [
+  { x: T.east - 9, z: T.north + 4 + i * 1.8 },
+  { x: T.east - 9, z: T.south - 4 - i * 1.8 },
+]);
+
+/** The hall's shops: a coffee bar and a newsstand, island counters on the north side of the concourse. */
+export interface TerminalShop {
+  kind: 'coffee' | 'news';
+  name: string;
+  x: number;
+  z: number;
+}
+export const TERMINAL_SHOP = { w: 4, d: 2.4, top: 1.05, canopy: 2.8 } as const;
+export const TERMINAL_SHOPS: readonly TerminalShop[] = [
+  { kind: 'coffee', name: 'BAYSIDE COFFEE', x: T.west + 20, z: T.north + 8 },
+  { kind: 'news', name: 'NEWS & GIFTS', x: T.west + 32, z: T.north + 8 },
+];
+
+/** The roof's raised lantern down the hall's middle (solid, so no one walks through it on the roof). */
+export const TERMINAL_LANTERN = { west: T.west + 6, east: T.east - 6, north: T.north + 10, south: T.south - 10, rise: 1.6 } as const;
 
 /** The gate stand: paving from the apron road's south kerb to the runway's north edge, in front of the airside doors. */
 export const GATE_STAND = {
@@ -67,11 +96,20 @@ export function terminalShell(): StaticBox[] {
   ];
 }
 
-/** What stands inside: the desk run and the seat rows. */
+/** What stands inside: the desk run, the seat rows, the kiosks and the shops' counters; and the roof's lantern. */
 export function terminalFittings(): StaticBox[] {
   const d = TERMINAL_DESKS;
   const b = TERMINAL_SEATS;
-  return [box(d.x0, d.x1, 0, d.top, d.z0, d.z1), ...b.rows.map((z) => box(b.x0, b.x1, 0, b.top, z - b.depth / 2, z + b.depth / 2))];
+  const k = TERMINAL_KIOSK;
+  const sh = TERMINAL_SHOP;
+  const l = TERMINAL_LANTERN;
+  return [
+    box(d.x0, d.x1, 0, d.top, d.z0, d.z1),
+    ...b.rows.map((z) => box(b.x0, b.x1, 0, b.top, z - b.depth / 2, z + b.depth / 2)),
+    ...TERMINAL_KIOSKS.map((q) => box(q.x - k.d / 2, q.x + k.d / 2, 0, k.h, q.z - k.w / 2, q.z + k.w / 2)),
+    ...TERMINAL_SHOPS.map((q) => box(q.x - sh.w / 2, q.x + sh.w / 2, 0, sh.top, q.z - sh.d / 2, q.z + sh.d / 2)),
+    box(l.west, l.east, T.height + T.roof, T.height + T.roof + l.rise, l.north, l.south),
+  ];
 }
 
 /** The boarding shelter's four posts and its roof. */

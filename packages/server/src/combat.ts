@@ -149,7 +149,7 @@ import {
   RocketKind,
   armorFactor,
   isTank,
-  isArmor,
+  isLandModel,
   TANK,
   stampCrush,
   crushedTyres,
@@ -422,7 +422,7 @@ const RIDER_REACH = 4;
 /** At most this many cars a round passes through before it's spent. */
 const MAX_CARS_THROUGH = 3;
 /** Cars (not boats, nor the armour), which are met by their glass and cabin (car-glass.ts) rather than a physics box. */
-const hasGlass = (v: VehicleState): boolean => !isBoat(v) && !isArmor(v) && !isAircraft(v);
+const hasGlass = (v: VehicleState): boolean => !isBoat(v) && !isLandModel(v) && !isAircraft(v);
 
 /** A car's pose at a tick, for rewinding shots at it. */
 interface CarPose {
@@ -1845,6 +1845,17 @@ export class Combat {
     arms.salvoClock = arms.clock + wait;
   }
 
+  /**
+   * A cannonball from one of Fort Boomer's guns (shared world/fort-guns.ts), fired by `shooter` from the muzzle along
+   * `m`'s direction: it flies the shells' arc and bursts where it lands. Scares people and birds as a big gun does.
+   */
+  fireCannonball(shooter: number, m: { x: number; y: number; z: number; dx: number; dy: number; dz: number }, tick: number): void {
+    this.addRocket({ id: 0, shooter, x: m.x, y: m.y, z: m.z, dx: m.dx, dy: m.dy, dz: m.dz, tick, kind: RocketKind.Cannonball }, tick);
+    this.peds?.alarm(m.x, m.z, GUNFIRE_SCARE * 2, tick);
+    if (!this.zombies?.isPlaying(shooter)) this.peds?.witness(shooter, m.x, m.z, tick);
+    this.birds?.alarm(m.x, m.z, tick);
+  }
+
   /** Puts a rocket (or shell) in the air with the next id; the oldest goes off early when the room is full. */
   private addRocket(rocket: Rocket, tick: number): void {
     if (this.rockets.length >= MAX_ROCKETS) {
@@ -2011,7 +2022,7 @@ export class Combat {
 
   private burst(r: Rocket, tick: number, at: { x: number; y: number; z: number }): void {
     if (isHimarsRocket(r.kind)) this.himarsBurst(at, tick, this.sim.players.has(r.shooter) ? r.shooter : 0);
-    else this.blast(at.x, at.y, at.z, tick, 0, this.sim.players.has(r.shooter) ? r.shooter : 0, r.kind === RocketKind.Shell ? SHELL_POWER : isMortar(r.kind) ? MORTAR_POWER : 1);
+    else this.blast(at.x, at.y, at.z, tick, 0, this.sim.players.has(r.shooter) ? r.shooter : 0, r.kind === RocketKind.Shell ? SHELL_POWER : isMortar(r.kind) || r.kind === RocketKind.Cannonball ? MORTAR_POWER : 1);
   }
 
   /**
@@ -2102,7 +2113,7 @@ export class Combat {
    * (armour, a boat, or crushed already). The tank keeps crushing it as it rolls on (crushUnderTanks).
    */
   crush(v: VehicleState, tick: number, attacker = 0, tank?: VehicleState): boolean {
-    if (v.crushed || isArmor(v) || isBoat(v) || isAircraft(v)) return false;
+    if (v.crushed || isLandModel(v) || isBoat(v) || isAircraft(v)) return false;
     const whole = !v.wrecked;
     v.crushed = true;
     v.crush = 0;
@@ -2133,7 +2144,7 @@ export class Combat {
   shootTyre(id: number, at: readonly [number, number, number]): number {
     const v = this.sim.vehicles.get(id);
     // Run-flat inserts on the Humvee; the tank has none.
-    if (v && isArmor(v)) return 0;
+    if (v && isLandModel(v)) return 0;
     if (!v || v.wrecked || isBoat(v) || isAircraft(v)) return 0;
     const dx = at[0] - v.x;
     const dz = at[2] - v.z;

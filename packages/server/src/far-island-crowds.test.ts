@@ -17,14 +17,19 @@ describe('the far islands (Isla Larga, 4.5 km out)', () => {
       cars++;
     }
     expect(cars).toBe(TRAFFIC_COUNT);
+    // Isla's beachgoers and lifeguards are posted there on purpose (isla-beach-people.ts): they stand at their marks,
+    // so they cost the tick next to nothing. Nobody else starts out there.
+    const beach = new Set(room.islaBeach.ids);
     let people = 0;
     for (const p of room.peds.peds.values()) {
+      if (beach.has(p.id)) continue;
       // People posted at a venue (Ephue Bank's staff and the protest outside it on Cayo Pilar) belong there; the
       // walkers are the city's.
       people++;
       if (p.posted) continue;
       expect(onFarIsland(CITY, p.x, p.z), `person at ${p.x}, ${p.z}`).toBe(false);
     }
+    expect(beach.size).toBeGreaterThan(0);
     expect(people).toBeGreaterThan(10);
     room.dispose();
   });
