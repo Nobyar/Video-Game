@@ -1,4 +1,4 @@
-import { edgeOf, insideLand, polygonDistance, shoreEdges, type Bounds, type Land } from './world/block';
+import { basinGround, edgeOf, insideLand, polygonDistance, shoreEdges, type Bounds, type Land } from './world/block';
 
 /**
  * The bay: one flat water level (the swell is a few centimetres and stays visual), a seawall along
@@ -536,7 +536,8 @@ export function carGround(lands: readonly Land[], x: number, z: number): CarGrou
   const slope = beachGround(lands, x, z);
   if (slope !== undefined) return { y: slope, sand: true };
   for (const l of nearLands(lands, x, z)) {
-    if (insideLand(l, x, z)) return { y: 0, sand: l.kind === 'sand' };
+    // (In a moat cut into an isle, its banks and floor.)
+    if (insideLand(l, x, z)) return { y: (l.basin && basinGround(l.basin, x, z)) ?? 0, sand: l.kind === 'sand' };
   }
   // Out in the bay (driven off a beach): the seabed.
   return { y: seabedY(lands, x, z), sand: true };

@@ -1,6 +1,7 @@
 import type { Land, Road } from './block';
 import { AVENUES_X, MAINLAND_BOUNDS, ROAD_WIDTH, STREETS_Z } from './mainland';
 import { regionCoast, type FarRegion } from './regions';
+import { FORT_CENTRE, FORT_MOAT } from './fort-boomer';
 
 /**
  * Boomer Key: a small island in the bay east of the mainland, north of the Isla Larga highway, that carries Fort Boomer,
@@ -12,7 +13,7 @@ import { regionCoast, type FarRegion } from './regions';
  * round shelving into the bay. Unlike them it stands on the plateau, so its beach (BEACH_REACH, 37 m) stays short of
  * the plateau's east edge (x 270) and of every other shore. The coast's west edge, where the bridge lands, is straight.
  *
- * The fort and its moat (a later piece) are placed from FORT_CENTRE, so they follow the island if it moves.
+ * The fort and its moat stand round FORT_CENTRE (fort-boomer.ts); the moat is cut into the island's ground (`basin`).
  */
 
 export const FORT_ISLAND_NAME = 'Boomer Key';
@@ -33,9 +34,6 @@ export const FORT_BRIDGE: Land = {
 
 /** The island's west shore, where the bridge lands (x). */
 export const FORT_ISLAND_WEST = FORT_BRIDGE.east;
-
-/** The fort's middle (its parade ground), and the map marker. */
-export const FORT_CENTRE = { x: 178, z: -94 } as const;
 
 /**
  * The coast's corners, before the seeded splits make it wander. The edge leaving a point with a third value has that
@@ -64,6 +62,7 @@ export const FORT_ISLAND: Land = {
   north: Math.min(...zs),
   south: Math.max(...zs),
   outline: FORT_ISLAND_OUTLINE,
+  basin: FORT_MOAT,
 };
 
 /** Where the road's turning circle ends (x): south of the fort's gate. */
