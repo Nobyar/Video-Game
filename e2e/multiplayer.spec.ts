@@ -742,7 +742,16 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await game(a, (g) => g.press('KeyE', true));
   await a.waitForTimeout(100);
   await game(a, (g) => g.press('KeyE', false));
-  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving)).toBe(1);
+  // The press goes out with A's next frame and comes back in a snapshot: on a loaded runner (SwiftShader frames, a
+  // stalled server tick) that round trip ran past expect.poll's default 5 s (CI on PR 85), so wait as the walk does.
+  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving), { timeout: 15_000 }).toBe(1).catch(async (e: Error) => {
+    const dbg = await game(a, (g) => {
+      const G = g as unknown as { driving: number; self: { x: number; z: number; vehicle: number }; vehicles: { id: number; x: number; z: number; driver: number; wrecked: boolean }[] };
+      const me = G.self;
+      return JSON.stringify({ driving: G.driving, me: [me.x, me.z, me.vehicle], cars: G.vehicles.filter((v) => Math.hypot(v.x - me.x, v.z - me.z) < 10).map((v) => [v.id, v.x, v.z, v.driver, v.wrecked]) });
+    });
+    throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
+  });
 
   // Hold the throttle until A's own car has gone 12 m (a launch is traction-limited, about
   // 8 m/s², and a slow headless runner steps fewer ticks per wall-clock second).
