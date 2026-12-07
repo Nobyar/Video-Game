@@ -68,6 +68,12 @@ const clubCast = (look: number): { model: string; clips: 'rocketbox/female' | 'r
   return { model: b.model, clips: b.female ? 'rocketbox/female' : 'rocketbox/male' };
 };
 
+/** Every body Club Lucero's people wear, once each: for warming them onto the GPU up front (the soak). */
+export const CLUB_CAST: readonly { model: string; clips: 'rocketbox/female' | 'rocketbox/male' }[] = [...new Set(LUCERO_BODIES.map((b) => b.model))].map((model) => ({
+  model,
+  clips: LUCERO_BODIES.find((b) => b.model === model)!.female ? 'rocketbox/female' : 'rocketbox/male',
+}));
+
 /** Officers wear a POLICE_LOOK body and carry a gun; the infected (ZOMBIE_LOOK and up) are neither. */
 const isOfficer = (look: number): boolean => look >= POLICE_LOOK && look < ZOMBIE_LOOK;
 const isInfected = (look: number): boolean => look >= ZOMBIE_LOOK;

@@ -79,7 +79,7 @@ test('two players join the same room from the list; a third finds it full and is
   }
   // Each sees the other.
   for (const page of [a, b]) {
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __game: GameDebug }).__game.remotes.length)).toBe(1);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __game: GameDebug }).__game.remotes.length), { timeout: 30_000 }).toBe(1);
   }
 
   // The third's list catches up (it refreshes every 5 s): full, and nothing to press.

@@ -462,6 +462,11 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // every car style (the police cruiser's used to arrive with the first patrol), and the street furniture.
   await game<void>(page, 'return g.warmSea()');
   await expect.poll(() => game<boolean>(page, 'return g.pedsWarm'), { timeout: 180_000 }).toBe(true);
+  // The cash truck's guards load when the first truck sets out, three minutes into the room: on a slow runner that fell
+  // inside the unload cycles (+5 geometries after unload 3). Club Lucero's bodies are outside the street cast too. Warm
+  // both up front, as the soak does; the truck's own box, hidden until a truck is near, is uploaded by drawAll.
+  await game<void>(page, 'return g.warmGuards()');
+  await game<void>(page, 'return g.warmClub()');
   await game(page, 'g.loadCarStyles()');
   await expect.poll(() => game<boolean>(page, 'return g.carRoofs.every((f) => f.onGpu)'), { timeout: 120_000 }).toBe(true);
   await expect.poll(() => game<boolean>(page, 'return g.props.furnitureReady'), { timeout: 120_000 }).toBe(true);
@@ -472,6 +477,11 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // aren't owned by cells; the soak below covers them coming and going.
   await game(page, 'g.holdPeople = true');
   await expect.poll(() => game<number>(page, 'return g.peopleHeld'), { timeout: 60_000 }).toBe(0);
+  // The cells stream round the player, who can still be shunted off the spawn by traffic on the server (holdPeople only
+  // hides people here): a reload that came back with 37 cells to the first load's 38 was a step over a cell's edge, not
+  // a leak. Stream round a fixed view of where the player stands now instead, so every cycle loads the same cells.
+  const at = (await game<{ x: number; y: number; z: number }>(page, 'return g.self'));
+  await game(page, `g.view = ${JSON.stringify([at.x, at.y + 4, at.z + 8, at.x, at.y + 1.5, at.z])}`);
   const memory = () => game<RenderInfo>(page, 'return g.renderInfo()');
   const cells = () => game<string[]>(page, 'return g.cells');
   const settle = async (radius: number) => {
@@ -516,6 +526,7 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   }
   // Every reload builds the same set.
   expect(new Set(cycles).size).toBe(1);
+  await game(page, 'g.view = null');
   results.streaming = { cells: full, geometriesLoaded: cycles[0], geometriesUnloaded: baseline.geometries, textures: baseline.textures };
   expect(errors).toEqual([]);
 });
@@ -529,8 +540,11 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   // and over 5 minutes on different runners. Frame time is reported, not gated (see the top of this
   // file), so the timeout only guards against a hang and leaves room for a slow runner.
   // Raised from 600 s on 2026-11-30: with the resort tower, raised bridges and car crumple in the Medium scene, CI runs hit
-  // 600 s in the last lap (a slow frame, not a hang). The job's own 20-minute limit still bounds it.
-  test.setTimeout(900_000);
+  // 600 s in the last lap (a slow frame, not a hang). Raised again to 1,200 s on 2026-12-07: GitHub's runners come in
+  // two speeds, and on the slow ones every step of the same commit takes about 1.8 times as long (loaded at 46-48 s
+  // against 29-31 s, lap 3 done at 832-857 s against 342-451 s), so the last lap ran past 900 s with nothing hung (main
+  // at 81990bf, #63, #65). The job's own limit (25 minutes, full-suite.yml) still bounds it.
+  test.setTimeout(1_200_000);
   // Seconds into the test at each step, printed and kept in the report: where the time went when a run runs long.
   const t0 = Date.now();
   const phases: Record<string, number> = {};
@@ -549,6 +563,8 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   // The cash truck's guards (and its driver) wear their own two bodies, loaded when the first truck sets out (three
   // minutes into the room, so during the laps): +2 geometries on CI when they weren't warmed before counting.
   await game<void>(page, 'return g.warmGuards()');
+  // Club Lucero's queue and staff wear bodies outside the street cast: one first walked past in lap 2 read as growth.
+  await game<void>(page, 'return g.warmClub()');
   mark('people warm');
   // Car styles load on first sight, and the police cruiser's (10 geometries, 6 textures) arrives with the first patrol, which
   // the crash can bring in any lap. Load them all before counting so a late patrol isn't read as a leak.

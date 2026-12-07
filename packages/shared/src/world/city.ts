@@ -2,8 +2,9 @@ import { clearOfLuceroDoor, LUCERO_CARS } from './club-lucero';
 import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
+import { PRIVATE_ISLAND_LANDS } from './private-island';
 import { AIRPORT_FORECOURT_ROADS } from './airport-roads';
-import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
+import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS, TUNNEL_RAMPS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
 import { CAYO_PILAR_LANDS, CAYO_PILAR_ROADS } from './cayo-pilar';
@@ -214,7 +215,7 @@ const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_RO
 /** Cayo Pilar's buildings: Ephue Bank, a second walk-in branch of the bank heist (shared/bank/sites.ts). */
 const PILAR_BUILDINGS: Footprint[] = [EPHUE_BANK_FOOTPRINT];
 const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS, ...PILAR_BUILDINGS];
-const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...CAYO_PILAR_LANDS];
+const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...PRIVATE_ISLAND_LANDS, ...CAYO_PILAR_LANDS];
 
 /** The playable world: the mainland, the causeway, Harbor Key, the Lantern Bridge, Lantern Point and East Quay. */
 export const CITY: BlockLayout = {
@@ -225,8 +226,9 @@ export const CITY: BlockLayout = {
   // ...and the Mudshark Tunnel's two bores, under the bay to the airport (mudshark-tunnel.ts).
   viaducts: [...HIGHWAY_VIADUCTS, ...TUNNEL_BORES, ...PILAR_RAMP_VIADUCTS],
   highways: [HIGHWAY_ROAD],
-  // Cayo Pilar's diamond (pilar-ramps.ts): on and off the highway both ways.
-  ramps: [...PILAR_RAMPS],
+  // The Mudshark Tunnel's bores as one-lane ramps, for traffic (mudshark-tunnel.ts), and Cayo Pilar's diamond
+  // (pilar-ramps.ts): on and off the highway both ways.
+  ramps: [...TUNNEL_RAMPS, ...PILAR_RAMPS],
   sidewalk: SIDEWALK,
   buildings: BUILDINGS,
   spawn: MAINLAND.spawn,
