@@ -9,6 +9,7 @@ import { warmUp } from './warmup';
 import { Room } from './room';
 import { BeachClub } from './beach-club';
 import { LuceroCrowd } from './club-lucero';
+import { PilarMarch } from './pilar-march';
 import { DEFAULT_ROOM_OPTIONS, RoomManager, type RoomSlot } from './room-manager';
 import { createStaticHandler } from './static';
 import type { AccountService } from './accounts/service';
@@ -205,16 +206,18 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const lucero = new Set(room.luceroCrowd.present());
     // ...and so do the people of the camp under the highway on Cayo Pilar.
     const camp = new Set(room.campCrowd.present());
+    const march = new Set(room.march.present());
     const pedsAway: Record<string, PedSnapshot[]> = {};
     const pedsFor = (id: number): PedSnapshot[] => {
       const p = room.sim.players.get(id);
       if (!p) return peds;
       const noParty = !!party && !BeachClub.seesParty(p.x, p.z);
       const noLucero = lucero.size > 0 && !LuceroCrowd.sees(p.x, p.z);
+      const noMarch = march.size > 0 && !PilarMarch.sees(p.x, p.z);
       const noCamp = camp.size > 0 && !seesCamp(p.x, p.z);
-      if (!noParty && !noLucero && !noCamp) return peds;
-      const key = `${noParty ? 1 : 0}${noLucero ? 1 : 0}${noCamp ? 1 : 0}`;
-      return (pedsAway[key] ??= peds.filter((q) => !(noParty && party!.has(q.id)) && !(noLucero && lucero.has(q.id)) && !(noCamp && camp.has(q.id))));
+      if (!noParty && !noLucero && !noMarch && !noCamp) return peds;
+      const key = `${noParty ? 1 : 0}${noLucero ? 1 : 0}${noMarch ? 1 : 0}${noCamp ? 1 : 0}`;
+      return (pedsAway[key] ??= peds.filter((q) => !(noParty && party!.has(q.id)) && !(noLucero && lucero.has(q.id)) && !(noMarch && march.has(q.id)) && !(noCamp && camp.has(q.id))));
     };
     // The camp's dogs likewise.
     const campDogs = new Set(room.campCrowd.dogIds().filter((d) => d));
