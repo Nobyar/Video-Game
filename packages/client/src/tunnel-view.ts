@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
+import { TUNNEL_BORE_OFFSET, TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_SHORE_Z, TUNNEL_TAPERS, TUNNEL_TO_AIRPORT, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
@@ -103,6 +103,8 @@ export function tunnelParts(bores: readonly Viaduct[] = TUNNEL_BORES, cuts: type
       for (const l of [-w + 0.35, w - 0.35]) out.push(strip(v, i, l - 0.08, l + 0.08, 0.03, dim(LINE, shade)));
     }
   }
+  // The edge lines carried down the merge tapers past the airport cut's end.
+  if (bores.includes(TUNNEL_TO_AIRPORT)) for (const t of TUNNEL_TAPERS) out.push(...taperLine(t));
   const q = new THREE.Quaternion();
   for (const b of tunnelStatics(bores)) {
     const covered = tunnelCutAt(b.x, b.z) < 0;
@@ -146,13 +148,53 @@ export function tunnelRoad(bores: readonly Viaduct[] = TUNNEL_BORES, plain = fal
   for (const v of bores) {
     for (let i = 0; i + 1 < v.points.length; i++) {
       const section = drawn(v, i);
-      if (!section) continue;
+      if (!section) {
+        // At street level before the first cut (the mainland's promenade, between avenue 32 and the portal island) the
+        // mouth is paved from the centreline out, so the street runs on into the tunnel over the promenade instead of
+        // stopping at a sidewalk and a lawn (ground-zones.ts leaves no lawn there, block-view.ts breaks the kerb).
+        if (v.tunnel) out.push(strip(v, i, -TUNNEL_BORE_OFFSET, w, 0.025, dim(plain ? ROAD : 0xffffff, 1)));
+        continue;
+      }
       // The road runs on under the walls' feet: the walls are straight along each run (their colliders), so on a bend
       // their faces wander a few centimetres either side of the road's true edge.
       out.push(strip(v, i, -w - TUNNEL_WALL / 2, w + TUNNEL_WALL / 2, 0.02, dim(plain ? ROAD : 0xffffff, section === 'covered' ? SHADE : 1)));
     }
   }
+  // The merge tapers past the airport cut's end (mapped in metres on the plan).
+  if (bores.includes(TUNNEL_TO_AIRPORT)) {
+    for (const t of TUNNEL_TAPERS) {
+      // Mapped as the bores are: metres along the road, and across from the bore's line beside it.
+      const line = TUNNEL_SHORE_Z + Math.sign(t[0]![1] - TUNNEL_SHORE_Z) * TUNNEL_BORE_OFFSET;
+      out.push(flatTriangle(t, 0.022, dim(plain ? ROAD : 0xffffff, 1), (x, z) => [x, z - line]));
+    }
+  }
   return out;
+}
+
+/** An upward-facing triangle at height y, whichever way its corners wind, vertex-coloured (uvs from `mapped`, or none). */
+function flatTriangle(corners: readonly (readonly [number, number])[], y: number, color: number, mapped?: (x: number, z: number) => [number, number]): THREE.BufferGeometry {
+  const [a, b, c] = corners as [readonly [number, number], readonly [number, number], readonly [number, number]];
+  // Counter-clockwise seen from above (+y up, z south): the cross product's y must be positive.
+  const up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0;
+  const order = up ? [a, b, c] : [a, c, b];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(order.flatMap(([x, z]) => [x, y, z]), 3));
+  g.computeVertexNormals();
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(mapped ? order.flatMap(([x, z]) => mapped(x, z)) : new Array(6).fill(0), 2));
+  return paint(g, color);
+}
+
+/** The edge line down a taper's long side (from the bore's outer edge to the road's), in from it as the bore's line is. */
+function taperLine(t: readonly (readonly [number, number])[]): THREE.BufferGeometry[] {
+  const [outer, inner, end] = t as [readonly [number, number], readonly [number, number], readonly [number, number]];
+  const [dx, dz] = [end[0] - outer[0], end[1] - outer[1]];
+  const len = Math.hypot(dx, dz);
+  const [nx, nz] = [-dz / len, dx / len];
+  // Towards the asphalt (the corner on the road's edge is on that side of the long side).
+  const side = Math.sign((inner[0] - outer[0]) * nx + (inner[1] - outer[1]) * nz) || 1;
+  const at = (p: readonly [number, number], l: number): [number, number] => [p[0] + nx * side * l, p[1] + nz * side * l];
+  const line = [at(outer, 0.27), at(end, 0.27), at(end, 0.43), at(outer, 0.43)] as [number, number][];
+  return [flatTriangle([line[0]!, line[1]!, line[2]!], 0.03, LINE), flatTriangle([line[0]!, line[2]!, line[3]!], 0.03, LINE)];
 }
 
 /** The signs' faces: a quad each, facing the traffic coming in, mapped to the whole sign texture. */
