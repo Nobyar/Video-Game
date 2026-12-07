@@ -19,6 +19,14 @@ const STAGE = 16;
  * when it hits the café.
  */
 const OFF_LINE = 8;
+/**
+ * After this many runs in end stuck, the bot stands at the back-out point while the run in stays blocked, for up to
+ * PARK_WAIT seconds, before it goes again. Traffic queued at the corner stood in the gap while the soak's crash bot
+ * rammed it every 5 s for two minutes with the café whole (PR 85, 2026-12-07): a car that never stops stays in the
+ * queue's way, and traffic only pulls round a car that is standing.
+ */
+const SHORT_RUNS = 2;
+const PARK_WAIT = 10;
 
 export interface Bot {
   stop(): void;
@@ -44,6 +52,9 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
   let reverseUntil = 0;
   /** When the car got stuck on the run in and began backing out for another go, or -1. */
   let backingSince = -1;
+  /** Runs in that have ended stuck since the bot last stood aside, and until when it stands aside, or -1. */
+  let stuckRuns = 0;
+  let parkedUntil = -1;
   /** When the bot began waiting short of the run in for traffic to clear it, or -1. */
   let waitingSince = -1;
   /** Where the driver was each half second over the last 20 s, printed by describe() when a run fails. */
@@ -92,8 +103,12 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
         if (leg === 1 && (backingSince >= 0 || along > GAP_AT - BACK_OUT)) {
           // Stuck near the end of the run in (a lamp, a traffic car, the café's wall): back straight out along the line and
           // go again, since nudging forward from a standstill never has the speed to break anything.
-          if (backingSince < 0 && t - movingAt > 2) backingSince = t;
-          if (backingSince >= 0 && (along < GAP_AT - BACK_OUT || t - backingSince > 5)) { backingSince = -1; movingAt = t; }
+          if (backingSince < 0 && parkedUntil < 0 && t - movingAt > 2) backingSince = t;
+          if (backingSince >= 0 && (along < GAP_AT - BACK_OUT || t - backingSince > 5)) {
+            backingSince = -1;
+            movingAt = t;
+            if (++stuckRuns >= SHORT_RUNS) { stuckRuns = 0; parkedUntil = t + PARK_WAIT; }
+          }
         } else if (t - movingAt > 2) {
           // Nose to nose with traffic that is waiting on us, a driver backs off and tries again.
           reverseUntil = t + 1.2;
@@ -101,11 +116,16 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
         const forward = last.vehicles.find((v) => v.id === me.vehicle)?.speed ?? 0;
         if (t - trailAt >= 0.5) {
           trailAt = t;
-          trail.push(`${me.x.toFixed(1)},${me.z.toFixed(1)} v${forward.toFixed(0)} leg${leg}${hold ? ' hold' : ''}${backingSince >= 0 ? ' back' : ''}${t < reverseUntil ? ' rev' : ''}`);
+          trail.push(`${me.x.toFixed(1)},${me.z.toFixed(1)} v${forward.toFixed(0)} leg${leg}${hold ? ' hold' : ''}${parkedUntil >= 0 ? ' aside' : ''}${backingSince >= 0 ? ' back' : ''}${t < reverseUntil ? ' rev' : ''}`);
           if (trail.length > 40) trail.shift();
         }
+        if (parkedUntil >= 0 && (t > parkedUntil || !runInBlocked(vehicles, me.vehicle))) parkedUntil = -1;
         const fromSwing = Math.hypot(me.x - SWING.x, me.z - SWING.z);
-        if (hold && fromSwing < STAGE) {
+        if (parkedUntil >= 0) {
+          // Standing aside for the traffic in the gap to move off.
+          movingAt = t;
+          input = { seq: ++seq, moveX: 0, moveZ: forward > 0.5 ? 1 : 0, yaw: 0, buttons: 0 };
+        } else if (hold && fromSwing < STAGE) {
           // Wait well short of SWING, so the run in still starts at speed: from a standstill at SWING the car crept into
           // the corner signal and stopped against it. Back away (nose still to SWING) to STAGE metres out, then stand.
           movingAt = t;
