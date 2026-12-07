@@ -10,11 +10,12 @@ import { islaResortStatics } from './isla-resorts';
 import { islaRestaurantStatics } from './isla-restaurants';
 import { islaSportsStatics } from './isla-sports';
 import { islaStageStatics } from './isla-stage';
+import { islaYachtStatics } from './isla-yachts';
 
 /**
  * Every solid that Isla Larga's city adds (docs/FORK-ROADMAP.md, line A), gathered in one place so physics adds them
  * with the island's ground: each district's module lists its own.
  */
 export function islaStatics(): StaticBox[] {
-  return [...islaHomeStatics(), ...islaBusinessStatics(), ...islaSportsStatics(), ...islaBeachStatics(), ...islaBoardwalkStatics(), ...islaCasinoStatics(), ...islaResortStatics(), ...islaRestaurantStatics(), ...islaCourtyardStatics(), ...islaStageStatics(), ...islaBarStatics()];
+  return [...islaHomeStatics(), ...islaBusinessStatics(), ...islaSportsStatics(), ...islaBeachStatics(), ...islaBoardwalkStatics(), ...islaCasinoStatics(), ...islaResortStatics(), ...islaRestaurantStatics(), ...islaCourtyardStatics(), ...islaStageStatics(), ...islaBarStatics(), ...islaYachtStatics()];
 }

@@ -7,10 +7,11 @@ import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
 import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
 import { islaStatics } from './world/isla-city';
+import { islaSewerDryAt, islaSewerFloor, isSewerGround, sewerParts, sinkSewer } from './world/isla-sewer';
 import { ISLA_LARGA } from './world/isla-larga';
 import { airportTowerStatics } from './world/airport-tower';
 import { FORT_MOAT, fortBastions, fortStatics } from './world/fort-boomer';
-import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
+import { hasTunnel, TUNNEL_CUTS, tunnelDryAt, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { HIGHWAY_DECK, landPierColumns, PIER_COLUMN } from './world/isla-highway';
 import { CAYO_PILAR_NAME } from './world/cayo-pilar';
 import { PILAR_RAMP_VIADUCTS, RAMP_COLUMN, rampColumns } from './world/pilar-ramps';
@@ -44,7 +45,7 @@ import { ARCH_COLLISION_CELL, archMesh, nearArches } from './sea-arches';
 import { CAVE_COLLISION_CELL, caveMesh, nearCaves } from './sea-caves';
 import { BASE_STATICS, FUEL_TANKS, RADOME_SHAPE, hasBase } from './world/military';
 import { basinGround, edgeOf, insideLand, shoreEdges, type Basin, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
-import { buildViaductIndex, isleField, viaductColliders } from './viaduct-physics';
+import { buildViaductIndex, isleField, ISLE_FIELD_STEP, viaductColliders } from './viaduct-physics';
 import { ViaductIndex, type ViaductSurface } from './viaduct';
 import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
 import { rampsIn, rampSurface, RAMP_HEIGHT, RAMP_LENGTH, RAMP_WIDTH, type StuntRamp } from './world/stunts';
@@ -230,6 +231,8 @@ export class PhysicsWorld {
   private quay = false;
   /** Whether the layout has the Mudshark Tunnel (world/mudshark-tunnel.ts): its road under the ground and the sea. */
   readonly tunnel: boolean;
+  /** Whether the layout has Isla Larga's storm drain (world/isla-sewer.ts): its floor and dry volume. */
+  readonly sewer: boolean;
   private feeler = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, FEELER_RADIUS);
   /** The invisible walls over the seawalls' parapets, by handle: shots and sight lines pass through them. */
   private rails = new Set<number>();
@@ -297,24 +300,34 @@ export class PhysicsWorld {
     for (const l of layout.lands) if (l.basin) this.basins.push(l.basin);
     // The Mudshark Tunnel's open cuts: the ground taken away down to its road (its deck is the floor there).
     this.tunnel = hasTunnel(layout.lands);
+    this.sewer = layout.lands.some((l) => l.name === ISLA_LARGA.name);
     const cuts = this.tunnel ? TUNNEL_CUTS : [];
     for (const l of layout.lands) {
       if (l.kind === 'bridge') continue;
       // An isle's ground and beaches are one heightfield over its coast (isleGround).
       if (l.outline) {
         const f = isleField(l);
-        const collider = this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.cols - 1, f.rows - 1, f.heights, { x: f.sizeX, y: 1, z: f.sizeZ }).setTranslation(f.cx, 0, f.cz));
+        const isla = l.name === ISLA_LARGA.name;
+        // Isla Larga's storm drain is sunk into its ground, capped again at street level by its roof and aprons.
+        const heights = isla ? sinkSewer(f.heights, f.cols, f.cx - f.sizeX / 2, f.cz - f.sizeZ / 2, ISLE_FIELD_STEP) : f.heights;
+        const collider = this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.cols - 1, f.rows - 1, heights, { x: f.sizeX, y: 1, z: f.sizeZ }).setTranslation(f.cx, 0, f.cz));
         this.ground.add(collider.handle);
         // A moat's banks are steeper than a beach: swimmers pass over them like a pool's floor (swim.ts holds them
         // above it and stands them up where it's shallow), or they'd stop against the slope short of their feet.
         if (l.basin) this.poolFloors.add(collider.handle);
         // Isla Larga's buildings stand on it (world/isla-*.ts).
-        if (l.name === ISLA_LARGA.name)
+        if (isla) {
           for (const b of islaStatics()) {
             const desc = RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z);
             if (b.ry) desc.setRotation({ x: 0, y: Math.sin(b.ry / 2), z: 0, w: Math.cos(b.ry / 2) });
             this.world.createCollider(desc);
           }
+          // The drain's floor, walls, roof, aprons and stair: the floor, roof, aprons and steps are ground.
+          for (const b of sewerParts()) {
+            const c = this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+            if (isSewerGround(b)) this.ground.add(c.handle);
+          }
+        }
         continue;
       }
       // The slab, in pieces round every pit inside it (Lantern Point holds two: Palazzo Mare's and Casa Luma's).
@@ -668,12 +681,22 @@ export class PhysicsWorld {
     return { x: next.x, y: feet, z: next.z };
   }
 
+  /** Whether (x, y, z) is in a dry volume under the sea's level: the Mudshark Tunnel's or Isla Larga's storm drain. */
+  dryAt(x: number, y: number, z: number): boolean {
+    return (this.tunnel && tunnelDryAt(x, y, z)) || (this.sewer && islaSewerDryAt(x, y, z));
+  }
+
   /**
    * The lowest anyone can stand at (x, z): the top of the land's ground slab, 0, or a pit's floor. Feet never go
    * below it, and a walker this close to it has nowhere to fall (fall.ts).
    */
   floorAt(x: number, z: number, y = Infinity): number {
     for (const p of this.pits) if (x > p.west && x < p.east && z > p.north && z < p.south) return p.floor;
+    // Down in Isla Larga's storm drain: its floor.
+    if (this.sewer) {
+      const floor = islaSewerFloor(x, z, y);
+      if (floor !== undefined) return floor;
+    }
     for (const b of this.basins) {
       const g = basinGround(b, x, z);
       if (g !== undefined) return g;

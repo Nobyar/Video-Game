@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { CAMP_LOOK, isCampLook, deepWater, isGuardLook, isMarchLook, MARCH_BODIES, MARCH_LOOK, MARCHER_LOOKS, OUTFIT_COLOURS, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
-import { Placards, protesterCast, protesterLook } from './protest-placards';
+import { Placards, protesterCast, protesterLook, protesterScale } from './protest-placards';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
 import { GAITS, groundIdleClip, Locomotion, type HoopPose, type VolleyPose } from './locomotion';
@@ -290,7 +290,10 @@ export class PedestrianView {
           if (isMarchLook(look)) dyeOutfit(model, cast.model, marchDye(id, 31), marchDye(id, 57));
           view.model = model;
           if (isInfected(look)) this.infectView(id, view, model);
-          else if (protester >= 0) dyeBody(model, protesterLook(protester));
+          else if (protester >= 0) {
+            dyeBody(model, protesterLook(protester));
+            model.scale.multiplyScalar(protesterScale(protester));
+          }
           // The people of the camp under the highway, in clothes worn by living outdoors (worn.ts).
           else if (isCampLook(look)) wear(model, this.worn);
           else if (isClubLook(look) && look - LUCERO_LOOK >= LUCERO_INDOOR_BODY && this.venueLight) {
