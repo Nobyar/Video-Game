@@ -171,6 +171,9 @@ test('a player shoots the Cheetah until it burns and explodes, and both players 
 });
 
 test('a player shoots another: the target loses health and both see the shots', async ({ browser }) => {
+  // Two joins, up to 30 s for A to see B, then up to 40 s of firing: past the default 60 s on a loaded runner, where
+  // the test's own timeout cut the firing short (CI: killed at 1.0 m, B's health still 100).
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
   const errors: string[] = [];
@@ -219,7 +222,17 @@ test('a player shoots another: the target loses health and both see the shots', 
   await expect.poll(async () => {
     await aim();
     return game(b, (g) => (g as unknown as { health: number }).health);
-  }, { timeout: 20_000, intervals: [250] }).toBeLessThan(100);
+  }, { timeout: 40_000, intervals: [250] }).toBeLessThan(100).catch(async (e: Error) => {
+    // What A was doing and what stood between them: a miss, an empty gun or someone in the line.
+    type Who = { id: number; x: number; z: number; health?: number };
+    const dbg = await game(a, (g) => {
+      const G = g as unknown as { self: Who; remotes: Who[]; peds: Who[]; vehicles: Who[]; weapon: number; ammo: number; shots: number };
+      const me = G.self;
+      const near = (o: Who) => Math.hypot(o.x - me.x, o.z - me.z) < 25;
+      return JSON.stringify({ me: [me.x, me.z], weapon: G.weapon, ammo: G.ammo, shotsSeen: G.shots, remotes: G.remotes.map((r) => [r.id, r.x, r.z, r.health]), peds: G.peds.filter(near).map((q) => [q.id, q.x, q.z, q.health]), cars: G.vehicles.filter(near).map((v) => [v.id, v.x, v.z]) });
+    });
+    throw new Error(`${e.message}\n${dbg}`);
+  });
   await game(a, (g) => g.press('Mouse0', false));
   await expect.poll(() => game(b, (g) => (g as unknown as { shots: number }).shots)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
@@ -391,13 +404,33 @@ test('pedestrians walk the sidewalks and both players see the same people', asyn
   // Compare both players' pedestrians at one server tick, from snapshots both still hold: read one page after the other, a
   // page a few seconds behind on a busy runner showed people several metres back along their walk (77 of 92 matched).
   type Held = { holdSnapshots(): { oldest: number; latest: number }; releaseSnapshots(): void; pedsAt(tick: number): Ped[] };
-  const spans = await Promise.all([a, b].map((p) => p.evaluate(() => (window as unknown as { __game: Held }).__game.holdSnapshots())));
+  const hold = (p: Page) => p.evaluate(() => (window as unknown as { __game: Held }).__game.holdSnapshots());
+  const release = (p: Page) => p.evaluate(() => (window as unknown as { __game: Held }).__game.releaseSnapshots());
+  const spans = await Promise.all([a, b].map(hold));
+  // A page can run so far behind that the two hold no tick in common (CI: ticks 8817 to 8911 against 8701 to 8795, a page
+  // taking its snapshots four seconds late). The one behind lets go and reads on until it has reached into the other's
+  // held span, then holds again.
+  const behind = spans[0]!.latest < spans[1]!.latest ? 0 : 1;
+  const ahead = spans[1 - behind]!;
+  if (spans[behind]!.latest <= ahead.oldest) {
+    const page = [a, b][behind]!;
+    const target = Math.min(ahead.oldest + 10, ahead.latest);
+    await release(page);
+    await expect
+      .poll(async () => {
+        const s = await hold(page);
+        if (s.latest < target) await release(page);
+        else spans[behind] = s;
+        return s.latest;
+      }, { timeout: 30_000, intervals: [250] })
+      .toBeGreaterThanOrEqual(target);
+  }
   const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
   expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
   const tick = Math.floor((lo + hi) / 2);
   const at = (page: Page) => page.evaluate((t) => (window as unknown as { __game: Held }).__game.pedsAt(t).filter((p) => p.health > 0), tick);
   const [pa, pb] = await Promise.all([at(a), at(b)]);
-  await Promise.all([a, b].map((p) => p.evaluate(() => (window as unknown as { __game: Held }).__game.releaseSnapshots())));
+  await Promise.all([a, b].map(release));
   const shared = pa.filter((p) => pb.some((o) => o.id === p.id && Math.hypot(o.x - p.x, o.z - p.z) < 6));
   expect(shared.length).toBeGreaterThanOrEqual(Math.min(pa.length, pb.length) - 2);
   expect(errors).toEqual([]);
