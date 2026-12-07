@@ -10,6 +10,8 @@
  * and GC, so all rooms' simulation together gets 8 ms. Render's 0.5 CPU runs about twice as slow as an unthrottled
  * runner, so the gate here is half: mean under 4 ms for the whole tick.
  *
+ * The budgets are scaled by how fast this runner is (runner-speed.ts), as in load.ts.
+ *
  * Measured 2026-11-30 in a cloud container: 3 rooms of 10 took 4.1 ms a tick (1.36 ms a room), over budget; 2 rooms
  * took 3.0 ms. So the default MAX_ROOMS is 2. The bots run in this process too, so this errs on the safe side.
  */
@@ -20,6 +22,7 @@ import { startGameServer } from '../src/game-server';
 import { TRAFFIC_COUNT } from '../src/traffic';
 import { PED_COUNT } from '../src/pedestrians';
 import { DEFAULT_ROOM_OPTIONS } from '../src/room-manager';
+import { REFERENCE_CALIBRATION_MS, aroundRun, slowdown } from './runner-speed';
 
 const SECONDS = Number(process.env.PERF_SECONDS ?? 20);
 const ROOMS = Number(process.env.PERF_ROOMS ?? DEFAULT_ROOM_OPTIONS.maxRooms);
@@ -54,7 +57,9 @@ for (let r = 0; r < ROOMS; r++) {
 }
 await new Promise((r) => setTimeout(r, 3000));
 samples.length = 0;
+const calibration = aroundRun();
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
+const calibrationMs = calibration.stop();
 const rooms = server.rooms.list();
 for (const b of bots) b.stop();
 const rssMb = process.memoryUsage().rss / 1e6;
@@ -76,12 +81,17 @@ const result = {
   rssMb: +rssMb.toFixed(1),
   /** Full rooms that fit Render's 0.5 CPU, from this run's per-room cost: what MAX_ROOMS should be. */
   maxRoomsAtHalfCpu: Math.floor(RENDER_SIM_MS / (perRoom * RENDER_SLOWDOWN)),
+  // The runner's speed (runner-speed.ts): one calibration workload in ms through the run, against the reference
+  // runner's, and the slowdown the budgets were scaled by.
+  calibrationMs: { run: +calibrationMs.toFixed(4), reference: REFERENCE_CALIBRATION_MS },
+  slowdown: +slowdown(calibrationMs).toFixed(3),
 };
 console.log(JSON.stringify(result, null, 2));
 const failures: string[] = [];
 if (rooms.length !== ROOMS || rooms.some((r) => r.players !== PER_ROOM)) failures.push(`expected ${ROOMS} rooms of ${PER_ROOM}, got ${result.rooms.join(', ')}`);
-if (result.meanTickMs > MEAN_BUDGET_MS) failures.push(`mean tick ${result.meanTickMs} ms > ${MEAN_BUDGET_MS} ms for ${ROOMS} rooms`);
-if (result.p99TickMs > P99_BUDGET_MS) failures.push(`p99 tick ${result.p99TickMs} ms > ${P99_BUDGET_MS} ms for ${ROOMS} rooms`);
+const budget = (ms: number): number => +(ms * result.slowdown).toFixed(3);
+if (result.meanTickMs > budget(MEAN_BUDGET_MS)) failures.push(`mean tick ${result.meanTickMs} ms > ${budget(MEAN_BUDGET_MS)} ms for ${ROOMS} rooms (${MEAN_BUDGET_MS} ms at the reference runner's speed)`);
+if (result.p99TickMs > budget(P99_BUDGET_MS)) failures.push(`p99 tick ${result.p99TickMs} ms > ${budget(P99_BUDGET_MS)} ms for ${ROOMS} rooms (${P99_BUDGET_MS} ms at the reference runner's speed)`);
 if (failures.length) {
   console.error('Multi-room perf over budget:\n- ' + failures.join('\n- '));
   process.exit(1);

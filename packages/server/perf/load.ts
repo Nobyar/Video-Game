@@ -11,6 +11,9 @@
  * Budgets (docs/PLAN.md) are for Render's 0.5 CPU. Unthrottled CI runs about twice as fast,
  * so the gate here is half the budget: mean tick under 2 ms and p99 under 4 ms.
  *
+ * Every budget is scaled by how fast this runner is (runner-speed.ts): a fixed workload is timed beside each measurement,
+ * and a runner that takes 1.3 times as long over it gets 1.3 times the budget. A slower tick still fails.
+ *
  * It also times the whole bay's sea life alone (Marine.step) against MARINE_BUDGET_MS. That check lived in the unit
  * tests, where a shared runner's noise (0.04 to 0.10 ms whatever the code) swamped a real cost near 0.01 ms; here it
  * runs on the perf job's runner, before the bots start.
@@ -25,6 +28,7 @@ import { CITY, createRng, initPhysics, MAX_HEALTH, ZOMBIE_ZONE } from '@game/sha
 import { Marine } from '../src/marine';
 import { Room } from '../src/room';
 import { WARM_UP_TICKS } from '../src/warmup';
+import { calibrationMs, REFERENCE_CALIBRATION_MS, aroundRun, slowdown } from './runner-speed';
 
 const SECONDS = Number(process.env.PERF_SECONDS ?? 20);
 const BOTS = 16;
@@ -54,6 +58,8 @@ async function marineStepMs(): Promise<number> {
   room.sim.dispose();
   return ms;
 }
+// The runner's speed for the two step checks, timed just before them.
+const stepsCalibrationMs = calibrationMs();
 const marineMs = await marineStepMs();
 
 /**
@@ -98,6 +104,7 @@ const outbreak = outbreakStepMs();
 // production does (main.ts), so the run measures the tick, not V8 compiling it.
 const server = await startGameServer({ carAt: CRASH_CAR, port: 0, host: '127.0.0.1', traffic: TRAFFIC_COUNT, peds: Number(process.env.PEDS ?? PED_COUNT), police: true, marine: true, roomCapacity: BOTS, roomReserve: 0, maxRooms: 1, warmUpTicks: Number(process.env.PERF_WARMUP_TICKS ?? WARM_UP_TICKS) });
 const samples: number[] = [];
+const calibration = aroundRun();
 const step = server.room.step.bind(server.room);
 server.room.step = () => {
   const t = performance.now();
@@ -118,6 +125,7 @@ const heapStart = heap();
 await new Promise((r) => setTimeout(r, SECONDS * 1000));
 /** Where the driver bot ended up, printed if it never broke the café (to tell a missed run from a stuck car). */
 const driverAtEnd = bots[0]!.describe();
+const runCalibrationMs = calibration.stop();
 for (const b of bots) b.stop();
 const heapEnd = heap();
 const rssEnd = process.memoryUsage().rss;
@@ -141,14 +149,20 @@ const result = {
   marineStepMs: +marineMs.toFixed(4),
   outbreakStepMs: +outbreak.ms.toFixed(4),
   outbreakAlive: outbreak.alive,
+  // The runner's speed (runner-speed.ts): one calibration workload in ms, beside the step checks and through the run,
+  // against the reference runner's, and the slowdown the budgets were scaled by.
+  calibrationMs: { steps: +stepsCalibrationMs.toFixed(4), run: +runCalibrationMs.toFixed(4), reference: REFERENCE_CALIBRATION_MS },
+  slowdown: { steps: +slowdown(stepsCalibrationMs).toFixed(3), run: +slowdown(runCalibrationMs).toFixed(3) },
 };
 console.log(JSON.stringify(result, null, 2));
 const failures: string[] = [];
-if (result.meanTickMs > MEAN_BUDGET_MS) failures.push(`mean tick ${result.meanTickMs} ms > ${MEAN_BUDGET_MS} ms`);
-if (result.p99TickMs > P99_BUDGET_MS) failures.push(`p99 tick ${result.p99TickMs} ms > ${P99_BUDGET_MS} ms`);
+const runBudget = (ms: number): number => +(ms * result.slowdown.run).toFixed(3);
+const stepBudget = (ms: number): number => +(ms * result.slowdown.steps).toFixed(4);
+if (result.meanTickMs > runBudget(MEAN_BUDGET_MS)) failures.push(`mean tick ${result.meanTickMs} ms > ${runBudget(MEAN_BUDGET_MS)} ms (${MEAN_BUDGET_MS} ms at the reference runner's speed)`);
+if (result.p99TickMs > runBudget(P99_BUDGET_MS)) failures.push(`p99 tick ${result.p99TickMs} ms > ${runBudget(P99_BUDGET_MS)} ms (${P99_BUDGET_MS} ms at the reference runner's speed)`);
 if (gc && result.heapGrowthMb > HEAP_GROWTH_MB) failures.push(`heap grew ${result.heapGrowthMb} MB after GC (> ${HEAP_GROWTH_MB} MB): something is leaking`);
-if (result.marineStepMs > MARINE_BUDGET_MS) failures.push(`sea life ${result.marineStepMs} ms a tick > ${MARINE_BUDGET_MS} ms`);
-if (result.outbreakStepMs > OUTBREAK_BUDGET_MS) failures.push(`zombie outbreak ${result.outbreakStepMs} ms a tick > ${OUTBREAK_BUDGET_MS} ms`);
+if (result.marineStepMs > stepBudget(MARINE_BUDGET_MS)) failures.push(`sea life ${result.marineStepMs} ms a tick > ${stepBudget(MARINE_BUDGET_MS)} ms (${MARINE_BUDGET_MS} ms at the reference runner's speed)`);
+if (result.outbreakStepMs > stepBudget(OUTBREAK_BUDGET_MS)) failures.push(`zombie outbreak ${result.outbreakStepMs} ms a tick > ${stepBudget(OUTBREAK_BUDGET_MS)} ms (${OUTBREAK_BUDGET_MS} ms at the reference runner's speed)`);
 if (result.outbreakAlive < 10) failures.push(`only ${result.outbreakAlive} infected alive in the outbreak check: it did not load the server`);
 if (result.chunksDestroyed === 0) failures.push(`the driver bot never hit the café, so the run did not include destruction (driver at the end: ${driverAtEnd})`);
 if (failures.length) {
