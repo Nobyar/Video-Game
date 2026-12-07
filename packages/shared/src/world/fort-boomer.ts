@@ -145,22 +145,118 @@ export function bastionMiddle(b: readonly (readonly [number, number])[]): [numbe
 }
 
 /**
- * The walls' solids: a box per curtain up to the walkway, as long as its outer face (the boxes overlap inside the
- * corners, under the bastions), the gate's side in two pieces either side of the arch with a lintel over it; then
- * the parapet along each curtain between its bastions' flanks. In that order, side by side; then each bastion's
- * parapet along its flanks and faces, bastion by bastion. (The bastions' bodies are fortBastions' hulls.)
+ * The casemates: two tiers of rooms inside every curtain but the gate's, open to the parade ground through an arcade
+ * of three arches a tier, with gun ports in the outer wall, and the walkway (the gun deck) on their roof: the fort's
+ * ground floor, its second floor and its top. Measured in the side's frame (fortPoint: `along` from the curtain's
+ * middle, `out` from the fort's), the rooms run the length of the curtain's inner face but its corners (±half), from
+ * the arcade's piers back to the outer wall (`back`). One straight stair climbs along the back of each curtain's rooms,
+ * from the ground floor at the -along end up to a landing on the second floor in the middle, and on up to the gun deck
+ * at the +along end, through wells in the floor and the roof with a rail round each.
+ */
+export const CASEMATE = {
+  /** The rooms' length either side of the curtain's middle (the corners stay solid). */
+  half: 5.5,
+  /** The outer wall's inner face, 1 m in from the outer face. */
+  back: FORT_APOTHEM - 1,
+  /** The arcade's piers, from the inner face out to here. */
+  front: FORT_APOTHEM - FORT_WALL + 0.8,
+  /** The arches' middles along the curtain, and their width. */
+  bays: [-3.7, 0, 3.7],
+  bay: 2.6,
+  /** The ground floor's arches' height, the second floor's level and the slab under it, its arches' height. */
+  door: 2.8,
+  floor: 3.6,
+  slab: 0.3,
+  upperDoor: 6.2,
+  /** The roof's thickness (its top is the walkway). */
+  roof: 0.4,
+  /** The stair's width, against the outer wall. */
+  lane: 1.2,
+  /** The rails round the wells and along the second floor's arches: high and thick. */
+  rail: 1,
+  railThick: 0.2,
+  /**
+   * The stair: room at its foot to step onto it square, then treads 0.28 m deep, 15 risers of 0.24 m to the second
+   * floor, a 1.4 m landing, 14 of 0.243 m to the top (all under the walker's 0.3 m step).
+   */
+  foot: 0.8,
+  run: 0.28,
+  lowerRisers: 15,
+  upperRisers: 14,
+  landing: 1.4,
+} as const;
+
+/** The sides with casemates: all but the gate's. */
+export const CASEMATE_SIDES: readonly number[] = Array.from({ length: FORT_SIDES }, (_, k) => k).filter((k) => k !== FORT_GATE_SIDE);
+
+/** Where the stair reaches the second floor (along), and where its upper flight starts from the landing. */
+const LOWER_FOOT = -CASEMATE.half + CASEMATE.foot;
+export const CASEMATE_LANDING = { from: LOWER_FOOT + CASEMATE.lowerRisers * CASEMATE.run, to: LOWER_FOOT + CASEMATE.lowerRisers * CASEMATE.run + CASEMATE.landing } as const;
+
+/** What a piece of the casemates is, for the client to draw it: brick walls, a floor slab, a rail or a stair's tread. */
+export type CasematePart = 'wall' | 'floor' | 'rail' | 'tread';
+
+/** A box in side k's frame: from `from` to `to` along, y0 to y1, `inner` to `outer` out from the middle. */
+function sidePiece(k: number, from: number, to: number, y0: number, y1: number, inner: number, outer: number): StaticBox {
+  const c = fortPoint(k, (from + to) / 2, (inner + outer) / 2);
+  // A box's x runs along the side: turned by -a about +y (three's and Rapier's rotation carries x to (cos, -sin)).
+  return { x: c.x, y: (y0 + y1) / 2, z: c.z, hx: (to - from) / 2, hy: (y1 - y0) / 2, hz: (outer - inner) / 2, ry: -fortSide(k) };
+}
+
+/** The casemates in curtain k, piece by piece: its walls, floors, rails and the stair's treads (each solid to its top). */
+export function casemateParts(k: number): { part: CasematePart; box: StaticBox }[] {
+  const C = CASEMATE;
+  const out: { part: CasematePart; box: StaticBox }[] = [];
+  const add = (part: CasematePart, from: number, to: number, y0: number, y1: number, inner: number, outer: number): void => {
+    out.push({ part, box: sidePiece(k, from, to, y0, y1, inner, outer) });
+  };
+  const inside = FORT_APOTHEM - FORT_WALL;
+  const top = FORT_WALKWAY;
+  const lane = C.back - C.lane;
+  const { from: landing, to: upper } = CASEMATE_LANDING;
+  // The outer wall, the whole curtain's length; the solid corners either end of the rooms.
+  add('wall', -FORT_HALF_SIDE, FORT_HALF_SIDE, 0, top, C.back, FORT_APOTHEM);
+  for (const s of [-1, 1]) add('wall', s === -1 ? -FORT_HALF_SIDE : C.half, s === -1 ? -C.half : FORT_HALF_SIDE, 0, top, inside, C.back);
+  // The arcade's piers between the arches, both tiers high; over the arches, the lintels; along the second floor's
+  // arches, its breastwork.
+  const stops = [-C.half, ...C.bays.flatMap((b) => [b - C.bay / 2, b + C.bay / 2]), C.half];
+  for (let i = 0; i + 1 < stops.length; i += 2) add('wall', stops[i]!, stops[i + 1]!, 0, top, inside, C.front);
+  add('wall', -C.half, C.half, C.door, C.floor - C.slab, inside, C.front);
+  add('wall', -C.half, C.half, C.floor, C.floor + C.rail, inside, inside + 0.4);
+  add('wall', -C.half, C.half, C.upperDoor, top - C.roof, inside, C.front);
+  // The second floor, its stairwell open over the lower flight; the roof, its well open over the upper flight.
+  add('floor', -C.half, C.half, C.floor - C.slab, C.floor, inside, lane);
+  add('floor', landing, C.half, C.floor - C.slab, C.floor, lane, C.back);
+  add('floor', -C.half, C.half, top - C.roof, top, inside, lane);
+  add('floor', -C.half, upper, top - C.roof, top, lane, C.back);
+  // Rails round the wells, leaving the stair's head open: along the stairwell's side on the second floor, and along
+  // the roof's well and across its landing end.
+  add('rail', -C.half, landing - 0.6, C.floor, C.floor + C.rail, lane - C.railThick, lane);
+  add('rail', upper, C.half - 0.6, top, top + C.rail, lane - C.railThick, lane);
+  add('rail', upper - C.railThick, upper, top, top + C.rail, lane, C.back);
+  // The stair: the lower flight from the ground floor to the landing, the upper from it to the roof (its last tread
+  // on to the corner, where the walkway carries on).
+  const lowerRise = C.floor / C.lowerRisers;
+  for (let i = 1; i <= C.lowerRisers; i++) add('tread', LOWER_FOOT + (i - 1) * C.run, LOWER_FOOT + i * C.run, 0, i * lowerRise, lane, C.back);
+  const upperRise = (top - C.floor) / C.upperRisers;
+  for (let i = 1; i <= C.upperRisers; i++) add('tread', upper + (i - 1) * C.run, i === C.upperRisers ? C.half : upper + i * C.run, C.floor, C.floor + i * upperRise, lane, C.back);
+  return out;
+}
+
+/**
+ * The walls' solids: the gate's curtain up to the walkway, in two pieces either side of the arch with a lintel over
+ * it, every other curtain its casemates (casemateParts, part by part); then the parapet along each curtain between
+ * its bastions' flanks. In that order, side by side; then each bastion's parapet along its flanks and faces, bastion
+ * by bastion. (The bastions' bodies are fortBastions' hulls.)
  */
 export function fortStatics(): StaticBox[] {
   const out: StaticBox[] = [];
   for (let k = 0; k < FORT_SIDES; k++) {
-    // A box's x runs along the side: turned by -a about +y (three's and Rapier's rotation carries x to (cos, -sin)).
-    const ry = -fortSide(k);
-    const piece = (from: number, to: number, y0: number, y1: number, inner: number, outer: number): void => {
-      const c = fortPoint(k, (from + to) / 2, (inner + outer) / 2);
-      out.push({ x: c.x, y: (y0 + y1) / 2, z: c.z, hx: (to - from) / 2, hy: (y1 - y0) / 2, hz: (outer - inner) / 2, ry });
-    };
     const [inside, face] = [FORT_APOTHEM - FORT_WALL, FORT_APOTHEM];
-    if (k !== FORT_GATE_SIDE) piece(-FORT_HALF_SIDE, FORT_HALF_SIDE, 0, FORT_WALKWAY, inside, face);
+    const piece = (from: number, to: number, y0: number, y1: number, inner: number, outer: number): void => {
+      out.push(sidePiece(k, from, to, y0, y1, inner, outer));
+    };
+    if (k !== FORT_GATE_SIDE) out.push(...casemateParts(k).map((p) => p.box));
     else {
       const g = FORT_GATE.width / 2;
       piece(-FORT_HALF_SIDE, -g, 0, FORT_WALKWAY, inside, face);

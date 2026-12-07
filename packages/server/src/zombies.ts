@@ -67,6 +67,8 @@ import {
   type Target,
   type WalkNode,
   type ZombieStateMessage,
+  CAYO_PILAR_NAME,
+  insideLand,
 } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
 
@@ -263,7 +265,17 @@ export class Zombies {
     private readonly on = true,
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
-  ) {}
+  ) {
+    const pilar = sim.layout.lands.find((l) => l.name === CAYO_PILAR_NAME);
+    this.spawnable = pilar ? nodes.filter((n) => !insideLand(pilar, n.x, n.z)) : nodes;
+  }
+
+  /**
+   * The corners the infected and the outbreak officers are drawn from: every one but Cayo Pilar's (out under the
+   * highway, which no crowd walks to). Drawn from this list, the island's streets leave the draws on the city's corners
+   * as they were, so its spawns don't thin out as the bay's islands grow.
+   */
+  private readonly spawnable: readonly WalkNode[];
 
   /** A newcomer gets the room's state once. */
   join(id: number): void {
@@ -697,7 +709,7 @@ export class Zombies {
   private spawn(up: { x: number; z: number }[]): void {
     if (!up.length) return;
     for (let tries = 0; tries < SPAWN_TRIES; tries++) {
-      const node = this.nodes[this.rng.int(0, this.nodes.length)]!;
+      const node = this.spawnable[this.rng.int(0, this.spawnable.length)]!;
       let nearest = Infinity;
       for (const p of up) nearest = Math.min(nearest, Math.hypot(p.x - node.x, p.z - node.z));
       if (nearest < ZOMBIE_SPAWN_NEAR || nearest > ZOMBIE_SPAWN_FAR || !node.edges.length) continue;
@@ -806,7 +818,7 @@ export class Zombies {
   private spawnAlly(up: readonly { x: number; z: number }[]): boolean {
     let node: WalkNode | undefined;
     for (let tries = 0; tries < SPAWN_TRIES && !node; tries++) {
-      const n = this.nodes[this.rng.int(0, this.nodes.length)]!;
+      const n = this.spawnable[this.rng.int(0, this.spawnable.length)]!;
       let nearest = Infinity;
       for (const p of up) nearest = Math.min(nearest, Math.hypot(p.x - n.x, p.z - n.z));
       if (nearest >= ALLY_ARRIVE_MIN && nearest <= ALLY_ARRIVE_MAX && n.edges.length) node = n;
