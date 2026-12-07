@@ -658,3 +658,18 @@ describe('Zombie Survival difficulty', () => {
     expect(arms().reserve![Weapon.Sidearm]!).toBe(reserveFull(Weapon.Sidearm));
   });
 });
+
+describe('Zombie Survival and Cayo Pilar', () => {
+  it('draws the infected from the city\'s corners, never from the island under the highway', async () => {
+    const { CAYO_PILAR, insideLand, PILAR_MIDDLE, PILAR_ST_SOUTH } = await import('@game/shared');
+    const { room, put, run } = setup();
+    // Mid-island, where only the island's own corners are near enough to spawn at.
+    put(PILAR_MIDDLE - 30, PILAR_ST_SOUTH - 20);
+    run(ZOMBIE_COUNTDOWN_TICKS + 30 * 10);
+    for (const z of room.zombies.zombies.values()) expect(insideLand(CAYO_PILAR, z.x, z.z)).toBe(false);
+    // On the mainland the waves come as they always did.
+    const city = setup();
+    city.run(ZOMBIE_COUNTDOWN_TICKS + 5);
+    expect(city.room.zombies.zombies.size).toBeGreaterThan(0);
+  });
+});

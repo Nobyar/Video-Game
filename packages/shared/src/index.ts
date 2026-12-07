@@ -41,6 +41,7 @@ export * from './seats';
 export * from './world/block';
 export * from './world/isla-larga';
 export * from './world/fort-island';
+export * from './world/cayo-pilar';
 export * from './world/fort-boomer';
 export * from './world/fort-guns';
 export * from './world/fort-furniture';
