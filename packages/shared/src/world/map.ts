@@ -23,7 +23,8 @@ import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './i
 import { ISLA_PITCH } from './isla-sports';
 import { WALK_IN } from './isla-restaurants';
 import { COURTYARD_CENTRE, COURTYARD_NAME } from './isla-courtyard';
-import { FORT_CENTRE, FORT_ISLAND, FORT_NAME } from './fort-island';
+import { FORT_ISLAND, FORT_NAME } from './fort-island';
+import { FORT_CENTRE } from './fort-boomer';
 import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from './private-island';
 import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
