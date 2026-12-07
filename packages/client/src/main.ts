@@ -12,7 +12,7 @@ import { disposeAccessories, dressBody } from './accessories';
 import { bodyOf, clipsOf, loadLook, loadOwnerCode, stripOwnerCodeFlag } from './player-look';
 import { BARS, CAFE, inLucero, ownDrawn, LUCERO, LUCERO_PARTITION, luceroPlan, luceroRoomAt } from '@game/shared';
 import { ACCESS_CODE_CLOSE, ZOMBIE_ARMOR_MAX } from '@game/shared';
-import { tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackEject, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, VOLLEY_COURT, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
+import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackEject, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, VOLLEY_COURT, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
 import { MessageType, TICK_HZ, type ToppleMessage, type WallStateMessage } from '@game/shared';
 import { CAST_CHARGE_SECONDS, fishable, FishingPhase, groundAt, lureWater } from '@game/shared';
 import { GRENADE_FUSE_TICKS, ThrownKind, throwOrigin, throwVelocity, type FirePool, type Thrown } from '@game/shared';
@@ -81,7 +81,9 @@ import { BuildingLaddersView } from './building-ladders-view';
 import { IslaHomesView } from './isla-homes-view';
 import { IslaBusinessesView } from './isla-businesses-view';
 import { IslaSportsView } from './isla-sports-view';
+import { IslaBeachView } from './isla-beach-view';
 import { AirportTowerView } from './airport-tower-view';
+import { FortView } from './fort-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
 import { AirportLightsView } from './airport-lights-view';
@@ -889,6 +891,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.scene.add(islaSports.group);
     disposers.push(() => islaSports.dispose());
   }
+  // ...and its beach furniture and lifeguard stands (shared world/isla-beach.ts).
+  const islaBeach = hasIsla(layout.lands) ? new IslaBeachView(layout, profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaBeach) {
+    world.scene.add(islaBeach.group);
+    disposers.push(() => islaBeach.dispose());
+  }
   // The East Quay rental shack on the jetty head (shared world/rental-shack.ts), where the layout has the head.
   const rentalShack = layout.lands.some((l) => l.name === 'East Quay jetty head') ? new RentalShackView(profile.tier !== 'low') : null;
   if (rentalShack) {
@@ -927,12 +935,18 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.scene.add(airfieldView.group);
     disposers.push(() => airfieldView.dispose());
   }
+  // Fort Boomer on Boomer Key (shared world/fort-boomer.ts), where the layout has the island.
+  const fortView = layout.lands.some((l) => l.basin === FORT_MOAT) ? new FortView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (fortView) {
+    world.scene.add(fortView.group);
+    disposers.push(() => fortView.dispose());
+  }
   const tunnelView = hasTunnel(layout.lands) ? new TunnelView(profile.tier !== 'low', profile.drawDistance) : null;
   if (tunnelView) {
     world.scene.add(tunnelView.group);
     disposers.push(() => tunnelView.dispose());
   }
-  // ...and its terminal and gate shelter (shared world/airport-terminal.ts).
+  // The airport's terminal and gate shelter (shared world/airport-terminal.ts).
   const terminalView = hasAirport(layout.lands) ? new AirportTerminalView(profile.tier !== 'low', profile.drawDistance) : null;
   if (terminalView) {
     world.scene.add(terminalView.group);
@@ -1947,6 +1961,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     else if (prop.kind === PropKind.Hoop) placeRig(courtView.hoop, prop, pose);
     else if (prop.kind === PropKind.VolleyNet) placeRig(volleyView.rig, prop, pose);
     else if (isClubKind(prop.kind)) beachClubView.placeProp(id, pose);
+    else if (islaBeach?.owns(id)) islaBeach.placeProp(id, pose);
     else beachView.placeProp(id, pose);
   });
   propsView.onSplash = (id, x, z) => fx.waterImpact(x, z, propMass(sim.props.props[id]!.kind), 5);
@@ -6212,9 +6227,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaHomes?.update(camera.position);
     islaShops?.update(camera.position);
     islaSports?.update(camera.position);
+    islaBeach?.update(camera.position);
     hangarsView?.update(camera.position);
     laddersView?.update(camera.position);
     towerView?.update(camera.position);
+    fortView?.update(camera.position);
     groundVehiclesView?.update(camera.position);
     tunnelView?.update(camera.position);
     airfieldView?.update(camera.position);

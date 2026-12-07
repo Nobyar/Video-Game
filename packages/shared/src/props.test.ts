@@ -1,3 +1,4 @@
+import { ISLA_BEACH_SETS } from './world/isla-beach';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TICK_DT } from './constants';
 import { initPhysics } from './physics';
@@ -38,12 +39,12 @@ const upY = (p: PropPose) => 1 - 2 * (p.qx * p.qx + p.qz * p.qz);
 const topOf = (p: PropPose, h: number) => ({ x: p.x + h * 2 * (p.qx * p.qy - p.qw * p.qz), y: p.y + h * upY(p), z: p.z + h * 2 * (p.qy * p.qz + p.qw * p.qx) });
 
 describe('knockable props', () => {
-  it('are the beach sunbeds (two loungers and an umbrella a set), the hoop, the net, the club furniture and every street lamp, ids in order', () => {
+  it("are the beach sunbeds (two loungers and an umbrella a set), the hoop, the net, the club furniture, Isla Larga's sunbeds and every street lamp, ids in order", () => {
     const props = knockableProps(CITY);
-    expect(props).toHaveLength(BEACH_SETS.length * 3 + 2 + CLUB_LOOSE.length + streetLamps(CITY).length + streetFurniture(CITY).length + signalPoses(CITY).length + palmTrees(CITY).length + looseSeats(CITY).length);
+    expect(props).toHaveLength(BEACH_SETS.length * 3 + 2 + CLUB_LOOSE.length + ISLA_BEACH_SETS.length * 3 + streetLamps(CITY).length + streetFurniture(CITY).length + signalPoses(CITY).length + palmTrees(CITY).length + looseSeats(CITY).length);
     expect(CLUB_LOOSE.length).toBe(4 + 3 + 4 + 1 + 5 + 1 + 2 + 3); // stools, daybeds, sofas, the bar-side table, planters, the DJ booth, its speakers, cabanas
     props.forEach((p, i) => expect(p.id).toBe(i));
-    expect(props.filter((p) => p.kind === PropKind.Umbrella)).toHaveLength(BEACH_SETS.length);
+    expect(props.filter((p) => p.kind === PropKind.Umbrella)).toHaveLength(BEACH_SETS.length + ISLA_BEACH_SETS.length);
     expect(props.filter((p) => p.kind === PropKind.Hoop)).toHaveLength(1);
     expect(props.filter((p) => p.kind === PropKind.VolleyNet)).toHaveLength(1);
     // The mainland has lamps, street furniture, signals and palms but no beach.
