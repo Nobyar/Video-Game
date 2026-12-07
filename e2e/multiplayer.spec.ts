@@ -176,7 +176,9 @@ test('a player shoots another: the target loses health and both see the shots', 
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   await Promise.all([join(a), join(b)]);
-  await expect.poll(() => game(a, (g) => g.remotes.length)).toBe(1);
+  // Up to 30 s, as in the walking test above: right after joining, a page on a loaded runner can be busy building
+  // pipelines for longer than the default 5 s (CI: the poll timed out with A still seeing nobody).
+  await expect.poll(() => game(a, (g) => g.remotes.length), { timeout: 30_000 }).toBe(1);
 
   // B walks a few metres up the sidewalk, away from A.
   await game(b, (g) => g.press('KeyW', true));
@@ -630,7 +632,7 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await Promise.all([join(a), join(b)]);
 
   // Walk A to the car, parked behind the spawn (back from its wreck by now; wait if not).
-  type Car = { id: number; x: number; z: number; wrecked: boolean };
+  type Car = { id: number; x: number; z: number; yaw: number; wrecked: boolean };
   const cheetah = () => game(b, (g) => (g as unknown as { vehicles: Car[] }).vehicles.find((v) => v.id === 1));
   await expect.poll(async () => (await cheetah())?.wrecked, { timeout: 45_000 }).toBe(false);
   const car = (await cheetah())!;
@@ -667,6 +669,29 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await game(a, (g) => g.press('ShiftLeft', false));
   await game(a, (g) => g.press('AltLeft', false));
   const parked = (await cheetah())!;
+
+  // B stands at the spawn, and the Cheetah is wherever traffic shunted it: turned toward the spawn, it drove into B,
+  // shoved B ahead of it at walking pace and lost its momentum to B every tick (CI: 2 m in 15 s, wheels spinning, B
+  // 2.6 m ahead). If B is in the car's path, B steps out of it to the side B is already on before A drives.
+  const bSelf = (await game(b, (g) => g.self))!;
+  const fx = -Math.sin(parked.yaw);
+  const fz = -Math.cos(parked.yaw);
+  const ahead = (bSelf.x - parked.x) * fx + (bSelf.z - parked.z) * fz;
+  const side = (bSelf.x - parked.x) * -fz + (bSelf.z - parked.z) * fx;
+  if (ahead > -3 && ahead < 30 && Math.abs(side) < 3) {
+    const s = side >= 0 ? 1 : -1;
+    const [dx, dz] = [-fz * s, fx * s];
+    await b.evaluate(([x, z]) => {
+      const g = (window as unknown as { __game: { setYaw(y: number): void; press(code: string, down: boolean): void } }).__game;
+      g.setYaw(Math.atan2(-x!, -z!));
+      g.press('KeyW', true);
+    }, [dx, dz]);
+    await expect.poll(async () => {
+      const q = (await game(b, (g) => g.self))!;
+      return Math.abs((q.x - parked.x) * -fz + (q.z - parked.z) * fx);
+    }, { timeout: 15_000, intervals: [200], message: 'B never stepped out of the car\'s path' }).toBeGreaterThan(3.5);
+    await game(b, (g) => g.press('KeyW', false));
+  }
 
   await game(a, (g) => g.press('KeyE', true));
   await a.waitForTimeout(100);
