@@ -14,7 +14,12 @@
  *
  * The bot run repeats PERF_RUNS times (default 3), each on a fresh server, and the tick, p99 and heap checks gate on
  * the median run: one run on the same machine swings about 15% with no code change (1.52 to 1.79 ms in four runs), so
- * a single run near the budget passed or failed by luck. Only runs that include the café crash count (one without it
+ * a single run near the budget passed or failed by luck. Runners differ by far more than runs do (medians of 1.57 and
+ * 2.16 ms on the same code), so the tick budgets are also scaled by this runner's speed at a fixed Rapier
+ * character-controller workload against the reference runner's (runner-speed.ts); a faster runner keeps the plain budget.
+ * The sea life and outbreak checks are best-of-batches timings and stay unscaled.
+ *
+ * Only runs that include the café crash count (one without it
  * reads about a quarter cheaper), and more than half of them must.
  *
  * It also times the whole bay's sea life alone (Marine.step) against MARINE_BUDGET_MS. That check lived in the unit
@@ -31,6 +36,7 @@ import { CITY, createRng, initPhysics, MAX_HEALTH, ZOMBIE_ZONE } from '@game/sha
 import { Marine } from '../src/marine';
 import { Room } from '../src/room';
 import { WARM_UP_TICKS } from '../src/warmup';
+import { calibrationMs, REFERENCE_CALIBRATION_MS, slowdown } from './runner-speed';
 
 const SECONDS = Number(process.env.PERF_SECONDS ?? 20);
 /** Bot runs, each on a fresh server; the tick, p99 and heap checks gate on their median. */
@@ -155,7 +161,16 @@ const gc = (globalThis as { gc?: () => void }).gc;
 const heap = (): number => { gc?.(); return process.memoryUsage().heapUsed; };
 
 const all: Run[] = [];
-for (let i = 0; i < RUNS; i++) all.push(await botRun());
+/** The runner's speed (runner-speed.ts), timed before each bot run and once after the last. */
+const calibrations: number[] = [await calibrationMs()];
+for (let i = 0; i < RUNS; i++) {
+  all.push(await botRun());
+  calibrations.push(await calibrationMs());
+}
+const calibration = calibrations.slice().sort((a, b) => a - b)[calibrations.length >> 1]!;
+const scale = slowdown(calibration);
+/** A budget at this runner's speed: the reference runner's budget times how much slower this runner is (never less). */
+const budget = (ms: number): number => +(ms * scale).toFixed(3);
 // A run where the driver missed the café has no collapse in it and reads cheap (1.34 ms against 1.8 beside two that
 // crashed), so only the runs with the crash count.
 const runs = all.filter((r) => r.chunksDestroyed > 0);
@@ -177,12 +192,14 @@ const result = {
   marineStepMs: +marineMs.toFixed(4),
   outbreakStepMs: +outbreak.ms.toFixed(4),
   outbreakAlive: outbreak.alive,
+  calibrationMs: { median: +calibration.toFixed(3), each: calibrations.map((c) => +c.toFixed(3)), reference: REFERENCE_CALIBRATION_MS },
+  slowdown: +scale.toFixed(3),
   perRun: all.map((r) => ({ meanTickMs: r.meanTickMs, p99TickMs: r.p99TickMs, maxTickMs: r.maxTickMs, ticks: r.ticks, chunksDestroyed: r.chunksDestroyed, heapGrowthMb: r.heapGrowthMb })),
 };
 console.log(JSON.stringify(result, null, 2));
 const failures: string[] = [];
-if (result.meanTickMs > MEAN_BUDGET_MS) failures.push(`mean tick ${result.meanTickMs} ms > ${MEAN_BUDGET_MS} ms`);
-if (result.p99TickMs > P99_BUDGET_MS) failures.push(`p99 tick ${result.p99TickMs} ms > ${P99_BUDGET_MS} ms`);
+if (result.meanTickMs > budget(MEAN_BUDGET_MS)) failures.push(`mean tick ${result.meanTickMs} ms > ${budget(MEAN_BUDGET_MS)} ms (${MEAN_BUDGET_MS} ms at the reference runner's speed)`);
+if (result.p99TickMs > budget(P99_BUDGET_MS)) failures.push(`p99 tick ${result.p99TickMs} ms > ${budget(P99_BUDGET_MS)} ms (${P99_BUDGET_MS} ms at the reference runner's speed)`);
 if (gc && result.heapGrowthMb > HEAP_GROWTH_MB) failures.push(`heap grew ${result.heapGrowthMb} MB after GC (> ${HEAP_GROWTH_MB} MB): something is leaking`);
 if (result.marineStepMs > MARINE_BUDGET_MS) failures.push(`sea life ${result.marineStepMs} ms a tick > ${MARINE_BUDGET_MS} ms`);
 if (result.outbreakStepMs > OUTBREAK_BUDGET_MS) failures.push(`zombie outbreak ${result.outbreakStepMs} ms a tick > ${OUTBREAK_BUDGET_MS} ms`);
