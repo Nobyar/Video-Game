@@ -199,9 +199,17 @@ test('a player shoots another: the target loses health and both see the shots', 
   // pipelines for longer than the default 5 s (CI: the poll timed out with A still seeing nobody).
   await expect.poll(() => game(a, (g) => g.remotes.length), { timeout: 30_000 }).toBe(1);
 
-  // B walks a few metres up the sidewalk, away from A.
+  // B walks a few metres up the sidewalk, away from A, until B stands at least 4 m off. Not for a set time: CI renders
+  // at a frame or two a second, so a 1.2 s hold could move B half a metre, and A's aim ray (over A's right shoulder)
+  // starts past a target that close (CI: B 0.48 m from A, 113 rounds fired, B's health still 100).
+  const apart = async () => {
+    const pa = (await game(a, (g) => g.self))!;
+    const pb = (await game(b, (g) => g.self))!;
+    return Math.hypot(pa.x - pb.x, pa.z - pb.z);
+  };
   await game(b, (g) => g.press('KeyW', true));
   await b.waitForTimeout(1200);
+  await expect.poll(apart, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(4);
   await game(b, (g) => g.press('KeyW', false));
   await b.waitForTimeout(600);
 
