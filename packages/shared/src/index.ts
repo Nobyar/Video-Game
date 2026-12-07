@@ -61,6 +61,7 @@ export * from './world/airport-hangars';
 export * from './world/airport-tower';
 export * from './world/mudshark-tunnel';
 export * from './world/airport-terminal';
+export * from './world/airport-car-park';
 export * from './world/airport-ground-vehicles';
 export * from './world/private-aviation';
 export * from './world/kit-plan';
