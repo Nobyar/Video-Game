@@ -63,26 +63,33 @@ describe('the protest outside Ephue Bank', () => {
   const doorZ = MAIN_DOOR.z + EPHUE_BANK.dz;
 
   it('stands on the sidewalk in front of the bank, off the road, outside the walls, and leaves the doorway clear', () => {
-    expect(PROTESTERS.length).toBeGreaterThanOrEqual(10);
+    expect(PROTESTERS.length).toBe(16);
     for (const p of PROTESTERS) {
       expect(p.x).toBeGreaterThan(face + 0.5);
       expect(p.x).toBeLessThan(curb - 0.5);
       expect(inBankRoom(p.x - EPHUE_BANK.dx, p.z - EPHUE_BANK.dz)).toBe(false);
       expect(Math.abs(p.z - doorZ)).toBeGreaterThan(MAIN_DOOR.width / 2 + 0.4);
-      expect(Math.abs(p.z - doorZ)).toBeLessThan(8);
+      expect(Math.abs(p.z - doorZ)).toBeLessThan(9);
     }
     // Nobody stands on anyone else.
     for (const a of PROTESTERS) for (const b of PROTESTERS) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.9);
   });
 
-  it('wears everyday bodies, some with blue or pink hair, and every placard is about the bank', () => {
+  it('is a mixed crowd: many with blue or pink hair, different bodies, clothes, heights and placards, every placard about the bank', () => {
     for (const p of PROTESTERS) {
       expect(PLAYER_BODIES[p.body]).toBeDefined();
       expect(PLAYER_BODIES[p.body]!.hidden).toBeUndefined();
       expect(PROTEST_SIGNS[p.sign]).toBeDefined();
     }
-    expect(PROTESTERS.some((p) => p.hair === 'blue')).toBe(true);
-    expect(PROTESTERS.some((p) => p.hair === 'pink')).toBe(true);
+    expect(PROTESTERS.filter((p) => p.hair === 'blue').length).toBeGreaterThanOrEqual(5);
+    expect(PROTESTERS.filter((p) => p.hair === 'pink').length).toBeGreaterThanOrEqual(5);
+    // Nobody is a copy of anyone else: every body is different, and so are the clothes, boards and heights across them.
+    expect(new Set(PROTESTERS.map((p) => p.body)).size).toBe(PROTESTERS.length);
+    expect(new Set(PROTESTERS.map((p) => PLAYER_BODIES[p.body]!.style))).toEqual(new Set(['casual', 'business']));
+    expect(new Set(PROTESTERS.map((p) => p.outfit)).size).toBeGreaterThanOrEqual(4);
+    expect(new Set(PROTESTERS.map((p) => p.board)).size).toBe(4);
+    expect(new Set(PROTESTERS.map((p) => p.boardSize)).size).toBe(3);
+    for (const p of PROTESTERS) expect(Math.abs(p.scale - 1)).toBeLessThanOrEqual(0.07);
     expect(new Set(PROTESTERS.map((p) => p.sign)).size).toBe(PROTESTERS.length);
   });
 
