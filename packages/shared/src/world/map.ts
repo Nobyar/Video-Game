@@ -22,6 +22,9 @@ import type { BlockLayout, Land } from './block';
 import { RENTAL_DESK } from './city';
 import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_SPUR_X, ISLA_LARGA } from './isla-larga';
 import { ISLA_PITCH } from './isla-sports';
+import { WALK_IN } from './isla-restaurants';
+import { COURTYARD_CENTRE, COURTYARD_NAME } from './isla-courtyard';
+import { STAGE_DECK, STAGE_NAME } from './isla-stage';
 import { FORT_ISLAND, FORT_NAME } from './fort-island';
 import { FORT_CENTRE } from './fort-boomer';
 import { CAYO_PILAR, PILAR_MIDDLE, PILAR_ST_SOUTH } from './cayo-pilar';
@@ -171,6 +174,12 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-larga', kind: PoiKind.Town, name: 'Isla Larga', note: 'over the bridge from the bayfront', x: (ISLA_LARGA.west + ISLA_LARGA.east) / 2, z: (ISLA_LARGA.north + ISLA_LARGA.south) / 2 });
   // Isla Larga's sports park, south of the grid (isla-sports.ts).
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-sports', kind: PoiKind.Park, name: 'Isla Sports Park', note: 'football, basketball, tennis', x: (ISLA_PITCH.west + ISLA_PITCH.east) / 2, z: (ISLA_PITCH.north + ISLA_PITCH.south) / 2 });
+  // Its beachfront restaurants below the park; Casa Marea is the one to walk into (isla-restaurants.ts).
+  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'casa-marea', kind: PoiKind.Club, name: 'Casa Marea', note: 'beachfront restaurant, open to walk in', x: (WALK_IN.west + WALK_IN.east) / 2, z: WALK_IN.south });
+  // Downtown's courtyard, behind the shops south of the boulevard (isla-courtyard.ts).
+  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'plaza-del-sol', kind: PoiKind.Park, name: COURTYARD_NAME, note: 'courtyard and fountain, through the alleys between the shops', x: COURTYARD_CENTRE.x, z: COURTYARD_CENTRE.z });
+  // The open-air stage in the north-east corner, past the boardwalk's north end (isla-stage.ts).
+  if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'shoreline-stage', kind: PoiKind.Club, name: STAGE_NAME, note: 'open-air music stage by the sea', x: (STAGE_DECK.west + STAGE_DECK.east) / 2, z: STAGE_DECK.south });
   // Cayo Pilar (cayo-pilar.ts): the island under the highway half way across, reached down its ramps.
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'cayo-pilar', kind: PoiKind.Town, name: CAYO_PILAR.name, note: 'under the highway, half way to Isla Larga', x: PILAR_MIDDLE - 33, z: PILAR_ST_SOUTH - 25 });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
