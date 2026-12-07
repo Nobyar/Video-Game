@@ -119,7 +119,8 @@ test('a player grabs a cash bag from the open truck and is paid at once, and the
   expect(await game(a, (g) => g.truck.state?.you.carrying ?? -1)).toBe(0);
 
   // B is told: one fewer bag in the truck, and nobody carries one.
-  await expect.poll(() => game(b, (g) => g.truck.state?.bags ?? -1)).toBe(bags - 1);
+  // B's page renders a frame or two a second on a loaded runner, so its news can trail A's pay by more than the default 5 s (#66's run).
+  await expect.poll(() => game(b, (g) => g.truck.state?.bags ?? -1), { timeout: 30_000 }).toBe(bags - 1);
   expect(await game(b, (g) => g.truck.carriers)).toBe(0);
   // Empty-handed still: A can grab the next one straight away.
   await expect.poll(() => game(a, (g) => g.truck.prompt?.action ?? 'none')).toBe('grab');
