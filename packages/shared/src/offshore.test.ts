@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AIRSPACE_MARGIN } from './aircraft';
 import { CROSSING_LANDS } from './world/isla-larga';
+import { CAYO_PILAR_LANDS } from './world/cayo-pilar';
 import { PRIVATE_ISLAND_LANDS } from './world/private-island';
 import { CASINO_STATICS } from './casino/geometry';
 import { TOWER_STATICS } from './towers/geometry';
@@ -38,10 +39,10 @@ const inside = (b: { west: number; east: number; north: number; south: number },
 
 describe('the open sea past the islands', () => {
   it('keeps every land well inside the plateau, so past it no shore shapes the seabed', () => {
-    // (The crossing's islands, the airport and Isla Larga, and the private island stand out in the deep on their own
-    // shelves: below.)
+    // (The crossing's islands, the airport, Cayo Pilar and Isla Larga, and the private island stand out in the deep on
+    // their own shelves: below.)
     // (An isle on the plateau, Boomer Key, shapes the seabed only as far as its beach reaches.)
-    for (const l of lands.filter((k) => !CROSSING_LANDS.includes(k) && !PRIVATE_ISLAND_LANDS.includes(k))) {
+    for (const l of lands.filter((k) => !CROSSING_LANDS.includes(k) && !CAYO_PILAR_LANDS.includes(k) && !PRIVATE_ISLAND_LANDS.includes(k))) {
       const reach = l.kind === 'isle' ? BEACH_REACH : LAND_REACH;
       expect(inside(SHELF_BOUNDS, l.west, l.north, reach + 10), `${l.west},${l.north}`).toBe(true);
       expect(inside(SHELF_BOUNDS, l.east, l.south, reach + 10), `${l.east},${l.south}`).toBe(true);
@@ -63,8 +64,9 @@ describe('the open sea past the islands', () => {
     expect(WATER_LEVEL - last).toBeCloseTo(DEEP_DEPTH, 3);
     // seabedY carries on into it: on the plateau's open floor it's the bay floor, out at sea the deep.
     expect(seabedY(lands, 230, -560)).toBeCloseTo(WATER_LEVEL - FLOOR_DEPTH, 9);
-    expect(seabedY(lands, 500, -200)).toBe(deepSeabedY(500, -200));
-    expect(seabedY(lands, 500, -200)).toBeLessThan(WATER_LEVEL - 45);
+    // (North of Cayo Pilar, clear of its beach.)
+    expect(seabedY(lands, 500, -300)).toBe(deepSeabedY(500, -300));
+    expect(seabedY(lands, 500, -300)).toBeLessThan(WATER_LEVEL - 45);
   });
 
   it('runs out to about the airspace edge on every side', () => {

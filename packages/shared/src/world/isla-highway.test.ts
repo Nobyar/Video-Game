@@ -122,13 +122,15 @@ describe('on foot on the bridge', () => {
   }
 
   it('stands on the deck where it passes over Boomer Key\'s beach shelf (it used to drop them through into the water)', () => {
+    // One world, the walker set down at each spot in turn (a world per spot cost most of the test's time).
+    const { sim, run } = walker(100, CROSSING_Z - 3);
     for (let x = 100; x <= 230; x += 10) {
-      const { sim, run } = walker(x, CROSSING_Z - 3);
+      sim.setPlayer(1, { x, y: HIGHWAY_PROFILE(x), z: CROSSING_Z - 3, vx: 0, vz: 0, yaw: SOUTH, vehicle: 0 });
       const me = run(0, 10);
       expect(me.mode, `x ${x}`).toBeUndefined();
       expect(me.y, `x ${x}`).toBeCloseTo(HIGHWAY_PROFILE(x), 1);
-      sim.dispose();
     }
+    sim.dispose();
   });
 
   it('hops the median from one carriageway to the other, and never drops below the deck', () => {

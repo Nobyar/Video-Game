@@ -14,6 +14,8 @@ const POOL_GLOW = 0.4;
 const POOL_Y = 0.125;
 /** A lamp in the real-light pool keeps this share of its painted pool (the spot light does the rest). */
 const POOL_UNDER_SPOT = 0.3;
+/** How far (m) the camera moves before the posts in range are picked again, and the slack past the range they keep. */
+const REPICK = 20;
 
 /**
  * Street lamps: instanced posts and heads, plus a small fixed pool of real spot lights that
@@ -43,11 +45,18 @@ export class StreetLights {
   /** Which lamps the real-light pool covered last frame. */
   private spotted = new Set<number>();
 
+  /** Each lamp post's drawn matrix (standing, or where it fell), by lamp index; the posts' instances hold those in range. */
+  private current: THREE.Matrix4[] = [];
+  /** Where the posts were last picked by range (see cull), and whether a lamp moved since. */
+  private readonly picked = new THREE.Vector2(1e9, 1e9);
+  private pickDirty = true;
+
   /**
    * `extra` are lights that have no lamp post of their own but share the pool: the Beach Club's party lighting over its
-   * dance floor and pool, so the crowd isn't a row of silhouettes at night.
+   * dance floor and pool, so the crowd isn't a row of silhouettes at night. Only the posts within `range` of the camera
+   * are drawn (see cull).
    */
-  constructor(lamps: Pose[], poolSize: number, castShadows: boolean, extra: readonly { x: number; y: number; z: number }[] = []) {
+  constructor(lamps: Pose[], poolSize: number, castShadows: boolean, extra: readonly { x: number; y: number; z: number }[] = [], private readonly range = Infinity) {
     this.lamps = lamps;
     const pole = new THREE.CylinderGeometry(0.07, 0.1, POLE_HEIGHT, 8).translate(0, POLE_HEIGHT / 2, 0);
     const arm = new THREE.BoxGeometry(0.08, 0.08, ARM).translate(0, POLE_HEIGHT - 0.1, -ARM / 2);
@@ -70,6 +79,7 @@ export class StreetLights {
       this.posts.setMatrixAt(i, m);
       this.heads.setMatrixAt(i, m);
       this.rest.push(m.clone());
+      this.current.push(m.clone());
       return new THREE.Vector3(0, POLE_HEIGHT - 0.3, -ARM + 0.1).applyQuaternion(q).add(new THREE.Vector3(lamp.x, 0, lamp.z));
     });
     for (const e of extra) this.bulbs.push(new THREE.Vector3(e.x, e.y, e.z));
@@ -117,11 +127,44 @@ export class StreetLights {
     } else this.down.delete(i);
     this.poolStrength.setX(i, pose ? 0 : 1);
     this.poolStrength.needsUpdate = true;
+    this.current[i]!.copy(m);
+    // Picked by range: the next cull redraws the set with this lamp where it now stands.
+    if (Number.isFinite(this.range)) {
+      this.pickDirty = true;
+      return;
+    }
     this.posts.setMatrixAt(i, m);
     this.heads.setMatrixAt(i, m);
     this.posts.instanceMatrix.needsUpdate = true;
     this.heads.instanceMatrix.needsUpdate = true;
     // A fallen pole can lie outside the instances' old bounds.
+    this.posts.boundingSphere = null;
+    this.heads.boundingSphere = null;
+  }
+
+  /**
+   * Draws only the posts within `range` of (x, z): Low's 300 m round the camera instead of every lamp on the map (692,
+   * 440 of them on Cayo Pilar). Re-picked once the camera has moved 20 m (with 20 m of slack, so none blinks at the edge)
+   * or a lamp was knocked. Call once a frame; does nothing with no range.
+   */
+  cull(x: number, z: number): void {
+    if (!Number.isFinite(this.range)) return;
+    if (!this.pickDirty && Math.hypot(x - this.picked.x, z - this.picked.y) < REPICK) return;
+    this.pickDirty = false;
+    this.picked.set(x, z);
+    const reach = this.range + REPICK;
+    let n = 0;
+    for (let i = 0; i < this.lamps.length; i++) {
+      const lamp = this.lamps[i]!;
+      if (Math.hypot(lamp.x - x, lamp.z - z) > reach) continue;
+      this.posts.setMatrixAt(n, this.current[i]!);
+      this.heads.setMatrixAt(n, this.current[i]!);
+      n++;
+    }
+    this.posts.count = n;
+    this.heads.count = n;
+    this.posts.instanceMatrix.needsUpdate = true;
+    this.heads.instanceMatrix.needsUpdate = true;
     this.posts.boundingSphere = null;
     this.heads.boundingSphere = null;
   }
