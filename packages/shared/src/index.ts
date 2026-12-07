@@ -50,6 +50,7 @@ export * from './world/isla-homes';
 export * from './world/isla-businesses';
 export * from './world/isla-sports';
 export * from './world/isla-beach';
+export * from './world/isla-beach-people';
 export * from './world/isla-city';
 export * from './world/airport-roads';
 export * from './world/airport-hangars';
