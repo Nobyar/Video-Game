@@ -74,6 +74,8 @@ import { Signs, signPoses } from './signs';
 import { ResortLights } from './resort-lights';
 import { ResortTower } from './resort-tower';
 import { CellStreamer } from './streaming';
+import { drawAll as drawEverything } from './draw-all';
+import { trackGeometries } from './geometry-ledger';
 import { trackTextures } from './texture-ledger';
 import { deferShaderBuilds } from './deferred-builds';
 import { PointLightPool } from './light-pool';
@@ -545,6 +547,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const shaderBuilds = deferShaderBuilds(renderer);
   /** Which textures the memory count is made of, for budget reports (texture-ledger.ts). */
   const textureLedger = trackTextures(renderer);
+  /** Which geometries the memory count is made of, for the soak's report of what grew (geometry-ledger.ts). */
+  const geometryLedger = trackGeometries(renderer);
   loading.step('download');
   const assets = new AssetLibrary(renderer);
   assets.ormSize = profile.ormTextureSize;
@@ -3942,6 +3946,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     renderInfo: () => ({ ...renderer.info.render, ...renderer.info.memory }),
     /** Debug: every texture on the GPU with the bytes the memory count gives it, largest first. */
     textures: () => textureLedger.list(world.scene),
+    /** Debug: every geometry on the GPU, labelled by the first mesh in the scene drawing it. */
+    gpuGeometries: () => geometryLedger.list(world.scene),
     /** Debug: each texture-set map's load time (download plus KTX2 transcode), in load order. */
     mapLoads: () => assets.mapLoads,
     /** Debug: KTX2 transcodes still queued, and how long the finished ones took (wait plus transcode, ms). */
@@ -3959,29 +3965,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      * faces. The renderer counts only what it has drawn, so without this a mesh at the edge of the view made counts differ.
      */
     async drawAll(): Promise<void> {
-      const culled: THREE.Object3D[] = [];
-      // Meshes hidden until the camera comes near (the pocket buoys, aircraft out of range) go on the GPU when first
-      // shown: show them for this frame too, or one first seen in a later lap read as growth in the soak.
-      const hidden: THREE.Object3D[] = [];
-      world.scene.traverse((o) => {
-        if (o.frustumCulled) {
-          o.frustumCulled = false;
-          culled.push(o);
-        }
-        if (!o.visible) {
-          o.visible = true;
-          hidden.push(o);
-        }
-      });
-      try {
-        // A shader met mid-game builds in the background and its mesh skips drawing (and isn't counted) until it's done
-        // (deferred-builds.ts): build everything this frame meets at once, so every loaded mesh is on the GPU when this
-        // returns. Counting while builds waited read a late first draw as a leak.
-        await shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera));
-      } finally {
-        for (const o of culled) o.frustumCulled = true;
-        for (const o of hidden) o.visible = false;
-      }
+      // A shader met mid-game builds in the background and its mesh skips drawing (and isn't counted) until it's done
+      // (deferred-builds.ts): build everything this frame meets at once, so every loaded mesh is on the GPU when this
+      // returns. Counting while builds waited read a late first draw as a leak.
+      await drawEverything(world.scene, camera, () => shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera)));
     },
     /** Debug: draws the view once with every shader in it built at once (deferred-builds.ts), so counts taken next see it whole. */
     buildView: () => shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera)),
