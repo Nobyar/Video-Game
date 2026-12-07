@@ -68,7 +68,12 @@ async function marineStepMs(): Promise<number> {
   room.sim.dispose();
   return ms;
 }
-const marineMs = await marineStepMs();
+/**
+ * Sea life's cost: the best reading of one taken now and one after each bot run. A single reading at the start of the
+ * process read 0.0508 ms on a CI runner whose first warm-up ran 1.7 times slower than its later ones (the same code reads
+ * 0.017-0.031 ms on CI and 0.022 locally): a busy patch on the machine, not the bay's cost.
+ */
+const marineReadings: number[] = [await marineStepMs()];
 
 /**
  * One Zombies.step in a Zombie Survival room with the whole city (traffic, pedestrians, police) and four players held
@@ -166,9 +171,11 @@ const calibrations: number[] = [await calibrationMs()];
 for (let i = 0; i < RUNS; i++) {
   all.push(await botRun());
   calibrations.push(await calibrationMs());
+  marineReadings.push(await marineStepMs());
 }
 const calibration = calibrations.slice().sort((a, b) => a - b)[calibrations.length >> 1]!;
 const scale = slowdown(calibration);
+const marineMs = Math.min(...marineReadings);
 /** A budget at this runner's speed: the reference runner's budget times how much slower this runner is (never less). */
 const budget = (ms: number): number => +(ms * scale).toFixed(3);
 // A run where the driver missed the café has no collapse in it and reads cheap (1.34 ms against 1.8 beside two that
@@ -190,6 +197,7 @@ const result = {
   rssMb: Math.max(...runs.map((r) => r.rssMb)),
   heapGrowthMb: median((r) => r.heapGrowthMb),
   marineStepMs: +marineMs.toFixed(4),
+  marineReadingsMs: marineReadings.map((m) => +m.toFixed(4)),
   outbreakStepMs: +outbreak.ms.toFixed(4),
   outbreakAlive: outbreak.alive,
   calibrationMs: { median: +calibration.toFixed(3), each: calibrations.map((c) => +c.toFixed(3)), reference: REFERENCE_CALIBRATION_MS },
