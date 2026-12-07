@@ -4,7 +4,7 @@ import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
 import { PRIVATE_ISLAND_LANDS } from './private-island';
 import { AIRPORT_FORECOURT_ROADS } from './airport-roads';
-import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
+import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS, TUNNEL_RAMPS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
 import { CAYO_PILAR_LANDS, CAYO_PILAR_ROADS } from './cayo-pilar';
@@ -223,8 +223,9 @@ export const CITY: BlockLayout = {
   // ...and the Mudshark Tunnel's two bores, under the bay to the airport (mudshark-tunnel.ts).
   viaducts: [...HIGHWAY_VIADUCTS, ...TUNNEL_BORES, ...PILAR_RAMP_VIADUCTS],
   highways: [HIGHWAY_ROAD],
-  // Cayo Pilar's diamond (pilar-ramps.ts): on and off the highway both ways.
-  ramps: [...PILAR_RAMPS],
+  // The Mudshark Tunnel's bores as one-lane ramps, for traffic (mudshark-tunnel.ts), and Cayo Pilar's diamond
+  // (pilar-ramps.ts): on and off the highway both ways.
+  ramps: [...TUNNEL_RAMPS, ...PILAR_RAMPS],
   sidewalk: SIDEWALK,
   buildings: BUILDINGS,
   spawn: MAINLAND.spawn,

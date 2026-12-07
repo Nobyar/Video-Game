@@ -7,8 +7,8 @@ import { PropMeshes } from './props-mesh';
 const DRESSING_RANGE = 130;
 
 /** Canopy colours, alternating with white panels: teal, coral, navy and sun yellow. */
-const CANOPIES = [0x2a9d9a, 0xe8705a, 0x22406e, 0xf2c14e] as const;
-const WHITE = new THREE.Color(0xf4f1ea);
+export const CANOPIES = [0x2a9d9a, 0xe8705a, 0x22406e, 0xf2c14e] as const;
+export const WHITE = new THREE.Color(0xf4f1ea);
 
 /** Paints vertex colour onto a geometry (non-indexed or indexed, every vertex the same). */
 function paint(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
@@ -22,7 +22,7 @@ function paint(g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
 const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
 /** One lounger in local space (head at -x): white frame and legs, and a cushion with a raised back. */
-function lounger(): { frame: THREE.BufferGeometry[]; cushion: THREE.BufferGeometry[] } {
+export function lounger(): { frame: THREE.BufferGeometry[]; cushion: THREE.BufferGeometry[] } {
   const L = LOUNGER.length;
   const W = LOUNGER.width;
   const seat = LOUNGER.height - 0.09;
@@ -40,7 +40,7 @@ function lounger(): { frame: THREE.BufferGeometry[]; cushion: THREE.BufferGeomet
 }
 
 /** An umbrella's canopy: eight panels, alternately white and `tint`, with a short valance, over the pole. */
-function canopy(tint: THREE.Color): THREE.BufferGeometry {
+export function canopy(tint: THREE.Color): THREE.BufferGeometry {
   const { height: H, radius: R } = BEACH_UMBRELLA;
   const panels = 8;
   const pos: number[] = [];
