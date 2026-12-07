@@ -344,7 +344,41 @@ test('at 150 ms round trip the mover never snaps back and the other player still
   server.close();
 });
 
+type HeldSnapshots = { holdSnapshots(): { oldest: number; latest: number }; releaseSnapshots(): void };
+const holdSnapshots = (p: Page) => p.evaluate(() => (window as unknown as { __game: HeldSnapshots }).__game.holdSnapshots());
+const releaseSnapshots = (p: Page) => p.evaluate(() => (window as unknown as { __game: HeldSnapshots }).__game.releaseSnapshots());
+/**
+ * Freezes both pages' snapshot buffers (releaseSnapshots lets them go) and returns a server tick both hold, to compare
+ * the two clients at one moment however far apart their pages run.
+ */
+async function holdCommonTick(a: Page, b: Page): Promise<number> {
+  const spans = await Promise.all([a, b].map(holdSnapshots));
+  // A page can run so far behind that the two hold no tick in common (CI: ticks 8817 to 8911 against 8701 to 8795, a page
+  // taking its snapshots four seconds late). The one behind lets go and reads on until it has reached into the other's
+  // held span, then holds again.
+  const behind = spans[0]!.latest < spans[1]!.latest ? 0 : 1;
+  const ahead = spans[1 - behind]!;
+  if (spans[behind]!.latest <= ahead.oldest) {
+    const page = [a, b][behind]!;
+    const target = Math.min(ahead.oldest + 10, ahead.latest);
+    await releaseSnapshots(page);
+    await expect
+      .poll(async () => {
+        const s = await holdSnapshots(page);
+        if (s.latest < target) await releaseSnapshots(page);
+        else spans[behind] = s;
+        return s.latest;
+      }, { timeout: 30_000, intervals: [250] })
+      .toBeGreaterThanOrEqual(target);
+  }
+  const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
+  expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
+  return Math.floor((lo + hi) / 2);
+}
+
 test('traffic drives the grid and both players see the same cars', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above), the waits for movement, and up to 30 s for a common tick (holdCommonTick).
+  test.setTimeout(150_000);
   type Car = { id: number; x: number; z: number };
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
@@ -363,17 +397,16 @@ test('traffic drives the grid and both players see the same cars', async ({ brow
     }).length;
   }, { timeout: 20_000 }).toBeGreaterThanOrEqual(3);
   // Both clients have the same cars in the same places, compared at one server tick: each page samples what it has
-  // received at that tick (both buffer the last few seconds). Read one page after the other, or from what each last
-  // drew, a loaded runner's pages are seconds apart, and cars at 15 m/s move tens of metres in that time.
-  type Debug = { snapshotTick: number; vehiclesAt(tick: number): Car[] };
-  const at = (page: Page, tick: number) => page.evaluate((t) => (window as unknown as { __game: Debug }).__game.vehiclesAt(t).filter((v) => v.id >= 100).map((v) => ({ id: v.id, x: v.x, z: v.z })), tick);
-  await expect.poll(async () => {
-    const [ta, tb] = await Promise.all([a, b].map((page) => page.evaluate(() => (window as unknown as { __game: Debug }).__game.snapshotTick)));
-    const tick = Math.min(ta!, tb!) - 2;
-    const [ca, cb] = await Promise.all([at(a, tick), at(b, tick)]);
-    const shared = ca.filter((v) => cb.some((o) => o.id === v.id && Math.hypot(o.x - v.x, o.z - v.z) < 25));
-    return shared.length >= Math.min(ca.length, cb.length) - 2 ? 'same cars' : `${shared.length} of ${Math.min(ca.length, cb.length)} shared at tick ${tick}`;
-  }, { timeout: 30_000 }).toBe('same cars');
+  // received at that tick. Read one page after the other, or from what each last drew, a loaded runner's pages are
+  // seconds apart, and cars at 15 m/s move tens of metres in that time. A tick both still hold, too: each keeps only
+  // about two seconds, and a page that far behind had already let the tick go (CI: 17 of 32 cars matched).
+  type Debug = { vehiclesAt(tick: number): Car[] };
+  const tick = await holdCommonTick(a, b);
+  const at = (page: Page) => page.evaluate((t) => (window as unknown as { __game: Debug }).__game.vehiclesAt(t).filter((v) => v.id >= 100).map((v) => ({ id: v.id, x: v.x, z: v.z })), tick);
+  const [ca, cb] = await Promise.all([at(a), at(b)]);
+  await Promise.all([a, b].map(releaseSnapshots));
+  const shared = ca.filter((v) => cb.some((o) => o.id === v.id && Math.hypot(o.x - v.x, o.z - v.z) < 25));
+  expect(shared.length, `${shared.length} of ${Math.min(ca.length, cb.length)} cars shared at tick ${tick}`).toBeGreaterThanOrEqual(Math.min(ca.length, cb.length) - 2);
   // Somebody is at the wheel of every traffic car, the same person on both screens, and the
   // nearest are drawn seated in their cars.
   const occupants = (page: Page) => game(page, (g) => (g as unknown as { vehicles: (Car & { occupant: number })[] }).vehicles.filter((v) => v.id >= 100).map((v) => [v.id, v.occupant] as const));
@@ -400,6 +433,8 @@ test('traffic drives the grid and both players see the same cars', async ({ brow
 });
 
 test('pedestrians walk the sidewalks and both players see the same people', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above), the waits for movement, and up to 30 s for a common tick (holdCommonTick).
+  test.setTimeout(150_000);
   type Ped = { id: number; x: number; z: number; health: number };
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
@@ -420,34 +455,11 @@ test('pedestrians walk the sidewalks and both players see the same people', asyn
   }, { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
   // Compare both players' pedestrians at one server tick, from snapshots both still hold: read one page after the other, a
   // page a few seconds behind on a busy runner showed people several metres back along their walk (77 of 92 matched).
-  type Held = { holdSnapshots(): { oldest: number; latest: number }; releaseSnapshots(): void; pedsAt(tick: number): Ped[] };
-  const hold = (p: Page) => p.evaluate(() => (window as unknown as { __game: Held }).__game.holdSnapshots());
-  const release = (p: Page) => p.evaluate(() => (window as unknown as { __game: Held }).__game.releaseSnapshots());
-  const spans = await Promise.all([a, b].map(hold));
-  // A page can run so far behind that the two hold no tick in common (CI: ticks 8817 to 8911 against 8701 to 8795, a page
-  // taking its snapshots four seconds late). The one behind lets go and reads on until it has reached into the other's
-  // held span, then holds again.
-  const behind = spans[0]!.latest < spans[1]!.latest ? 0 : 1;
-  const ahead = spans[1 - behind]!;
-  if (spans[behind]!.latest <= ahead.oldest) {
-    const page = [a, b][behind]!;
-    const target = Math.min(ahead.oldest + 10, ahead.latest);
-    await release(page);
-    await expect
-      .poll(async () => {
-        const s = await hold(page);
-        if (s.latest < target) await release(page);
-        else spans[behind] = s;
-        return s.latest;
-      }, { timeout: 30_000, intervals: [250] })
-      .toBeGreaterThanOrEqual(target);
-  }
-  const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
-  expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
-  const tick = Math.floor((lo + hi) / 2);
+  type Held = { pedsAt(tick: number): Ped[] };
+  const tick = await holdCommonTick(a, b);
   const at = (page: Page) => page.evaluate((t) => (window as unknown as { __game: Held }).__game.pedsAt(t).filter((p) => p.health > 0), tick);
   const [pa, pb] = await Promise.all([at(a), at(b)]);
-  await Promise.all([a, b].map(release));
+  await Promise.all([a, b].map(releaseSnapshots));
   const shared = pa.filter((p) => pb.some((o) => o.id === p.id && Math.hypot(o.x - p.x, o.z - p.z) < 6));
   expect(shared.length).toBeGreaterThanOrEqual(Math.min(pa.length, pb.length) - 2);
   expect(errors).toEqual([]);
@@ -776,15 +788,22 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   });
   await game(a, (g) => g.press('KeyW', false));
 
-  // B sees the car well away from where it was parked.
+  // B sees the car well away from where it was parked, in the snapshots B has received rather than what B last drew: a
+  // busy runner's page can draw nothing for seconds and take its snapshots seconds late, so A's predicted 12 m showed
+  // as 0 m on B for the default 5 s (CI). The server is sent it at once; B has it within a few seconds however slow.
+  type Received = { snapshotTick: number; vehiclesAt(tick: number): (Car & { fuel: number })[] };
+  const cheetahB = () => b.evaluate(() => {
+    const g = (window as unknown as { __game: Received }).__game;
+    return g.vehiclesAt(g.snapshotTick).find((v) => v.id === 1)!;
+  });
   await expect.poll(async () => {
-    const v = await game(b, (g) => (g as unknown as { vehicles: Car[] }).vehicles.find((v) => v.id === 1)!);
+    const v = await cheetahB();
     return Math.hypot(v.x - parked.x, v.z - parked.z);
-  }).toBeGreaterThan(8);
+  }, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(8);
   // Driving burned fuel: A's predicted tank and the one B is sent agree within a tenth or two.
   const fuelA = (await game(a, (g) => (g as unknown as { fuel: number | null }).fuel))!;
   expect(fuelA).toBeLessThan(100);
-  const fuelB = await game(b, (g) => (g as unknown as { vehicles: { id: number; fuel: number }[] }).vehicles.find((v) => v.id === 1)!.fuel);
+  const fuelB = (await cheetahB()).fuel;
   expect(fuelB).toBeLessThan(100);
   expect(Math.abs(fuelA - fuelB)).toBeLessThan(0.3);
 
