@@ -24,6 +24,17 @@ async function join(page: Page, server?: string, timeout = 30_000, extra = ''): 
   return game(page, (g) => g.playerId);
 }
 
+/**
+ * The two pages as [mover, watcher]: the mover is the one further down the spawn line (-Z), so its walk north never runs
+ * into the other. Joiners stand 1.2 m apart along +Z by id, wrapping every eight ids, so a later joiner can stand 8 m
+ * ahead of an earlier one: walking into them, the server stopped the mover where its prediction (which leaves remote
+ * players out) walked on, and the drawn pose jumped back 0.2 m (CI, "A jumped back 0.205 m in z at sample 11").
+ */
+async function moverFirst(a: Page, b: Page): Promise<[Page, Page]> {
+  const [sa, sb] = [(await game(a, (g) => g.self))!, (await game(b, (g) => g.self))!];
+  return sa.z <= sb.z ? [a, b] : [b, a];
+}
+
 test('two players in a room share one time of day from the room clock', async ({ browser }) => {
   const a = await (await browser.newContext()).newPage();
   // B gets a browser of its own, as a second player has a machine of their own. Pages of one browser share its GPU
@@ -53,13 +64,14 @@ test('two players in a room share one time of day from the room clock', async ({
 });
 
 test('two players see each other move, with no snapback for the mover', async ({ browser }) => {
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  const first = await (await browser.newContext()).newPage();
+  const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
-  for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
+  for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
 
-  const [idA, idB] = await Promise.all([join(a), join(b)]);
+  const [idA, idB] = await Promise.all([join(first), join(second)]);
   expect(idA).not.toBe(idB);
+  const [a, b] = await moverFirst(first, second);
 
   // Each sees the other. Up to 30 s: the two pages share one browser's GPU process, a software renderer on CI, and
   // right after joining a page can be busy building pipelines for longer than the default 5 s, so the poll's own
@@ -266,11 +278,12 @@ test('at 150 ms round trip the mover never snaps back and the other player still
   test.setTimeout(120_000);
   const { port, server } = await laggyRelay(75);
   const via = `http://127.0.0.1:${port}`;
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  const first = await (await browser.newContext()).newPage();
+  const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
-  for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
-  await Promise.all([join(a, via), join(b, via)]);
+  for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
+  await Promise.all([join(first, via), join(second, via)]);
+  const [a, b] = await moverFirst(first, second);
   await expect.poll(() => game(b, (g) => g.remotes.length)).toBe(1);
 
   // Walk, turn mid-walk, then stop: the moments a bad reconcile shows as a jump back.
