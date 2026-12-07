@@ -178,4 +178,5 @@ export * from './sea-rays';
 export * from './jellyfish';
 export * from './whale-shark';
 export * from './world/pilar-camp';
+export * from './world/pilar-camp-people';
 export * from './world/pilar-march';
