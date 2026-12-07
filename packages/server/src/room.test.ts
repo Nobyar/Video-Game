@@ -1,7 +1,7 @@
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Buttons, initPhysics, Simulation, MAINLAND, TICK_DT, type InputCommand } from '@game/shared';
+import { Buttons, controllerWorkload, initPhysics, Simulation, MAINLAND, TICK_DT, type InputCommand } from '@game/shared';
 import { relativeCost } from './cpu-calibration';
 import { Room } from './room';
 import { warmUp } from './warmup';
@@ -129,10 +129,16 @@ describe('Room', () => {
     };
     for (let t = 0; t < 60; t++) tick(t);
     // Timed against a fixed workload run beside it, not the wall clock, so a busy runner (other test files, typecheck
-    // and lint on the same cores) slows both sides and doesn't fail the test. 4 runs is about 1 ms on a fast machine and
-    // 2 ms on a CI runner, the old wall-clock limit, which keeps a 2x margin on the 4 ms target at Render's 0.5 CPU.
-    // The perf job's server check measures the real tick at production limits.
-    expect(relativeCost(tick)).toBeLessThan(4);
+    // and lint on the same cores) slows both sides and doesn't fail the test. The workload is the server perf check's
+    // (perf/runner-speed.ts): a Rapier character-controller sweep, the tick's biggest cost. A plain JS workload didn't
+    // track the tick across CI runners (the perf check read 1.1 to 2.7 ms on the same code); this one does (0.50 to
+    // 0.53 ms of tick per ms of workload on runners 1.65x apart). The budget is the perf check's: 2 ms of tick for
+    // 3 ms of the 200-sweep batch, so 6.67 runs of 20 sweeps, which keeps a 2x margin on the 4 ms target at Render's
+    // 0.5 CPU. The perf job's server check measures the real tick at production limits.
+    const work = controllerWorkload();
+    const cost = relativeCost(tick, 30, 10, () => work.run(20));
+    work.dispose();
+    expect(cost).toBeLessThan(2 / (3 / 10));
   }, 30_000);
 
   it('dispose frees the physics world, and rooms that come and go leak nothing', () => {
