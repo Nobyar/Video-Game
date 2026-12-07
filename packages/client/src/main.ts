@@ -121,7 +121,7 @@ import { distanceToBounds } from './casa-luma-view';
 import { PalazzoMareView } from './palazzo-mare-view';
 import { EstateUi } from './estate-ui';
 import { SkydiveUi } from './skydive-ui';
-import { SkydiveView, nearestCourse } from './skydive-view';
+import { SkydiveView, inviteCourse } from './skydive-view';
 import { StuntRampsView } from './stunt-ramps-view';
 import type { StuntEventMessage } from '@game/shared';
 import { StuntUi } from './stunt-ui';
@@ -555,7 +555,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const world = new World(renderer, profile);
   // Not over a bridge: its own lamp posts stand on its parapets (water/causeway.ts). The same list the knockable
   // lamp props come from, so lamp prop ids index these instances.
-  const lamps = new StreetLights(streetLamps(layout), profile.streetLights, profile.shadowsSoft, CLUB_LAMPS);
+  const lamps = new StreetLights(streetLamps(layout), profile.streetLights, profile.shadowsSoft, CLUB_LAMPS, profile.streetPropRange);
   lamps.group.name = 'street-lamps';
   world.scene.add(lamps.group);
   // Point lights come and go (interiors, light bars, flashes); the scene only ever holds this fixed set (light-pool.ts).
@@ -941,7 +941,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.scene.add(fortView.group);
     disposers.push(() => fortView.dispose());
   }
-  const tunnelView = hasTunnel(layout.lands) ? new TunnelView(profile.tier !== 'low', profile.drawDistance) : null;
+  const tunnelView = hasTunnel(layout.lands) ? new TunnelView(profile.tier !== 'low', profile.drawDistance, kit?.material('asphalt')) : null;
   if (tunnelView) {
     world.scene.add(tunnelView.group);
     disposers.push(() => tunnelView.dispose());
@@ -5984,6 +5984,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     truckView.update(hideTraffic ? null : truckShown, truckState?.phase === TruckPhase.Open, truckState?.bags ?? 0, frameDt);
     props?.cullPalms(camera);
     props?.cullSignals(camera);
+    // Low: only the lamp posts near the camera (streetPropRange).
+    lamps.cull(camera.position.x, camera.position.z);
     // Hulls are drawn round the viewer: the screenshot camera's target when it's set, like the streamed cells.
     tankRide.apply(armorPoses, carPoses, frameDt);
     armorView.update(armorPoses, frameDt);
@@ -6215,7 +6217,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       input.touch.jumpLabel = hoopRole === 'defence' ? 'BLOCK' : '';
       estateUi.frame(playerId, predictor.state.x, predictor.state.z, !car, predictor.state.y);
       skydiveView.frame(predictor.state.x, predictor.state.y, predictor.state.z);
-      skydiveUi.frame(estimatedTick, nearestCourse(predictor.state.x, predictor.state.y, predictor.state.z, 120));
+      skydiveUi.frame(estimatedTick, inviteCourse(predictor.state.x, predictor.state.y, predictor.state.z));
       zombieUi.frame(estimatedTick);
       raceUi.frame(estimatedTick);
       zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);

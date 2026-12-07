@@ -56,6 +56,22 @@ export function nearestCourse(x: number, y: number, z: number, range = RING_SHOW
   return best;
 }
 
+/** How close (m, in 3D) the player has to be to a course's first gate for the overlay to invite them. */
+export const INVITE_RANGE = 120;
+/** The invitation shows only up where a jump starts: no lower than this under the first gate (m). */
+export const INVITE_BELOW = 12;
+
+/**
+ * The course whose start the overlay invites the player to, or 0. Like `nearestCourse` but only for a player up at
+ * the jump: Maravela Hop's first ring hangs over the mainland spawn, so a range alone kept its invitation pinned to
+ * the top of the screen for everyone walking or driving downtown. Pure.
+ */
+export function inviteCourse(x: number, y: number, z: number, courses: readonly SkydiveCourse[] = SKYDIVE_COURSES): number {
+  const id = nearestCourse(x, y, z, INVITE_RANGE, courses);
+  const course = courses.find((c) => c.id === id);
+  return course && y >= course.gates[0]!.y - INVITE_BELOW ? id : 0;
+}
+
 /**
  * Skydiving rings: a thin glowing circle at each gate and a flat target on each landing pad, faded in only when it
  * matters (see `ringRoles`). Everything is one mesh coloured per vertex, so all the courses cost one draw call, and

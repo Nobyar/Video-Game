@@ -11,6 +11,8 @@ import { ISLA_LARGA } from './world/isla-larga';
 import { airportTowerStatics } from './world/airport-tower';
 import { FORT_MOAT, fortBastions, fortStatics } from './world/fort-boomer';
 import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
+import { HIGHWAY_DECK, landPierColumns, PIER_COLUMN } from './world/isla-highway';
+import { CAYO_PILAR_NAME } from './world/cayo-pilar';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
@@ -340,6 +342,10 @@ export class PhysicsWorld {
       const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(c.q));
       // The deck is ground (people stand on it, cars ride its profile: carGround); its barriers stop everything.
       if (c.kind === 'deck') this.ground.add(collider.handle);
+    }
+    // The highway's pier columns on Cayo Pilar's ground (isla-highway.ts), from under the ground up to the girder.
+    if (this.viaducts.viaducts.some((v) => v.id === HIGHWAY_DECK.id) && layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
+      for (const c of landPierColumns()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(PIER_COLUMN.x / 2, (c.top + 1) / 2, PIER_COLUMN.z / 2).setTranslation(c.x, (c.top - 1) / 2, c.z));
     }
     // The Mudshark Tunnel's walls, its roof and its cuts' retaining walls (world/mudshark-tunnel.ts).
     if (this.tunnel) for (const c of tunnelStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(c.q));
