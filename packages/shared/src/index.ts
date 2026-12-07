@@ -44,6 +44,7 @@ export * from './world/fort-island';
 export * from './world/cayo-pilar';
 export * from './world/pilar-ramps';
 export * from './world/fort-boomer';
+export * from './world/fort-guns';
 export * from './world/private-island';
 export * from './world/isla-highway';
 export * from './world/isla-districts';
