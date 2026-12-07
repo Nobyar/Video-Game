@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createRng, DOCK_LANDS, type BlockLayout } from '@game/shared';
+import { createRng, DOCK_LANDS, ISLA_LARGA, ISLA_MARINA_LANDS, type BlockLayout } from '@game/shared';
+
+/** How far past Isla Larga's land a dock may reach and still be drawn with the island (its marina). */
+const FAR_MARGIN = 40;
 import type { AssetLibrary } from './assets';
 import { DECK_TOP, FASCIA_DROP, FASCIA_RISE, FASCIA_THICKNESS, PILE_FOOT, PILE_RADIUS, PILE_TOP, PLANK_THICKNESS, STRINGER_DROP, planDock, type Fixture, type Rect } from './dock-plan';
 
@@ -88,20 +91,35 @@ export const LADDER_MODEL = 'props/docks/ladder';
 const LADDER_FOOT = -0.95;
 
 export function buildDocks(layout: Pick<BlockLayout, 'lands'>, materials: { deck: THREE.Material; timber: THREE.Material }): { group: THREE.Group; addFittings(assets: AssetLibrary): Promise<void>; dispose(): void } {
-  const plan = planDock(layout.lands, DOCK_LANDS);
+  // The city's docks and Isla Larga's marina (shared world/isla-marina.ts).
+  const plan = planDock(layout.lands, [...DOCK_LANDS, ...ISLA_MARINA_LANDS]);
   const group = new THREE.Group();
   group.name = 'docks';
   const geometries: THREE.BufferGeometry[] = [];
   const owned: THREE.Material[] = [];
+  // Isla Larga's marina, kilometres out across the crossing, merges into meshes of its own: in one with the mainland's
+  // docks it would share their bounds and be drawn (and counted) from everywhere.
+  const far = layout.lands.includes(ISLA_LARGA) ? ISLA_LARGA : null;
+  const onFar = (g: THREE.BufferGeometry): boolean => {
+    if (!far) return false;
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    return b.min.x >= far.west - FAR_MARGIN && b.max.x <= far.east + FAR_MARGIN && b.min.z >= far.north - FAR_MARGIN && b.max.z <= far.south + FAR_MARGIN;
+  };
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string, receive = false) => {
-    if (!parts.length) return;
-    const merged = mergeGeometries(parts);
-    for (const p of parts) p.dispose();
-    geometries.push(merged);
-    const mesh = new THREE.Mesh(merged, material);
-    mesh.name = name;
-    mesh.receiveShadow = receive;
-    group.add(mesh);
+    const isFar = parts.map(onFar);
+    const away = parts.filter((_, i) => isFar[i]);
+    const near = parts.filter((_, i) => !isFar[i]);
+    for (const [list, suffix] of [[near, ''], [away, '-isla']] as const) {
+      if (!list.length) continue;
+      const merged = mergeGeometries(list);
+      for (const p of list) p.dispose();
+      geometries.push(merged);
+      const mesh = new THREE.Mesh(merged, material);
+      mesh.name = name + suffix;
+      mesh.receiveShadow = receive;
+      group.add(mesh);
+    }
   };
 
   // Deck boards: a box each, graded warm-grey to dark by the plan's weathering, the grain along the board.

@@ -7,6 +7,7 @@ import { AIRPORT_FORECOURT_ROADS } from './airport-roads';
 import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS, TUNNEL_RAMPS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
+import { ISLA_MARINA_LANDS } from './isla-marina';
 import { CAYO_PILAR_LANDS, CAYO_PILAR_ROADS } from './cayo-pilar';
 import { EPHUE_BANK_FOOTPRINT } from '../bank/sites';
 import { PILAR_RAMP_ROADS, PILAR_RAMP_VIADUCTS, PILAR_RAMPS } from './pilar-ramps';
@@ -215,7 +216,7 @@ const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_RO
 /** Cayo Pilar's buildings: Ephue Bank, a second walk-in branch of the bank heist (shared/bank/sites.ts). */
 const PILAR_BUILDINGS: Footprint[] = [EPHUE_BANK_FOOTPRINT];
 const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS, ...PILAR_BUILDINGS];
-const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...PRIVATE_ISLAND_LANDS, ...CAYO_PILAR_LANDS];
+const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...PRIVATE_ISLAND_LANDS, ...CAYO_PILAR_LANDS, ...ISLA_MARINA_LANDS];
 
 /** The playable world: the mainland, the causeway, Harbor Key, the Lantern Bridge, Lantern Point and East Quay. */
 export const CITY: BlockLayout = {
