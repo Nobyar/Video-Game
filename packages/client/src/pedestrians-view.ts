@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { deepWater, isGuardLook, isMarchLook, MARCH_BODIES, MARCH_LOOK, MARCHER_LOOKS, OUTFIT_COLOURS, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
+import { CAMP_LOOK, isCampLook, deepWater, isGuardLook, isMarchLook, MARCH_BODIES, MARCH_LOOK, MARCHER_LOOKS, OUTFIT_COLOURS, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
 import { Placards, protesterCast, protesterLook } from './protest-placards';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
@@ -10,6 +10,7 @@ import { castCharacterShadows, setCasting, ViewShadowTest } from './shadow-caste
 import { releaseClone } from './release';
 import type { Hurry } from './deferred-builds';
 import { lightCopies } from './venue-light';
+import { wear } from './worn';
 import { PELVIS_ON_SEAT, partyClip, partySpotAt, personal, SWIMMER_ROOT_Y } from './party-pose';
 import { drawRank } from './people-rank';
 import { dyeBody, dyeOutfit } from './outfit-dye';
@@ -178,6 +179,8 @@ export class PedestrianView {
   /** The world clock (s), which picks each partier's dance so every client sees the same. */
   seconds = 0;
   private partySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
+  /** Worn-clothes copies of the body materials the camp's people wear (worn.ts), by source; freed with the view. */
+  private readonly worn = new Map<THREE.Material, THREE.Material>();
   private hostageSets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
   /** Everyone seen at the Beach Club's party: they're drawn from the crowd's own allowance, even while running off. */
   private partiers = new Set<number>();
@@ -268,7 +271,7 @@ export class PedestrianView {
     const body = isInfected(look) ? zombieBody(look) : -1;
     const cast = isInfected(look)
       ? body >= ZOMBIE_POLICE_BODY ? POLICE_CAST[(body - ZOMBIE_POLICE_BODY) % POLICE_CAST.length]! : PED_CAST[body % this.castSize]!
-      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isMarchLook(look) ? marchCast(look) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : PED_CAST[look % this.castSize]!;
+      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isMarchLook(look) ? marchCast(look) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : PED_CAST[(isCampLook(look) ? look - CAMP_LOOK : look) % this.castSize]!;
     const view: View = { root, loco: null, look, loading: true, clips: cast.clips, casters: [] };
     const protester = protesterOf(look);
     if (protester >= 0) {
@@ -288,6 +291,8 @@ export class PedestrianView {
           view.model = model;
           if (isInfected(look)) this.infectView(id, view, model);
           else if (protester >= 0) dyeBody(model, protesterLook(protester));
+          // The people of the camp under the highway, in clothes worn by living outdoors (worn.ts).
+          else if (isCampLook(look)) wear(model, this.worn);
           else if (isClubLook(look) && look - LUCERO_LOOK >= LUCERO_INDOOR_BODY && this.venueLight) {
             void this.venueLight().then(({ env, intensity }) => {
               if (this.views.get(id) !== view || this.disposed) return;
@@ -589,6 +594,8 @@ export class PedestrianView {
     for (const id of [...this.views.keys()]) this.remove(id);
     this.capsule.dispose();
     this.placards.dispose();
+    for (const m of this.worn.values()) m.dispose();
+    this.worn.clear();
   }
 }
 

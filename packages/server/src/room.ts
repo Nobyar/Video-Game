@@ -92,6 +92,7 @@ import { BaggageLoads } from './baggage';
 import { Market } from './market';
 import { LanternCafe } from './lantern-cafe';
 import { LuceroCrowd } from './club-lucero';
+import { CampCrowd } from './pilar-camp-people';
 import { PilarMarch } from './pilar-march';
 import { Basketball } from './basketball';
 import { Volleyball } from './volleyball';
@@ -276,6 +277,8 @@ export class Room {
   /** Caffè Lanterna's barista, scooper and customer. */
   readonly cafe: LanternCafe;
   readonly luceroCrowd: LuceroCrowd;
+  /** The people who live in the camp under the highway on Cayo Pilar, and their dogs. */
+  readonly campCrowd: CampCrowd;
   /** The march round a block on Cayo Pilar, out while a player is near. */
   readonly march: PilarMarch;
   readonly clerks: ShopClerks;
@@ -627,6 +630,17 @@ export class Room {
       where: (id) => this.peds.partierAt(id),
       isAlive: (id) => this.peds.isAlive(id),
       players: () => this.sim.players.values(),
+    });
+    this.campCrowd = new CampCrowd(this.sim, {
+      postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
+      stage: (id, x, z, yaw, speed, act, y, stance) => this.peds.stage(id, x, z, yaw, speed, act, y, stance),
+      hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
+      fright: (id, tick) => this.peds.fright(id, tick),
+      where: (id) => this.peds.partierAt(id),
+      isAlive: (id) => this.peds.isAlive(id),
+      players: () => this.sim.players.values(),
+      tieDog: (x, z, yaw, tick, coat) => this.dogs.tie(x, z, yaw, tick, coat),
+      dogAlive: (id) => this.dogs.isAlive(id),
     });
     this.islaBeach = new IslaBeachPeople(this.sim, {
       postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
@@ -1032,6 +1046,7 @@ export class Room {
     this.volleyball?.step(this.tick);
     this.beachClub?.step(this.tick);
     this.luceroCrowd.step(this.tick);
+    this.campCrowd.step(this.tick);
     this.march.step(this.tick);
     this.clerks.step(this.tick);
     this.islaBeach.step(this.tick);
