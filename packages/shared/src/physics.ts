@@ -12,6 +12,7 @@ import { airportTowerStatics } from './world/airport-tower';
 import { FORT_MOAT, fortBastions, fortStatics } from './world/fort-boomer';
 import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { airportTerminalStatics } from './world/airport-terminal';
+import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
@@ -475,6 +476,8 @@ export class PhysicsWorld {
     if (hasAirport(layout.lands)) for (const b of airportTowerStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and its terminal, with the boarding shelter on the gate stand (world/airport-terminal.ts).
     if (hasAirport(layout.lands)) for (const b of airportTerminalStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // ...and its car park's buses, hedge and planters (world/airport-car-park.ts).
+    if (hasAirport(layout.lands)) for (const b of airportCarParkStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // Fort Boomer's walls (world/fort-boomer.ts), where the layout has Boomer Key.
     if (layout.lands.some((l) => l.basin === FORT_MOAT)) {
       for (const b of fortStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: Math.sin(b.ry! / 2), z: 0, w: Math.cos(b.ry! / 2) }));
