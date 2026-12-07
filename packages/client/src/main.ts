@@ -87,6 +87,8 @@ import { IslaSportsView } from './isla-sports-view';
 import { IslaBeachView } from './isla-beach-view';
 import { IslaBoardwalkView } from './isla-boardwalk-view';
 import { IslaCasinosView } from './isla-casinos-view';
+import { IslaResortsView } from './isla-resorts-view';
+import { IslaRestaurantsView } from './isla-restaurants-view';
 import { AirportTowerView } from './airport-tower-view';
 import { FortView } from './fort-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
@@ -914,6 +916,18 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (islaCasinos) {
     world.scene.add(islaCasinos.group);
     disposers.push(() => islaCasinos.dispose());
+  }
+  // ...and the resorts south of them (shared world/isla-resorts.ts).
+  const islaResorts = hasIsla(layout.lands) ? new IslaResortsView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaResorts) {
+    world.scene.add(islaResorts.group);
+    disposers.push(() => islaResorts.dispose());
+  }
+  // The beachfront restaurants on the south shore, Casa Marea open to walk in (shared world/isla-restaurants.ts).
+  const islaRestaurants = hasIsla(layout.lands) ? new IslaRestaurantsView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaRestaurants) {
+    world.scene.add(islaRestaurants.group);
+    disposers.push(() => islaRestaurants.dispose());
   }
   // The East Quay rental shack on the jetty head (shared world/rental-shack.ts), where the layout has the head.
   const rentalShack = layout.lands.some((l) => l.name === 'East Quay jetty head') ? new RentalShackView(profile.tier !== 'low') : null;
@@ -6285,6 +6299,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaBeach?.update(camera.position);
     islaBoardwalk?.update(camera.position);
     islaCasinos?.update(camera.position);
+    islaResorts?.update(camera.position);
+    islaRestaurants?.update(camera.position);
     hangarsView?.update(camera.position);
     campView?.update(camera.position);
     laddersView?.update(camera.position);
