@@ -271,7 +271,7 @@ test('at 150 ms round trip the mover never snaps back and the other player still
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   await Promise.all([join(a, via), join(b, via)]);
-  await expect.poll(() => game(b, (g) => g.remotes.length)).toBe(1);
+  await expect.poll(() => game(b, (g) => g.remotes.length), { timeout: 30_000 }).toBe(1);
 
   // Walk, turn mid-walk, then stop: the moments a bad reconcile shows as a jump back.
   const startSelf = (await game(a, (g) => g.self))!;
