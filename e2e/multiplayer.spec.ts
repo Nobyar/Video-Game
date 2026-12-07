@@ -18,13 +18,28 @@ interface GameDebug {
 const game = <T>(page: Page, fn: (g: GameDebug) => T) =>
   page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
-async function join(page: Page, server?: string, timeout = 30_000, extra = ''): Promise<number> {
+// A slow runner (its server perf ticks about 1.7 times as long as a fast one's) took a page past 30 s to its third
+// snapshot, in tests that don't share its server (CI on PR 93): the join waits 45 s.
+async function join(page: Page, server?: string, timeout = 45_000, extra = ''): Promise<number> {
   await page.goto(`http://127.0.0.1:5173/?play&quality=low${server ? `&server=${server}` : ''}${extra}`);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout }).toBeGreaterThan(2);
   return game(page, (g) => g.playerId);
 }
 
+/**
+ * The two pages as [mover, watcher]: the mover is the one further down the spawn line (-Z), so its walk north never runs
+ * into the other. Joiners stand 1.2 m apart along +Z by id, wrapping every eight ids, so a later joiner can stand 8 m
+ * ahead of an earlier one: walking into them, the server stopped the mover where its prediction (which leaves remote
+ * players out) walked on, and the drawn pose jumped back 0.2 m (CI, "A jumped back 0.205 m in z at sample 11").
+ */
+async function moverFirst(a: Page, b: Page): Promise<[Page, Page]> {
+  const [sa, sb] = [(await game(a, (g) => g.self))!, (await game(b, (g) => g.self))!];
+  return sa.z <= sb.z ? [a, b] : [b, a];
+}
+
 test('two players in a room share one time of day from the room clock', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above) and the checks after them.
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   // B gets a browser of its own, as a second player has a machine of their own. Pages of one browser share its GPU
   // process, and on CI that is a software renderer: B's first frame queued behind every frame A kept drawing, which
@@ -53,13 +68,14 @@ test('two players in a room share one time of day from the room clock', async ({
 });
 
 test('two players see each other move, with no snapback for the mover', async ({ browser }) => {
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  const first = await (await browser.newContext()).newPage();
+  const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
-  for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
+  for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
 
-  const [idA, idB] = await Promise.all([join(a), join(b)]);
+  const [idA, idB] = await Promise.all([join(first), join(second)]);
   expect(idA).not.toBe(idB);
+  const [a, b] = await moverFirst(first, second);
 
   // Each sees the other. Up to 30 s: the two pages share one browser's GPU process, a software renderer on CI, and
   // right after joining a page can be busy building pipelines for longer than the default 5 s, so the poll's own
@@ -171,12 +187,17 @@ test('a player shoots the Cheetah until it burns and explodes, and both players 
 });
 
 test('a player shoots another: the target loses health and both see the shots', async ({ browser }) => {
+  // Two joins, up to 30 s for A to see B, then up to 40 s of firing: past the default 60 s on a loaded runner, where
+  // the test's own timeout cut the firing short (CI: killed at 1.0 m, B's health still 100).
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   await Promise.all([join(a), join(b)]);
-  await expect.poll(() => game(a, (g) => g.remotes.length)).toBe(1);
+  // Up to 30 s, as in the walking test above: right after joining, a page on a loaded runner can be busy building
+  // pipelines for longer than the default 5 s (CI: the poll timed out with A still seeing nobody).
+  await expect.poll(() => game(a, (g) => g.remotes.length), { timeout: 30_000 }).toBe(1);
 
   // B walks a few metres up the sidewalk, away from A.
   await game(b, (g) => g.press('KeyW', true));
@@ -217,7 +238,17 @@ test('a player shoots another: the target loses health and both see the shots', 
   await expect.poll(async () => {
     await aim();
     return game(b, (g) => (g as unknown as { health: number }).health);
-  }, { timeout: 20_000, intervals: [250] }).toBeLessThan(100);
+  }, { timeout: 40_000, intervals: [250] }).toBeLessThan(100).catch(async (e: Error) => {
+    // What A was doing and what stood between them: a miss, an empty gun or someone in the line.
+    type Who = { id: number; x: number; z: number; health?: number };
+    const dbg = await game(a, (g) => {
+      const G = g as unknown as { self: Who; remotes: Who[]; peds: Who[]; vehicles: Who[]; weapon: number; ammo: number; shots: number };
+      const me = G.self;
+      const near = (o: Who) => Math.hypot(o.x - me.x, o.z - me.z) < 25;
+      return JSON.stringify({ me: [me.x, me.z], weapon: G.weapon, ammo: G.ammo, shotsSeen: G.shots, remotes: G.remotes.map((r) => [r.id, r.x, r.z, r.health]), peds: G.peds.filter(near).map((q) => [q.id, q.x, q.z, q.health]), cars: G.vehicles.filter(near).map((v) => [v.id, v.x, v.z]) });
+    });
+    throw new Error(`${e.message}\n${dbg}`);
+  });
   await game(a, (g) => g.press('Mouse0', false));
   await expect.poll(() => game(b, (g) => (g as unknown as { shots: number }).shots)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
@@ -251,12 +282,13 @@ test('at 150 ms round trip the mover never snaps back and the other player still
   test.setTimeout(120_000);
   const { port, server } = await laggyRelay(75);
   const via = `http://127.0.0.1:${port}`;
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  const first = await (await browser.newContext()).newPage();
+  const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
-  for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
-  await Promise.all([join(a, via), join(b, via)]);
-  await expect.poll(() => game(b, (g) => g.remotes.length)).toBe(1);
+  for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
+  await Promise.all([join(first, via), join(second, via)]);
+  const [a, b] = await moverFirst(first, second);
+  await expect.poll(() => game(b, (g) => g.remotes.length), { timeout: 30_000 }).toBe(1);
 
   // Walk, turn mid-walk, then stop: the moments a bad reconcile shows as a jump back.
   const startSelf = (await game(a, (g) => g.self))!;
@@ -312,7 +344,41 @@ test('at 150 ms round trip the mover never snaps back and the other player still
   server.close();
 });
 
+type HeldSnapshots = { holdSnapshots(): { oldest: number; latest: number }; releaseSnapshots(): void };
+const holdSnapshots = (p: Page) => p.evaluate(() => (window as unknown as { __game: HeldSnapshots }).__game.holdSnapshots());
+const releaseSnapshots = (p: Page) => p.evaluate(() => (window as unknown as { __game: HeldSnapshots }).__game.releaseSnapshots());
+/**
+ * Freezes both pages' snapshot buffers (releaseSnapshots lets them go) and returns a server tick both hold, to compare
+ * the two clients at one moment however far apart their pages run.
+ */
+async function holdCommonTick(a: Page, b: Page): Promise<number> {
+  const spans = await Promise.all([a, b].map(holdSnapshots));
+  // A page can run so far behind that the two hold no tick in common (CI: ticks 8817 to 8911 against 8701 to 8795, a page
+  // taking its snapshots four seconds late). The one behind lets go and reads on until it has reached into the other's
+  // held span, then holds again.
+  const behind = spans[0]!.latest < spans[1]!.latest ? 0 : 1;
+  const ahead = spans[1 - behind]!;
+  if (spans[behind]!.latest <= ahead.oldest) {
+    const page = [a, b][behind]!;
+    const target = Math.min(ahead.oldest + 10, ahead.latest);
+    await releaseSnapshots(page);
+    await expect
+      .poll(async () => {
+        const s = await holdSnapshots(page);
+        if (s.latest < target) await releaseSnapshots(page);
+        else spans[behind] = s;
+        return s.latest;
+      }, { timeout: 30_000, intervals: [250] })
+      .toBeGreaterThanOrEqual(target);
+  }
+  const [lo, hi] = [Math.max(spans[0]!.oldest, spans[1]!.oldest), Math.min(spans[0]!.latest, spans[1]!.latest)];
+  expect(hi, `snapshot spans ${JSON.stringify(spans)}`).toBeGreaterThan(lo);
+  return Math.floor((lo + hi) / 2);
+}
+
 test('traffic drives the grid and both players see the same cars', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above), the waits for movement, and up to 30 s for a common tick (holdCommonTick).
+  test.setTimeout(150_000);
   type Car = { id: number; x: number; z: number };
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
@@ -331,17 +397,16 @@ test('traffic drives the grid and both players see the same cars', async ({ brow
     }).length;
   }, { timeout: 20_000 }).toBeGreaterThanOrEqual(3);
   // Both clients have the same cars in the same places, compared at one server tick: each page samples what it has
-  // received at that tick (both buffer the last few seconds). Read one page after the other, or from what each last
-  // drew, a loaded runner's pages are seconds apart, and cars at 15 m/s move tens of metres in that time.
-  type Debug = { snapshotTick: number; vehiclesAt(tick: number): Car[] };
-  const at = (page: Page, tick: number) => page.evaluate((t) => (window as unknown as { __game: Debug }).__game.vehiclesAt(t).filter((v) => v.id >= 100).map((v) => ({ id: v.id, x: v.x, z: v.z })), tick);
-  await expect.poll(async () => {
-    const [ta, tb] = await Promise.all([a, b].map((page) => page.evaluate(() => (window as unknown as { __game: Debug }).__game.snapshotTick)));
-    const tick = Math.min(ta!, tb!) - 2;
-    const [ca, cb] = await Promise.all([at(a, tick), at(b, tick)]);
-    const shared = ca.filter((v) => cb.some((o) => o.id === v.id && Math.hypot(o.x - v.x, o.z - v.z) < 25));
-    return shared.length >= Math.min(ca.length, cb.length) - 2 ? 'same cars' : `${shared.length} of ${Math.min(ca.length, cb.length)} shared at tick ${tick}`;
-  }, { timeout: 30_000 }).toBe('same cars');
+  // received at that tick. Read one page after the other, or from what each last drew, a loaded runner's pages are
+  // seconds apart, and cars at 15 m/s move tens of metres in that time. A tick both still hold, too: each keeps only
+  // about two seconds, and a page that far behind had already let the tick go (CI: 17 of 32 cars matched).
+  type Debug = { vehiclesAt(tick: number): Car[] };
+  const tick = await holdCommonTick(a, b);
+  const at = (page: Page) => page.evaluate((t) => (window as unknown as { __game: Debug }).__game.vehiclesAt(t).filter((v) => v.id >= 100).map((v) => ({ id: v.id, x: v.x, z: v.z })), tick);
+  const [ca, cb] = await Promise.all([at(a), at(b)]);
+  await Promise.all([a, b].map(releaseSnapshots));
+  const shared = ca.filter((v) => cb.some((o) => o.id === v.id && Math.hypot(o.x - v.x, o.z - v.z) < 25));
+  expect(shared.length, `${shared.length} of ${Math.min(ca.length, cb.length)} cars shared at tick ${tick}`).toBeGreaterThanOrEqual(Math.min(ca.length, cb.length) - 2);
   // Somebody is at the wheel of every traffic car, the same person on both screens, and the
   // nearest are drawn seated in their cars.
   const occupants = (page: Page) => game(page, (g) => (g as unknown as { vehicles: (Car & { occupant: number })[] }).vehicles.filter((v) => v.id >= 100).map((v) => [v.id, v.occupant] as const));
@@ -368,6 +433,8 @@ test('traffic drives the grid and both players see the same cars', async ({ brow
 });
 
 test('pedestrians walk the sidewalks and both players see the same people', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above), the waits for movement, and up to 30 s for a common tick (holdCommonTick).
+  test.setTimeout(150_000);
   type Ped = { id: number; x: number; z: number; health: number };
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
@@ -386,7 +453,13 @@ test('pedestrians walk the sidewalks and both players see the same people', asyn
       return !was || Math.hypot(p.x - was.x, p.z - was.z) > 2;
     }).length;
   }, { timeout: 20_000 }).toBeGreaterThanOrEqual(5);
-  const [pa, pb] = [await peds(a), await peds(b)];
+  // Compare both players' pedestrians at one server tick, from snapshots both still hold: read one page after the other, a
+  // page a few seconds behind on a busy runner showed people several metres back along their walk (77 of 92 matched).
+  type Held = { pedsAt(tick: number): Ped[] };
+  const tick = await holdCommonTick(a, b);
+  const at = (page: Page) => page.evaluate((t) => (window as unknown as { __game: Held }).__game.pedsAt(t).filter((p) => p.health > 0), tick);
+  const [pa, pb] = await Promise.all([at(a), at(b)]);
+  await Promise.all([a, b].map(releaseSnapshots));
   const shared = pa.filter((p) => pb.some((o) => o.id === p.id && Math.hypot(o.x - p.x, o.z - p.z) < 6));
   expect(shared.length).toBeGreaterThanOrEqual(Math.min(pa.length, pb.length) - 2);
   expect(errors).toEqual([]);
@@ -621,7 +694,7 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await Promise.all([join(a), join(b)]);
 
   // Walk A to the car, parked behind the spawn (back from its wreck by now; wait if not).
-  type Car = { id: number; x: number; z: number; wrecked: boolean };
+  type Car = { id: number; x: number; z: number; yaw: number; wrecked: boolean };
   const cheetah = () => game(b, (g) => (g as unknown as { vehicles: Car[] }).vehicles.find((v) => v.id === 1));
   await expect.poll(async () => (await cheetah())?.wrecked, { timeout: 45_000 }).toBe(false);
   const car = (await cheetah())!;
@@ -659,10 +732,42 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   await game(a, (g) => g.press('AltLeft', false));
   const parked = (await cheetah())!;
 
+  // B stands at the spawn, and the Cheetah is wherever traffic shunted it: turned toward the spawn, it drove into B,
+  // shoved B ahead of it at walking pace and lost its momentum to B every tick (CI: 2 m in 15 s, wheels spinning, B
+  // 2.6 m ahead). If B is in the car's path, B steps out of it to the side B is already on before A drives.
+  const bSelf = (await game(b, (g) => g.self))!;
+  const fx = -Math.sin(parked.yaw);
+  const fz = -Math.cos(parked.yaw);
+  const ahead = (bSelf.x - parked.x) * fx + (bSelf.z - parked.z) * fz;
+  const side = (bSelf.x - parked.x) * -fz + (bSelf.z - parked.z) * fx;
+  if (ahead > -3 && ahead < 30 && Math.abs(side) < 3) {
+    const s = side >= 0 ? 1 : -1;
+    const [dx, dz] = [-fz * s, fx * s];
+    await b.evaluate(([x, z]) => {
+      const g = (window as unknown as { __game: { setYaw(y: number): void; press(code: string, down: boolean): void } }).__game;
+      g.setYaw(Math.atan2(-x!, -z!));
+      g.press('KeyW', true);
+    }, [dx, dz]);
+    await expect.poll(async () => {
+      const q = (await game(b, (g) => g.self))!;
+      return Math.abs((q.x - parked.x) * -fz + (q.z - parked.z) * fx);
+    }, { timeout: 15_000, intervals: [200], message: 'B never stepped out of the car\'s path' }).toBeGreaterThan(3.5);
+    await game(b, (g) => g.press('KeyW', false));
+  }
+
   await game(a, (g) => g.press('KeyE', true));
   await a.waitForTimeout(100);
   await game(a, (g) => g.press('KeyE', false));
-  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving)).toBe(1);
+  // The press goes out with A's next frame and comes back in a snapshot: on a loaded runner (SwiftShader frames, a
+  // stalled server tick) that round trip ran past expect.poll's default 5 s (CI on PR 85), so wait as the walk does.
+  await expect.poll(() => game(a, (g) => (g as unknown as { driving: number }).driving), { timeout: 15_000 }).toBe(1).catch(async (e: Error) => {
+    const dbg = await game(a, (g) => {
+      const G = g as unknown as { driving: number; self: { x: number; z: number; vehicle: number }; vehicles: { id: number; x: number; z: number; driver: number; wrecked: boolean }[] };
+      const me = G.self;
+      return JSON.stringify({ driving: G.driving, me: [me.x, me.z, me.vehicle], cars: G.vehicles.filter((v) => Math.hypot(v.x - me.x, v.z - me.z) < 10).map((v) => [v.id, v.x, v.z, v.driver, v.wrecked]) });
+    });
+    throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
+  });
 
   // Hold the throttle until A's own car has gone 12 m (a launch is traction-limited, about
   // 8 m/s², and a slow headless runner steps fewer ticks per wall-clock second).
@@ -683,15 +788,22 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   });
   await game(a, (g) => g.press('KeyW', false));
 
-  // B sees the car well away from where it was parked.
+  // B sees the car well away from where it was parked, in the snapshots B has received rather than what B last drew: a
+  // busy runner's page can draw nothing for seconds and take its snapshots seconds late, so A's predicted 12 m showed
+  // as 0 m on B for the default 5 s (CI). The server is sent it at once; B has it within a few seconds however slow.
+  type Received = { snapshotTick: number; vehiclesAt(tick: number): (Car & { fuel: number })[] };
+  const cheetahB = () => b.evaluate(() => {
+    const g = (window as unknown as { __game: Received }).__game;
+    return g.vehiclesAt(g.snapshotTick).find((v) => v.id === 1)!;
+  });
   await expect.poll(async () => {
-    const v = await game(b, (g) => (g as unknown as { vehicles: Car[] }).vehicles.find((v) => v.id === 1)!);
+    const v = await cheetahB();
     return Math.hypot(v.x - parked.x, v.z - parked.z);
-  }).toBeGreaterThan(8);
+  }, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(8);
   // Driving burned fuel: A's predicted tank and the one B is sent agree within a tenth or two.
   const fuelA = (await game(a, (g) => (g as unknown as { fuel: number | null }).fuel))!;
   expect(fuelA).toBeLessThan(100);
-  const fuelB = await game(b, (g) => (g as unknown as { vehicles: { id: number; fuel: number }[] }).vehicles.find((v) => v.id === 1)!.fuel);
+  const fuelB = (await cheetahB()).fuel;
   expect(fuelB).toBeLessThan(100);
   expect(Math.abs(fuelA - fuelB)).toBeLessThan(0.3);
 
@@ -719,12 +831,14 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
 });
 
 test('two players with different looks each see the other’s chosen body', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above) and the checks after them.
+  test.setTimeout(150_000);
   const a = await (await browser.newContext()).newPage();
   const other = await browser.browserType().launch();
   const b = await (await other.newContext()).newPage();
   // Bodies 1 (a man, the male clip set) and 4 (a woman) of PLAYER_BODIES.
-  const idA = await join(a, undefined, 30_000, '&look=1');
-  const idB = await join(b, undefined, 30_000, '&look=4');
+  const idA = await join(a, undefined, 45_000, '&look=1');
+  const idB = await join(b, undefined, 45_000, '&look=4');
   type Bodies = { bodies(): { id: number; look: number; model: string | null }[] };
   const seen = (page: Page) => game(page, (g) => (g as unknown as Bodies).bodies());
   for (const page of [a, b]) {

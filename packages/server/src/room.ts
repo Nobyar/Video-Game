@@ -1,4 +1,5 @@
 import { ShopClerks } from './shop-clerks';
+import { IslaBeachPeople } from './isla-beach-people';
 import {
   severs,
   hasBase,
@@ -83,10 +84,12 @@ import {
 } from '@game/shared';
 import { Bank } from './bank';
 import { ArmoredTruck } from './armored-truck';
+import { BaggageLoads } from './baggage';
 import { Market } from './market';
 import { LanternCafe } from './lantern-cafe';
 import { LuceroCrowd } from './club-lucero';
 import { CampCrowd } from './pilar-camp-people';
+import { PilarMarch } from './pilar-march';
 import { Basketball } from './basketball';
 import { Volleyball } from './volleyball';
 import { SkatePark } from './skate-park';
@@ -95,6 +98,7 @@ import { Casino, type CasinoOptions } from './casino';
 import { Rebuilds } from './rebuilds';
 import { BuildingFire } from './building-fire';
 import { Towers } from './towers';
+import { FortGuns } from './fort-guns';
 import { Estates } from './estates';
 import { Skydive } from './skydive';
 import { Stunts } from './stunts';
@@ -107,7 +111,7 @@ import { Props } from './props';
 import { Walls } from './walls';
 import { Looks } from './looks';
 import { Bounties } from './bounties';
-import { BOUNTY_MIN_PLAYERS, DeathCause, lookFromHex, lookToHex, NO_WEAPON, warmRocks, type DeathMessage, type Mag, MessageType, type GearItem, MAX_TREASURES_PER_SNAPSHOT, SWIM_DRAFT } from '@game/shared';
+import { BOUNTY_MIN_PLAYERS, DeathCause, lookFromHex, lookToHex, NO_WEAPON, warmRocks, type DeathMessage, type Mag, MessageType, type GearItem, MAX_TREASURES_PER_SNAPSHOT, SWIM_DRAFT, FORT_MOAT } from '@game/shared';
 import { Gear } from './gear';
 import { Drinks } from './drinks';
 import { FishMarket } from './fish-market';
@@ -225,6 +229,8 @@ export class Room {
   readonly skatePark: SkatePark | null;
   /** The hero towers' doors and lifts. */
   readonly towers: Towers;
+  /** Fort Boomer's guns, where the layout has the fort (fort-guns.ts). */
+  readonly fortGuns: FortGuns | null;
   /** Lantern Point's estate safes. */
   readonly estates: Estates;
   /** Skydiving ring courses: this room's runs and leaderboards. */
@@ -255,6 +261,8 @@ export class Room {
   readonly bank: Bank;
   /** The cash truck's runs (free roam with traffic, or a test that asks for it); null in rooms without one. */
   readonly truck: ArmoredTruck | null;
+  /** The airport baggage trucks' suitcases: shaken loose by rough driving, loaded again at their stand. */
+  readonly baggage: BaggageLoads;
   /** Harbor Key Market: counters, shopkeepers and inventories. */
   readonly market: Market;
   /** Caffè Lanterna's barista, scooper and customer. */
@@ -262,7 +270,10 @@ export class Room {
   readonly luceroCrowd: LuceroCrowd;
   /** The people who live in the camp under the highway on Cayo Pilar, and their dogs. */
   readonly campCrowd: CampCrowd;
+  /** The march round a block on Cayo Pilar, out while a player is near. */
+  readonly march: PilarMarch;
   readonly clerks: ShopClerks;
+  readonly islaBeach: IslaBeachPeople;
   /** Gear players own and wear (the scuba set). */
   readonly gear: Gear;
   /** Kills and deaths per player this session (tallyOf). */
@@ -494,6 +505,7 @@ export class Room {
     this.casino = new Casino(this.sim, this.wallet, options.casino);
     this.races = new Races(this.sim, this.wallet, routesIn(layout.lands));
     this.towers = new Towers(this.sim);
+    this.fortGuns = layout.lands.some((l) => l.basin === FORT_MOAT) ? new FortGuns(this.sim, (shooter, muzzle, tick) => this.combat.fireCannonball(shooter, muzzle, tick)) : null;
     this.estates = new Estates(this.sim, { record: (id, crime, tick) => this.police.record(id, crime, tick), give: (id, amount, reason) => this.economy.give(id, amount, reason) });
     this.skydive = new Skydive(this.sim, this.wallet);
     this.stunts = new Stunts(this.sim, this.wallet);
@@ -540,6 +552,7 @@ export class Room {
         take: (id) => void this.peds.take(id),
       },
     });
+    this.baggage = new BaggageLoads(this.sim);
     // The cash truck: rooms that ask for it (the game server does in rooms with traffic); never in zombie rooms.
     this.truck = this.mode !== 'zombies' && (options.truck ?? options.truckFirstSeconds !== undefined)
       ? new ArmoredTruck(this.sim, this.traffic, createRng((options.seed ?? 1) + 47), {
@@ -606,6 +619,29 @@ export class Room {
       players: () => this.sim.players.values(),
       tieDog: (x, z, yaw, tick, coat) => this.dogs.tie(x, z, yaw, tick, coat),
       dogAlive: (id) => this.dogs.isAlive(id),
+    });
+    this.islaBeach = new IslaBeachPeople(this.sim, {
+      postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
+      stage: (id, x, z, yaw, speed, act, y) => this.peds.stage(id, x, z, yaw, speed, act, y),
+      hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
+      fright: (id, tick) => this.peds.fright(id, tick),
+      where: (id) => this.peds.partierAt(id),
+      isAlive: (id) => this.peds.isAlive(id),
+      players: () => this.sim.players.values(),
+    });
+    this.march = new PilarMarch(this.sim, {
+      postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
+      stage: (id, x, z, yaw, speed, act, y) => this.peds.stage(id, x, z, yaw, speed, act, y),
+      hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
+      fright: (id, tick) => this.peds.fright(id, tick),
+      where: (id) => this.peds.partierAt(id),
+      isAlive: (id) => this.peds.isAlive(id),
+      take: (id) => { this.peds.take(id); },
+      players: () => this.sim.players.values(),
+      groundAt: (x, z) => this.sim.physics.roadAt(x, z),
+      spawnCar: (x, z, yaw, follow) => this.traffic.spawnLocal(x, z, yaw, follow),
+      followCar: (id, x, z, yaw) => this.traffic.followLocal(id, x, z, yaw),
+      isCar: (id) => this.traffic.isLocalCar(id),
     });
     this.clerks = new ShopClerks(this.sim, {
       postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
@@ -716,6 +752,7 @@ export class Room {
     this.economy.join(id);
     this.bank.join(id);
     this.truck?.join(id);
+    this.fortGuns?.join(id);
     this.market.join(id);
     this.estates.join(id);
     this.skydive.join(id);
@@ -788,6 +825,7 @@ export class Room {
     this.skatePark?.remove(id);
     this.bank.remove(id, this.tick);
     this.truck?.remove(id);
+    this.fortGuns?.leave(id);
     this.market.remove(id);
     this.estates.remove(id);
     this.skydive.remove(id);
@@ -841,6 +879,7 @@ export class Room {
   dispose(): void {
     for (const id of [...this.players.keys()]) this.removePlayer(id);
     this.truck?.dispose();
+    this.baggage.dispose();
     this.buildingFire.dispose();
     this.smuggling.dispose();
     this.fishing.dispose();
@@ -908,7 +947,7 @@ export class Room {
         // X on foot beside a dog: the head-stomp finisher (in a fall X lights the jet wing; this needs both feet down).
         if (input.buttons & Buttons.Flare && !was && !after) this.combat.stomp(player.id, this.tick);
         const dogUse = (input.buttons & Buttons.Use) !== 0 && !was && !after && (this.dogs.putDown(player.id, this.tick) || this.dogs.pickUp(player.id, this.tick));
-        if (input.buttons & Buttons.Use && !dogUse && !this.towers.use(player.id) && !this.estates.use(player.id, this.tick)) {
+        if (input.buttons & Buttons.Use && !dogUse && !this.fortGuns?.use(player.id, this.tick) && !this.towers.use(player.id) && !this.estates.use(player.id, this.tick)) {
           this.casino.use(player.id, this.tick);
           this.basketball?.use(player.id, this.tick);
           this.volleyball?.use(player.id, this.tick);
@@ -931,7 +970,9 @@ export class Room {
         const self: PlayerState = this.sim.players.get(player.id) ?? { x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0 };
         // Arms full of dog: Fire throws it, and stays a throw until it's let go (not a shot the moment the dog leaves).
         const throwing = this.dogs.fireInput(player.id, fire, input.yaw, input.pitch ?? 0, this.tick);
-        const unarmed = throwing || spearing || fishing || hooping || volleying || this.casino.isInside(player.id) || inWater(self) || isRiding(self) || isDiving(self);
+        // Working one of the fort's guns: the view aims it and Fire fires it.
+        const gunning = this.fortGuns?.input(player.id, input, this.tick) ?? false;
+        const unarmed = gunning || throwing || spearing || fishing || hooping || volleying || this.casino.isInside(player.id) || inWater(self) || isRiding(self) || isDiving(self);
         this.combat.input(player.id, unarmed ? { ...input, buttons: input.buttons & ~(Buttons.Fire | (hooping || volleying ? Buttons.Reload : 0)) } : input, this.tick);
         // A gun drawn (aimed or fired) inside the bank holds it up.
         if (!unarmed && input.buttons & (Buttons.Aim | Buttons.Fire) && WEAPONS[this.combat.arms.get(player.id)?.weapon ?? -1]?.kind === 'gun') {
@@ -957,6 +998,7 @@ export class Room {
     }
     // A carjack called off after the driver was thrown (the thief shot, the car taken first) leaves nothing to skip.
     for (const id of this.jackedOut) if (![...this.sim.players.values()].some((p) => p.jack === id)) this.jackedOut.delete(id);
+    this.fortGuns?.step();
     this.sim.stepUnoccupied(TICK_DT);
     // Everyone riding along goes where their vehicle went.
     this.sim.carryPassengers();
@@ -983,10 +1025,13 @@ export class Room {
     this.beachClub?.step(this.tick);
     this.luceroCrowd.step(this.tick);
     this.campCrowd.step(this.tick);
+    this.march.step(this.tick);
     this.clerks.step(this.tick);
+    this.islaBeach.step(this.tick);
     this.skatePark?.step(this.tick);
     this.bank.step(this.tick);
     this.truck?.step(this.tick);
+    this.baggage.step();
     this.market.step(this.tick);
     this.cafe.step(this.tick);
     this.estates.step(this.tick);
@@ -1322,6 +1367,7 @@ export class Room {
       ...(v.slumped ? { slumped: true } : {}),
       ...(isTank(v) || isHimars(v) ? { turret: v.turret ?? 0, gun: v.gun ?? 0 } : {}),
       ...(v.flares !== undefined ? { flares: v.flares } : {}),
+      ...(v.bags !== undefined ? { bags: v.bags } : {}),
       ...(v.wrecked && isBoat(v) ? { wreckAge: this.wreckAge(v.id) } : {}),
     }));
   }
