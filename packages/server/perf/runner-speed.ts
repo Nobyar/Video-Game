@@ -15,9 +15,11 @@ import { calibrationWork } from '../src/cpu-calibration';
 
 /**
  * One `calibrationWork()` on the runner class the budgets were set on (GitHub's ubuntu-latest, the perf job's runner),
- * in ms: measured on the runs where the server read its usual 1.6 ms mean tick.
+ * in ms. Measured on #85's first CI run (0.1386 ms), a runner as fast as the quickest recent ones at the step checks
+ * (sea life 0.033 ms, outbreak 0.116 ms), so a runner like it keeps the raw budgets. A cloud dev container takes about
+ * 0.23 ms, so it gets about 1.6 times the budgets.
  */
-export const REFERENCE_CALIBRATION_MS = Number(process.env.PERF_CALIBRATION_REF_MS ?? 0.2);
+export const REFERENCE_CALIBRATION_MS = Number(process.env.PERF_CALIBRATION_REF_MS ?? 0.14);
 
 let sink = 0;
 
