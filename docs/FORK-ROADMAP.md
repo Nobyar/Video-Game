@@ -75,6 +75,9 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 
 1. Boomer Key, east of the mainland and north of the Isla Larga highway, joined by one road bridge (the Boomer Key Bridge) that carries the mainland's north street out to a turning circle. **Built** (`shared/world/fort-island.ts`).
 2. Fort Boomer: a five-sided brick star fort with its moat, a causeway over the moat to its gate, and its parade ground. **Built** (`shared/world/fort-boomer.ts`, `client/src/fort-view.ts`): five curtains with an arrowhead bastion on every corner and a sentry box on each point, solid walls with one gate, a swimmable moat that follows the star (a `Basin` with a `scarp` on the isle land drives its ground, collider and pool), casemates, guns and a flagstaff.
+3. Two floors and a way up: every curtain but the gate's holds two tiers of casemate rooms, open to the parade ground through arcades, with gun ports in the outer wall and the gun deck on their roof. A stair inside each climbs from the ground floor to a landing on the second floor and on up to the guns, through wells with rails round them. **Built** (`CASEMATE` and `casemateParts` in `shared/world/fort-boomer.ts`).
+4. Furnish and improve the fort: guns in the casemates, barracks, a powder magazine and lanterns. Planned.
+5. Working cannons on the gun deck: a player mans one, aims it and fires cannonballs. Planned.
 
 Boomer Key is the first natural island on the plateau, where sea life lives: `server/src/marine.ts` rolls sea life's homes against the lands without it, so every animal the same seed placed before stays put.
 
