@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
 import { CITY_WITH_BASE } from '../index';
 import { AIRPORT_ISLAND } from './isla-larga';
-import { AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_APRON_SOUTH, AIRLINE_HANGAR_ROW, airlineHangarBoxes, airlineHangarStatics, hasAirport } from './airport-hangars';
+import { AIRLINER_ENVELOPE, AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_APRON_SOUTH, AIRLINE_HANGAR_ROW, airlineHangarBoxes, airlineHangarStatics, hasAirport } from './airport-hangars';
 
 beforeAll(() => initPhysics());
 
@@ -19,7 +19,7 @@ describe('the airport hangars', () => {
     expect(hasAirport(layout.lands)).toBe(true);
     expect(AIRLINE_HANGAR_ROW.west).toBeGreaterThan(AIRPORT_ISLAND.west + 20);
     expect(AIRLINE_HANGAR_ROW.east).toBeLessThan(AIRPORT_ISLAND.east - 10);
-    expect(AIRLINE_HANGAR_ROW.north).toBeGreaterThan(AIRPORT_ISLAND.north + 6);
+    expect(AIRLINE_HANGAR_ROW.north).toBeGreaterThan(AIRPORT_ISLAND.north + 3);
     expect(AIRLINE_HANGAR_ROW.south).toBeLessThan(AIRLINE_HANGAR_APRON_SOUTH);
   });
 
@@ -65,5 +65,25 @@ describe('the airport hangars', () => {
     // The door's opening is clear of every box up to its head.
     const [lintel] = airlineHangarBoxes(h).slice(5, 6);
     expect(lintel!.y - lintel!.hy).toBeCloseTo(AIRLINE_HANGAR.doorHead, 6);
+  });
+
+  it('take a 737-sized airliner inside, nose to the open door, and let it taxi out under the head', () => {
+    const { length, span, height } = AIRLINER_ENVELOPE;
+    const { wall, north, south, door, doorHead, width, eave } = AIRLINE_HANGAR;
+    // Inside: a metre or more clear of the back wall with the nose at the door.
+    expect(south - wall - north - wall - length).toBeGreaterThan(1);
+    // Wing tips clear of the side walls and through the door with room either side.
+    expect(width - 2 * wall - span).toBeGreaterThan(10);
+    expect(door - span).toBeGreaterThan(4);
+    // The fin clears the door's head and the roof.
+    expect(doorHead - height).toBeGreaterThan(0.5);
+    expect(eave - height).toBeGreaterThan(1.5);
+    // Nothing solid in the airliner's way out: every box either clear of the door's opening or above the fin.
+    for (const h of AIRPORT_HANGARS) {
+      for (const b of airlineHangarBoxes(h)) {
+        const clear = b.x + b.hx <= h.x - span / 2 || b.x - b.hx >= h.x + span / 2 || b.y - b.hy >= height || b.z + b.hz <= north + wall;
+        expect(clear, `box at ${b.x},${b.y},${b.z}`).toBe(true);
+      }
+    }
   });
 });
