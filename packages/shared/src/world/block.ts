@@ -71,6 +71,11 @@ export interface Ramp {
   laneTo: number;
   /** Top speed on it (m/s); the curves set lower ones (lanes.ts). */
   speed: number;
+  /**
+   * Its start is straight on from a street's signalled junction (the Mudshark Tunnel off street 61): traffic waits there
+   * for the light as for any way on. Otherwise the lane joining it becomes free-flowing (a highway's diverge).
+   */
+  signalled?: boolean;
 }
 
 /** Radius of a cul-de-sac's turning circle, to its kerb. */
