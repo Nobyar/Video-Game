@@ -9,7 +9,7 @@ import { basinGround, basinInner, basinReach, insideLand, offsetPolygon } from '
 import { CITY } from './city';
 import { CITY_WITH_BASE } from './military';
 import { FORT_ISLAND, FORT_ISLAND_OUTLINE, FORT_ROAD_END, FORT_ROAD_Z } from './fort-island';
-import { CAUSEWAY_WIDTH, FORT_APOTHEM, FORT_CENTRE, FORT_FLANK, FORT_FLANK_AT, FORT_GATE, FORT_GATE_SIDE, FORT_HALF_SIDE, FORT_HEIGHT, FORT_MOAT, FORT_PARAPET, FORT_SALIENT, FORT_WALKWAY, FORT_SIDES, FORT_WALL, fortBastion, fortPoint, fortPolygon, fortSide, fortStatics, fortTrace, MOAT_SURFACE } from './fort-boomer';
+import { CAUSEWAY_WIDTH, FORT_APOTHEM, FORT_CENTRE, FORT_FLANK, FORT_FLANK_AT, FORT_GATE, FORT_GATE_SIDE, FORT_HALF_SIDE, FORT_HEIGHT, FORT_MOAT, FORT_PARAPET, FORT_SALIENT, FORT_WALKWAY, FORT_SIDES, FORT_WALL, fortBastion, fortPoint, fortPolygon, fortSide, fortStatics, fortTrace, MOAT_SURFACE, CASEMATE, CASEMATE_LANDING, CASEMATE_SIDES, casemateParts } from './fort-boomer';
 import { CUL_DE_SAC_RADIUS } from './block';
 
 beforeAll(() => initPhysics());
@@ -92,12 +92,13 @@ describe('Fort Boomer', () => {
   it('closes every side with a wall, and opens only the gate', () => {
     const physics = new PhysicsWorld(island());
     const walls = fortStatics();
-    // A body and a parapet a curtain (the gate's body in three), and a parapet along each bastion's flanks and faces.
-    expect(walls).toHaveLength(2 * FORT_SIDES + 2 + 4 * FORT_SIDES);
+    // The gate's curtain in three, the casemates in the others, a parapet a curtain, and a parapet along each bastion's flanks and faces.
+    const casemates = CASEMATE_SIDES.reduce((n, k) => n + casemateParts(k).length, 0);
+    expect(walls).toHaveLength(3 + casemates + FORT_SIDES + 4 * FORT_SIDES);
     const parapets = walls.filter((b) => Math.abs(b.y + b.hy - FORT_HEIGHT) < 1e-6 && Math.abs(b.hz - FORT_PARAPET / 2) < 1e-6);
     expect(parapets).toHaveLength(5 * FORT_SIDES);
     expect(parapets.filter((b) => Math.abs(b.hx - FORT_FLANK_AT) < 1e-6)).toHaveLength(FORT_SIDES);
-    expect(walls.filter((b) => Math.abs(b.y + b.hy - FORT_WALKWAY) < 1e-6 && Math.abs(b.hz - FORT_WALL / 2) < 1e-6)).toHaveLength(FORT_SIDES + 2);
+    expect(walls.filter((b) => Math.abs(b.y + b.hy - FORT_WALKWAY) < 1e-6 && Math.abs(b.hz - FORT_WALL / 2) < 1e-6)).toHaveLength(3);
     // Walking out from the parade ground, each way round: stopped at every wall but the gate's arch.
     let id = 1;
     for (let k = 0; k < FORT_SIDES; k++) {
@@ -233,6 +234,75 @@ describe('Fort Boomer', () => {
     expect(basinReach(FORT_MOAT, me.x, me.z)).toBeLessThan(FORT_MOAT.inner);
     expect(me.y).toBeGreaterThan(-0.05);
     sim.dispose();
+  });
+
+  describe('casemates', () => {
+    /** Walks a character from `from` through each point in turn, 0.2 m a step; where it ends, its feet's height too. */
+    const walkPath = (physics: PhysicsWorld, id: number, from: { x: number; y: number; z: number }, points: { x: number; z: number }[]) => {
+      physics.addCharacter(id, from.x, from.y, from.z);
+      let end = { x: from.x, y: from.y, z: from.z };
+      for (const to of points) {
+        for (let i = 0; i < 200; i++) {
+          const [dx, dz] = [to.x - end.x, to.z - end.z];
+          const d = Math.hypot(dx, dz);
+          if (d < 0.1) break;
+          end = physics.moveCharacter(id, (dx / d) * Math.min(d, 0.2), (dz / d) * Math.min(d, 0.2));
+        }
+      }
+      physics.removeCharacter(id);
+      return end;
+    };
+    const lane = CASEMATE.back - CASEMATE.lane / 2;
+
+    it('keeps the rooms clear of every other wall, the bastions included', () => {
+      const physics = new PhysicsWorld(island());
+      // Walking the length of each tier along the middle of the rooms and along the stair's lane at the ground floor.
+      for (const k of CASEMATE_SIDES) {
+        for (const out of [FORT_APOTHEM - FORT_WALL + 1.6, CASEMATE.back - CASEMATE.lane - 0.6]) {
+          const from = fortPoint(k, -CASEMATE.half + 0.5, out);
+          const to = fortPoint(k, CASEMATE.half - 0.5, out);
+          for (const y of [0, CASEMATE.floor]) {
+            const end = walkPath(physics, 300 + k, { ...from, y }, [to]);
+            expect(Math.hypot(end.x - to.x, end.z - to.z), `side ${k} at ${out} on ${y}`).toBeLessThan(0.15);
+            expect(end.y).toBeCloseTo(y, 1);
+          }
+        }
+      }
+    });
+
+    it('climbs from the parade ground through an arch to the second floor, and on up to the guns on the walkway', () => {
+      const physics = new PhysicsWorld(island());
+      for (const k of CASEMATE_SIDES) {
+        const yard = fortPoint(k, -3.7, FORT_APOTHEM - FORT_WALL - 3);
+        // In through the first arch, back to the stair's foot, up the lower flight onto the landing.
+        const landing = walkPath(physics, 400 + k, { ...yard, y: 0 }, [fortPoint(k, -3.7, lane - 1), fortPoint(k, -CASEMATE.half + 0.4, lane - 1), fortPoint(k, -CASEMATE.half + 0.4, lane), fortPoint(k, (CASEMATE_LANDING.from + CASEMATE_LANDING.to) / 2, lane)]);
+        expect(landing.y, `side ${k}: the landing`).toBeCloseTo(CASEMATE.floor, 1);
+        // Up the upper flight to its head, then off it onto the walkway's flags, between the guns' embrasures.
+        const deck = walkPath(physics, 410 + k, landing, [fortPoint(k, CASEMATE.half - 0.3, lane), fortPoint(k, CASEMATE.half - 0.3, FORT_APOTHEM - FORT_WALL + 1), fortPoint(k, 0, FORT_APOTHEM - FORT_WALL + 1)]);
+        expect(deck.y, `side ${k}: the walkway`).toBeCloseTo(FORT_WALKWAY, 1);
+      }
+    });
+
+    it("stops a walker at the second floor's breastwork and at the wells' rails, so nobody walks off an edge", () => {
+      const physics = new PhysicsWorld(island());
+      for (const k of CASEMATE_SIDES) {
+        // On the second floor, walking out of the middle arch toward the parade ground.
+        const room = fortPoint(k, 0, FORT_APOTHEM - FORT_WALL + 2);
+        const end = walkPath(physics, 500 + k, { ...room, y: CASEMATE.floor }, [fortPoint(k, 0, FORT_APOTHEM - FORT_WALL - 2)]);
+        expect(basinReach({ ...FORT_MOAT }, end.x, end.z), `side ${k}: breastwork`).toBeGreaterThan(FORT_APOTHEM - FORT_WALL);
+        // On the second floor beside the stairwell, walking square at it.
+        const well = walkPath(physics, 510 + k, { ...fortPoint(k, -3, CASEMATE.back - CASEMATE.lane - 1.5), y: CASEMATE.floor }, [fortPoint(k, -3, lane)]);
+        expect(basinReach({ ...FORT_MOAT }, well.x, well.z), `side ${k}: stairwell`).toBeLessThan(CASEMATE.back - CASEMATE.lane);
+        // On the walkway beside the roof's well, walking square at it.
+        const roof = walkPath(physics, 520 + k, { ...fortPoint(k, 2.5, CASEMATE.back - CASEMATE.lane - 1.5), y: FORT_WALKWAY }, [fortPoint(k, 2.5, lane)]);
+        expect(basinReach({ ...FORT_MOAT }, roof.x, roof.z), `side ${k}: roof well`).toBeLessThan(CASEMATE.back - CASEMATE.lane);
+        // On the walkway along the stair's lane, walking along it into the well's end.
+        const end2 = walkPath(physics, 530 + k, { ...fortPoint(k, CASEMATE_LANDING.to - 2, lane), y: FORT_WALKWAY }, [fortPoint(k, CASEMATE.half - 0.5, lane)]);
+        const a = fortSide(k);
+        const along = (end2.x - C.x) * Math.cos(a) + (end2.z - C.z) * Math.sin(a);
+        expect(along, `side ${k}: roof well's end`).toBeLessThan(CASEMATE_LANDING.to);
+      }
+    });
   });
 
   it('is in every room, inside the island', () => {

@@ -31,6 +31,7 @@ interface GameDebug {
   cash: number;
   fishMarket: { bag: unknown[] };
   fishing: { state: { phase: number; fight: Fight | null } | null; ready: boolean; prompt: string; banner: string; anglers: number[]; rodTip: number[] | null };
+  gear: { desk: { button: { item: string } | null } | null };
   press(code: string, down: boolean): void;
 }
 
@@ -56,11 +57,18 @@ test('an angler buys a rod, casts off the jetty, fights a fish in and is paid; a
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   const [aId] = await Promise.all([join(a), join(b)]);
 
-  // The dive desk offers the scuba set first, then the diver scooter, then the rod: U buys each.
+  // The dive desk offers the scuba set first, then the diver scooter, then the rod: U buys each. U buys whatever the
+  // desk offers when it's pressed, and the offer moves on only once the gear message and a frame have caught up with
+  // the purchase, which on a loaded runner is after the cash in the snapshot: wait for each offer before pressing (CI:
+  // a second U bought the scuba set again, refused, and the cash stayed at 700).
+  const offered = (item: string) => expect.poll(() => game(a, (g) => g.gear.desk?.button?.item ?? null)).toBe(item);
+  await offered('scuba');
   await a.keyboard.press('KeyU');
   await expect.poll(() => game(a, (g) => g.cash)).toBe(700);
+  await offered('scooter');
   await a.keyboard.press('KeyU');
   await expect.poll(() => game(a, (g) => g.cash)).toBe(100);
+  await offered('rod');
   await a.keyboard.press('KeyU');
   await expect.poll(() => game(a, (g) => g.fishing.ready)).toBe(true);
   expect(await game(a, (g) => g.cash)).toBe(0);
