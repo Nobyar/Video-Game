@@ -79,6 +79,7 @@ import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { BuildingLaddersView } from './building-ladders-view';
 import { IslaHomesView } from './isla-homes-view';
+import { IslaBusinessesView } from './isla-businesses-view';
 import { AirportTowerView } from './airport-tower-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
 import { TunnelView } from './tunnel-view';
@@ -177,6 +178,7 @@ import type { BoatWreckPiece, DeckFire, Slick } from './marine';
 import { BountyView } from './bounty-view';
 import { LockHud, type HudSeeker, type WarnLevel } from './lock-hud';
 import { ArmorView, type ArmorPose } from './armor-view';
+import { BaggageDropsView } from './baggage-drops-view';
 import { TankRide } from './tank-ride';
 import { CrushView } from './crush-view';
 import { PoliceLights } from './police-lights';
@@ -201,7 +203,7 @@ import { AssetLibrary, disposeObject } from './assets';
 import { ScreenFade } from './screen-fade';
 import { InteriorLight } from './interior-light';
 import { Connection, serverUrl, type ConnectionEvents } from './connection';
-import { rocketDirection, isMortar, mortarAim, mortarAimAt, mortarClear, mortarImpact, mortarFallTime, mortarSpeed, MORTAR_WHISTLE_LEAD, MORTAR_WHISTLE_RANGE, Stance, isArmor, isTank, RocketKind, CANNON_RELOAD_TICKS, COAX_INTERVAL, coaxMuzzle, tankMuzzle, CloseCode, PropKind, isClubKind, isSeatKind, STREET_MODEL, streetLamps, isGameMode, modeOfRoomId, type GameMode, hourAt, FROZEN_DAY_HOUR, type DayClock, isHimars, podUp, isHimarsRocket, himarsSpot, salvoRocket, salvoClear, podLaid, himarsElevation, HIMARS_RELOAD_TICKS, SALVO_ROCKETS, SALVO_RIPPLE_TICKS, rocketSpeed } from '@game/shared';
+import { rocketDirection, isMortar, mortarAim, mortarAimAt, mortarClear, mortarImpact, mortarFallTime, mortarSpeed, MORTAR_WHISTLE_LEAD, MORTAR_WHISTLE_RANGE, Stance, isLandModel, isTank, RocketKind, CANNON_RELOAD_TICKS, COAX_INTERVAL, coaxMuzzle, tankMuzzle, CloseCode, PropKind, isClubKind, isSeatKind, STREET_MODEL, streetLamps, isGameMode, modeOfRoomId, type GameMode, hourAt, FROZEN_DAY_HOUR, type DayClock, isHimars, podUp, isHimarsRocket, himarsSpot, salvoRocket, salvoClear, podLaid, himarsElevation, HIMARS_RELOAD_TICKS, SALVO_ROCKETS, SALVO_RIPPLE_TICKS, rocketSpeed } from '@game/shared';
 import { StreetFurnitureView } from './street-furniture';
 import { SeatsView } from './seats-view';
 import { showHome } from './home';
@@ -873,6 +875,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (islaHomes) {
     world.scene.add(islaHomes.group);
     disposers.push(() => islaHomes.dispose());
+  }
+  // ...and its shops and offices downtown (shared world/isla-businesses.ts).
+  const islaShops = hasIsla(layout.lands) ? new IslaBusinessesView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaShops) {
+    world.scene.add(islaShops.group);
+    disposers.push(() => islaShops.dispose());
   }
   // The East Quay rental shack on the jetty head (shared world/rental-shack.ts), where the layout has the head.
   const rentalShack = layout.lands.some((l) => l.name === 'East Quay jetty head') ? new RentalShackView(profile.tier !== 'low') : null;
@@ -1567,6 +1575,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const armorView = new ArmorView(haveAssets ? assets : null, placeholderMaterial, profile.tier === 'high' ? 0 : 1, profile.tier !== 'low', carGroundTilt);
   armorView.near = nearCamera;
   world.scene.add(armorView.group);
+  /** Suitcases shaken off the airport's baggage trucks: client-only debris. */
+  const baggageDrops = new BaggageDropsView(profile.tier !== 'low');
+  world.scene.add(baggageDrops.group);
   const armorPoses: ArmorPose[] = [];
   /** Tanks climb onto the cars they crush: their drawn hull rides up over the flattened shells. */
   const tankRide = new TankRide();
@@ -4490,8 +4501,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         boatPoses.push(v);
         continue;
       }
-      if (isArmor(v)) {
-        armorPoses.push({ id: v.id, model: v.model ?? 0, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, speed: v.speed, spin: v.spin, wheel: wheelAngle(v), wrecked: v.wrecked, ...(v.turret !== undefined ? { turret: v.turret } : {}), ...(v.gun !== undefined ? { gun: v.gun } : {}) });
+      if (isLandModel(v)) {
+        armorPoses.push({ id: v.id, model: v.model ?? 0, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, speed: v.speed, spin: v.spin, wheel: wheelAngle(v), wrecked: v.wrecked, ...(v.turret !== undefined ? { turret: v.turret } : {}), ...(v.gun !== undefined ? { gun: v.gun } : {}), ...(v.bags !== undefined ? { bags: v.bags } : {}) });
         continue;
       }
       carPoses.push({ id: v.id, x: v.x, y: v.y, z: v.z, yaw: v.yaw, pitch: v.pitch, roll: v.roll, wheel: wheelAngle(v), speed: v.speed, wrecked: v.wrecked, ...(v.crushed ? { crushed: true, crush: v.crush ?? 0 } : {}), driven: !!v.driver, occupant: v.driver ? 0 : (debug.occupants[v.id] ?? v.occupant), police: v.police, siren: v.siren, ...(v.dents ? { dents: v.dents } : {}), ...(v.flats ? { flats: v.flats } : {}), ...(v.vy !== undefined ? { vy: v.vy } : {}), ...(v.glass ? { glass: v.glass } : {}), ...(v.slumped ? { slumped: true } : {}), ...(jackClock.door(v.id) > 0 ? { door: jackClock.door(v.id) } : {}), ...(jackClock.get(v.id) ? { jack: jackClock.get(v.id)!.u } : {}), ...debug.carPose[v.id] });
@@ -4852,7 +4863,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // In a walk-in house (on foot) the camera comes in closer, stays under the ceiling and pulls in off the walls.
     const feetY = predictor?.state?.y ?? 0;
     const indoors = !inside && !(atEye && adsK > 0.5) ? (houseAt(target.x, target.z, feetY) ?? bankIndoors(target.x, target.z) ?? clubIndoors(target.x, target.z) ?? walkInIndoors(target.x, target.z, feetY)) : null;
-    const inArmor = !!inside && !!predictor?.vehicle && isArmor(predictor.vehicle);
+    const inArmor = !!inside && !!predictor?.vehicle && isLandModel(predictor.vehicle);
     const inTank = inArmor && isTank(predictor!.vehicle!);
     // Scroll, trackpad scroll or pinch and the touch pinch move the camera in and out; each way of getting about keeps its own distance.
     // Not with the map open (it zooms itself) or seated at a casino table.
@@ -5954,6 +5965,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Hulls are drawn round the viewer: the screenshot camera's target when it's set, like the streamed cells.
     tankRide.apply(armorPoses, carPoses, frameDt);
     armorView.update(armorPoses, frameDt);
+    baggageDrops.update(armorPoses, frameDt);
     marine.update(withBoatPose(boatPoses), frameDt * debug.fxSpeed, debug.view ? { x: debug.view[3]!, z: debug.view[5]! } : target);
     burnBoats(frameDt * debug.fxSpeed);
     boatLights.update(boatPoses.filter((v) => v.police), camera, now / 1000);
@@ -6191,13 +6203,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     pointLights.update(camera, frameDt);
     diveView.update(camera.position);
     islaHomes?.update(camera.position);
+    islaShops?.update(camera.position);
     hangarsView?.update(camera.position);
     laddersView?.update(camera.position);
     towerView?.update(camera.position);
     groundVehiclesView?.update(camera.position);
     tunnelView?.update(camera.position);
     airfieldView?.update(camera.position);
-    terminalView?.update(camera.position);
+    // Its sliding doors open for anyone on foot near them: us, the other players and the people about.
+    terminalView?.update(camera.position, [predictor?.state, ...remotes, ...peds], frameDt);
     carParkView?.update(camera.position);
     if (palazzo && palazzoEstate) {
       const range = interiorRange(PALAZZO_ROOMS, camera.position.x, camera.position.z);
@@ -6333,6 +6347,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     heliView.dispose();
     aircraftView.dispose();
     armorView.dispose();
+    baggageDrops.dispose();
     boatLights.dispose();
     drivers.dispose();
     carGlass.dispose();

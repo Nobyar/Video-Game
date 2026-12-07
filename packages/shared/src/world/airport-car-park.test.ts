@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../physics';
-import { CITY, CITY_WITH_BASE, MOTOR_POOL_VEHICLES, palmTrees, Simulation } from '../index';
+import { CITY, CITY_WITH_BASE, isBus, MOTOR_POOL_VEHICLES, palmTrees, Simulation, VehicleModel } from '../index';
 import { TERMINAL } from './airport-terminal';
-import { AIRPORT_BUSES, AIRPORT_PARKED_CARS, airportCarParkStatics, CAR_BAY, CAR_PARK, carBayCentre, GARDEN_BED, gardenHedge, SHUTTLE_BUS, shuttleBusStatics, TERMINAL_PLANTERS } from './airport-car-park';
+import { AIRPORT_BUSES, AIRPORT_PARKED_CARS, airportCarParkStatics, CAR_BAY, CAR_PARK, carBayCentre, GARDEN_BED, gardenHedge, SHUTTLE_BUS, TERMINAL_PLANTERS } from './airport-car-park';
 
 beforeAll(() => initPhysics());
 
@@ -48,30 +48,36 @@ describe('the airport car park', () => {
     }
   });
 
-  it('has two shuttle buses nose to tail in the bus lane, inside the block and apart', () => {
+  it('has two shuttle buses nose to tail in the bus lane, inside the block and apart: real buses, driven off and back', () => {
     expect(AIRPORT_BUSES.length).toBe(2);
-    const [a, b] = shuttleBusStatics();
+    const box = (b: (typeof AIRPORT_BUSES)[number]) => ({ x: b.x, z: b.z, hx: SHUTTLE_BUS.length / 2, hz: SHUTTLE_BUS.width / 2 });
+    const [a, b] = AIRPORT_BUSES.map(box);
     expect(b!.x - b!.hx - (a!.x + a!.hx)).toBeGreaterThan(1);
-    for (const s of shuttleBusStatics()) {
+    for (const s of AIRPORT_BUSES.map(box)) {
       expect(s.x - s.hx).toBeGreaterThan(P.west);
       expect(s.x + s.hx).toBeLessThan(GARDEN_BED.west - 0.5);
       expect(s.z + s.hz).toBeLessThan(P.south);
       expect(s.z - s.hz).toBeGreaterThan(P.north + CAR_BAY.depth + 2.5);
-      expect(s.hy * 2).toBe(SHUTTLE_BUS.height);
+    }
+    // Their ids follow the parked cars', below the showroom's turntable cars (40, 41).
+    expect(AIRPORT_BUSES.map((x) => x.id)).toEqual([AIRPORT_PARKED_CARS.at(-1)!.id + 1, AIRPORT_PARKED_CARS.at(-1)!.id + 2]);
+    expect(AIRPORT_BUSES.at(-1)!.id).toBeLessThan(40);
+    const sim = new Simulation(layout);
+    sim.spawnVehicles();
+    for (const x of AIRPORT_BUSES) {
+      const v = sim.vehicles.get(x.id)!;
+      expect(v.model).toBe(VehicleModel.Bus);
+      expect(isBus(v)).toBe(true);
+      expect(v.x).toBeCloseTo(x.x, 3);
+      // Nose west, to the spur road.
+      expect(-Math.sin(v.yaw)).toBeCloseTo(-1, 6);
+      expect(sim.respawnVehicle(x.id)!.model).toBe(VehicleModel.Bus);
     }
   });
 
-  it('is solid where it should be: a bus stops a walker and holds one on its roof; the hedge has a gate', () => {
+  it('is solid where it should be: the hedge has a gate', () => {
     const physics = new PhysicsWorld(layout);
-    const bus = shuttleBusStatics()[0]!;
-    physics.addCharacter(1, bus.x, 1, bus.z - bus.hz - 2);
     let at = { x: 0, y: 0, z: 0 };
-    for (let i = 0; i < 60; i++) at = physics.moveCharacter(1, 0, 0.1);
-    expect(at.z).toBeLessThan(bus.z - bus.hz);
-    physics.removeCharacter(1);
-    physics.addCharacter(2, bus.x, 8, bus.z);
-    expect(8 - physics.groundBelow(2, 20)!).toBeCloseTo(SHUTTLE_BUS.height, 0);
-    physics.removeCharacter(2);
     expect(gardenHedge().length).toBe(5);
     // In by the gate from the west to the middle of the bed.
     const mid = (GARDEN_BED.north + GARDEN_BED.south) / 2;
