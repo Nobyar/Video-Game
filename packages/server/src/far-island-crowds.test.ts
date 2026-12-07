@@ -30,8 +30,11 @@ describe('the far islands (Isla Larga, 4.5 km out)', () => {
         expect(isCampLook(p.look), `camp person ${id}`).toBe(true);
         continue;
       }
-      expect(onFarIsland(CITY, p.x, p.z), `person at ${p.x}, ${p.z}`).toBe(false);
+      // People posted at a venue (Ephue Bank's staff and the protest outside it on Cayo Pilar) belong there; the
+      // walkers are the city's.
       people++;
+      if (p.posted) continue;
+      expect(onFarIsland(CITY, p.x, p.z), `person at ${p.x}, ${p.z}`).toBe(false);
     }
     expect(beach.size).toBeGreaterThan(0);
     expect(people).toBeGreaterThan(10);

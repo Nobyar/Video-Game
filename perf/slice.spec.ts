@@ -480,7 +480,11 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // The cells stream round the player, who can still be shunted off the spawn by traffic on the server (holdPeople only
   // hides people here): a reload that came back with 37 cells to the first load's 38 was a step over a cell's edge, not
   // a leak. Stream round a fixed view of where the player stands now instead, so every cycle loads the same cells.
-  const at = (await game<{ x: number; y: number; z: number }>(page, 'return g.self'));
+  // The player can be briefly absent here: a slow runner's page, stalled long enough in the warm-ups above for the server's
+  // grace to run out, rejoins as a new player, and has no predicted self until its first snapshot (CI: g.self was null).
+  const self = () => game<{ x: number; y: number; z: number } | null>(page, 'return g.self');
+  await expect.poll(async () => (await self()) !== null, { timeout: 60_000 }).toBe(true);
+  const at = (await self())!;
   await game(page, `g.view = ${JSON.stringify([at.x, at.y + 4, at.z + 8, at.x, at.y + 1.5, at.z])}`);
   const memory = () => game<RenderInfo>(page, 'return g.renderInfo()');
   const cells = () => game<string[]>(page, 'return g.cells');
