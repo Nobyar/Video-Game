@@ -128,6 +128,25 @@ async function step(page: Page, x: number, z: number, reach: number): Promise<vo
   throw new Error(`still ${d.toFixed(2)} m from (${x}, ${z}) after 30 steps`);
 }
 
+/**
+ * Makes sure the shopper ends up served at `stall`, standing at (x, z) in front of its counter. The walk can stop with the
+ * shopper served and then see a loaded page coast them on out of reach, frames after its stillness check (CI: the walk
+ * done, then no panel at all for 30 s). Each try lets them settle, reads the panel, and if it isn't that stall closes the
+ * gap again in short walked steps. (11.5, -186.65) is 0.4 m in front of Nora's counter, as near as a 0.3 m body gets,
+ * and within 0.3 of it Nora's front is always nearer than Isabel's across the alley.
+ */
+async function serve(page: Page, stall: number, x: number, z: number): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await settle(page);
+    if ((await game(page, (g) => g.marketPanel?.stall)) === stall) return;
+    await step(page, x, z, 0.3);
+  }
+  await expect.poll(() => game(page, (g) => g.marketPanel?.stall)).toBe(stall).catch(async (e: Error) => {
+    const s = (await game(page, (g) => g.self))!;
+    throw new Error(`not served at stall ${stall}: at (${s.x.toFixed(2)}, ${s.z.toFixed(2)})\n${e.message}`);
+  });
+}
+
 // MarketActionCode in shared/market: Buy 1, Take 2, TakeAll 3, Use 4. Goods in order: snack 0, wrap 1, tape 2.
 const BUY = 1;
 const USE = 4;
@@ -160,7 +179,7 @@ test('a shopper walks over the causeway to Harbor Key Market and buys a snack, a
   await walk(a, [[6.5, -150], [6.5, -183]], 2.5, true);
   await walk(a, [[6.5, -186.7]], 0.6);
   await walk(a, [[11.5, -186.7]], 0.6, false, (g) => g.marketPanel?.stall === 2);
-  await expect.poll(() => game(a, (g) => g.marketPanel?.stall)).toBe(2);
+  await serve(a, 2, 11.5, -186.65);
   const title = await game(a, (g) => g.marketPanel!.title);
   expect(title).toContain('Nora');
 
