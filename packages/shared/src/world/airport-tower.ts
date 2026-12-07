@@ -4,8 +4,8 @@ import { AIRPORT_ISLAND, AIRPORT_ORIGIN } from './isla-larga';
 /**
  * The airport's control tower: a concrete shaft on a low base building, on the apron between the hangars and the
  * terminal's end, with a glazed cab leaning out over the top and a mast above it. Plan (metres, x east, z south): the
- * shaft is 8 m square 462 m east and 24 m south of the airport's origin, 30 m high; the cab on top is 13 m across and 5 m high, its floor a walkway ring
- * that oversails the shaft; the base building is 20 x 14 m and 5 m high around the shaft's foot.
+ * shaft is 8 m square 428 m east and 24 m south of the airport's origin (west of the terminal), 30 m high; the cab on
+ * top is 13 m across and 5 m high, its floor a walkway ring that oversails the shaft; the base building is 20 x 14 m and 5 m high around the shaft's foot.
  *
  * It can be climbed: a door in the base building's south side leads to a door in the shaft, and inside the shaft a
  * stair winds up round a solid core, a flight along each wall and a landing in each corner, to a hatch in the cab's
@@ -14,7 +14,7 @@ import { AIRPORT_ISLAND, AIRPORT_ORIGIN } from './isla-larga';
  * client draws the same parts (client airport-tower-view.ts).
  */
 export const AIRPORT_TOWER = {
-  x: AIRPORT_ORIGIN.x + 462,
+  x: AIRPORT_ORIGIN.x + 428,
   z: AIRPORT_ISLAND.north + 24,
   /** The shaft's half-width and its top (the cab's floor). */
   shaft: 4,
