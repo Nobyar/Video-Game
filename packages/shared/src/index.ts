@@ -59,6 +59,7 @@ export * from './world/isla-casinos';
 export * from './world/isla-resorts';
 export * from './world/isla-restaurants';
 export * from './world/isla-courtyard';
+export * from './world/isla-stage';
 export * from './world/isla-city';
 export * from './world/airport-roads';
 export * from './world/airport-hangars';
