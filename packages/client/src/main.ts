@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { releaseClone } from './release';
 import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, BANK_SITES, bankPersonOf, bankRoomAt, bankSitesIn, type BankSite, type BankStateMessage, nearestBankSite, protesterOf, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth, type MannedGun, buildingLadders, LedgeKind, type BuildingLadder } from '@game/shared';
 import { isSwimming, swimDepth, UNDERWATER, type CritterKind, type JellyKind, type RayKind, cellOf, toppleBlock, toppleLandTicks, toppleObstacles, toppleStop, TOPPLE_SOFT, towerWalkIn, climbingLadder, climbProgress, DivePhase, dockLadders, type DockLadder, LADDER_STEP_IN } from '@game/shared';
+import { islaSewerFloor, SEWER_CEILING, SEWER_INSIDE, sewerSection } from '@game/shared';
 import { CAYO_PILAR_NAME, DEFAULT_LOOK, hasAirport, hasTunnel, lookToHex, normalizeLook, TUNNEL_CUTS, TUNNEL_HEADROOM, tunnelCutAt, tunnelRoadAt, type Look, hasIsla } from '@game/shared';
 import { BUYER_LEVEL, BUYER_PED_ID, BUYER_REACH, SmugglePhase, ZONE_RADIUS, type SmuggleStateMessage } from '@game/shared';
 import { MARE_MAIN, MARE_WING, FireCells } from '@game/shared';
@@ -92,6 +93,7 @@ import { IslaRestaurantsView } from './isla-restaurants-view';
 import { IslaCourtyardView } from './isla-courtyard-view';
 import { IslaStageView } from './isla-stage-view';
 import { IslaBarsView } from './isla-bars-view';
+import { IslaSewerView } from './isla-sewer-view';
 import { IslaYachtsView } from './isla-yachts-view';
 import { AirportTowerView } from './airport-tower-view';
 import { FortView } from './fort-view';
@@ -817,7 +819,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // The bay (with the kit's streets, as before; the dev grey box has none) and the causeway out of it.
     const { lands, shelves } = bayLands(layout.lands, SEAWALL_THICKNESS, causewayFootprints(spans));
     // No water drawn over the Mudshark Tunnel's open cuts, whose road is below it.
-    const dry = hasTunnel(layout.lands) ? TUNNEL_CUTS.map((c) => ({ x0: c.west, x1: c.east, z0: c.north, z1: c.south })) : [];
+    // Nor over Isla Larga's storm drain, whose floor is below it too.
+    const dryAreas = [...(hasTunnel(layout.lands) ? TUNNEL_CUTS : []), ...(hasIsla(layout.lands) ? SEWER_INSIDE : [])];
+    const dry = dryAreas.map((c) => ({ x0: c.west, x1: c.east, z0: c.north, z1: c.south }));
     bay = new BayWater({ level: WATER_LEVEL, lands, shelves, quality: profile.water, dry });
     world.scene.add(bay.group);
     disposers.push(() => bay?.dispose());
@@ -951,6 +955,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (islaBars) {
     world.scene.add(islaBars.group);
     disposers.push(() => islaBars.dispose());
+  }
+  const islaSewer = hasIsla(layout.lands) ? new IslaSewerView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaSewer) {
+    world.scene.add(islaSewer.group);
+    disposers.push(() => islaSewer.dispose());
   }
   // The yachts moored at Puerto Isla, the marina off the west shore (shared world/isla-yachts.ts).
   const islaYachts = hasIsla(layout.lands) ? new IslaYachtsView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -5027,10 +5036,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // In the Mudshark Tunnel the camera stays between its road and its ceiling (in a cut, over the road with the sky above).
     const tunnelRoad = tunnelRoadAt(target.x, target.z, target.y);
     const tunnelCam = tunnelRoad !== undefined && hasTunnel(layout.lands);
-    const lowest = tunnelCam ? tunnelRoad + 0.3 : caveCam || subCave ? -Infinity : swimmer || subUnder ? (inPool ? poolFloorAt(target.x, target.z) : swimFloor(layout.lands, target.x, target.z)) + 0.4 : 0.3;
+    // Down in Isla Larga's storm drain: over its floor, and under its roof along the covered runs.
+    const sewerFloor = hasIsla(layout.lands) ? islaSewerFloor(target.x, target.z, target.y) : undefined;
+    const lowest = sewerFloor !== undefined ? sewerFloor + 0.3 : tunnelCam ? tunnelRoad + 0.3 : caveCam || subCave ? -Infinity : swimmer || subUnder ? (inPool ? poolFloorAt(target.x, target.z) : swimFloor(layout.lands, target.x, target.z)) + 0.4 : 0.3;
     // Indoors the camera stays under the ceiling; it pulls in along the view (as it does over the ground) so the aim stays true.
     // Under the water in a sub the camera stays under the surface with it (looking up at the waves from below).
-    const ceiling = casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
+    const ceiling = casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : sewerFloor !== undefined && sewerSection(target.x, target.z) === 'covered' ? SEWER_CEILING - 0.35 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
     // At the helm the camera rides a few metres higher, looking down over the stern so the wake shows.
     // Shooting out of the window the helm camera drops its lift, so the crosshair is on the shot's line.
     const aimingOut = drivingBy();
@@ -6373,6 +6384,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaCourtyard?.update(camera.position);
     islaStage?.update(camera.position);
     islaBars?.update(camera.position);
+    islaSewer?.update(camera.position);
     islaYachts?.update(camera.position);
     hangarsView?.update(camera.position);
     campView?.update(camera.position);

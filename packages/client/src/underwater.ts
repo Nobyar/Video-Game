@@ -21,7 +21,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { BAY_BOUNDS, caveDark, hasTunnel, OCEAN_CLEARS, tunnelCutAt, tunnelDryAt, outsideShelf, seabedOutcrops, seabedY, SHELF_BOUNDS, WATER_LEVEL, wallRocks, waterClarity, type Land } from '@game/shared';
+import { BAY_BOUNDS, caveDark, hasIsla, hasTunnel, islaSewerDryAt, OCEAN_CLEARS, tunnelCutAt, tunnelDryAt, outsideShelf, seabedOutcrops, seabedY, SHELF_BOUNDS, WATER_LEVEL, wallRocks, waterClarity, type Land } from '@game/shared';
 import { deepBedGeometry } from './water/deep-bed';
 import { DropOffRocks } from './reef/drop-off-rocks';
 import type { AssetLibrary } from './assets';
@@ -139,6 +139,7 @@ export class Underwater {
   sight = 60;
   /** Whether the world has the Mudshark Tunnel, whose bores and cuts are dry under the water's level. */
   private readonly tunnel: boolean;
+  private readonly sewer: boolean;
 
   constructor(
     private readonly lands: readonly Land[],
@@ -146,6 +147,7 @@ export class Underwater {
     private readonly assets: AssetLibrary | null = null,
   ) {
     this.tunnel = hasTunnel(lands);
+    this.sewer = hasIsla(lands);
     const { west, east, north, south } = SHELF_BOUNDS;
     const cw = Math.ceil((east - west) / COVER_STEP);
     const ch = Math.ceil((south - north) / COVER_STEP);
@@ -194,7 +196,8 @@ export class Underwater {
     this.growCover();
     // Inside the Mudshark Tunnel (its bores, or down in a cut) the camera is in the dry, however far under the water's level.
     const c = camera.position;
-    const dry = this.tunnel && (tunnelDryAt(c.x, c.y, c.z) || tunnelCutAt(c.x, c.z) >= 0);
+    // So is it in Isla Larga's storm drain.
+    const dry = (this.tunnel && (tunnelDryAt(c.x, c.y, c.z) || tunnelCutAt(c.x, c.z) >= 0)) || (this.sewer && islaSewerDryAt(c.x, c.y, c.z));
     const depth = dry ? Math.min(0, WATER_LEVEL - c.y) : WATER_LEVEL - c.y;
     this.submerged = depth > 0;
     let murkOverride: number | undefined;
