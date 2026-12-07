@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAYO_PILAR, CAYO_PILAR_ROADS, hasTunnel, TUNNEL_CUTS, TUNNEL_MOUTH, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge, jetCenterPavement, jetStandMarkings, PRIVATE_ISLAND_LANDS, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST, basinInner, basinPolygon } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, TUNNEL_MOUTH, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, SEWER_CUT, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge, jetCenterPavement, jetStandMarkings, PRIVATE_ISLAND_LANDS, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST, basinInner, basinPolygon, CAYO_PILAR, CAYO_PILAR_ROADS } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -265,8 +265,10 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   // Beaches: sand, and the slope walkers wade down into the water (beach-shore.ts).
   const sands = layout.lands.filter((l) => l.kind === 'sand');
   // A moat cut into an isle (Fort Boomer's) leaves a hole in its grass for fort-view.ts's banks and water; the grass
-  // inside the moat (the berm and the parade ground) is drawn here with the rest, under the walls.
-  const isleGround = isles.map((l) => isleParts(l, l.basin ? [basinPolygon(l.basin, l.basin.outer)] : []));
+  // inside the moat (the berm and the parade ground) is drawn here with the rest, under the walls. Isla Larga's grass is
+  // open over its storm drain's cut (shared world/isla-sewer.ts), which isla-sewer-view.ts draws.
+  const sewerHole = (): [number, number][] => [[SEWER_CUT.west, SEWER_CUT.north], [SEWER_CUT.east, SEWER_CUT.north], [SEWER_CUT.east, SEWER_CUT.south], [SEWER_CUT.west, SEWER_CUT.south]];
+  const isleGround = isles.map((l) => isleParts(l, [...(l.basin ? [basinPolygon(l.basin, l.basin.outer)] : []), ...(l.name === ISLA_LARGA.name ? [sewerHole()] : [])]));
   const ringed = isles.flatMap((l) => (l.basin ? [flatPolygon(basinInner(l.basin), 0.015)] : []));
   const shore = sands.length || isles.length ? shoreMaterial(materials.sand) : null;
   if (shore) add([...sandParts(layout.lands), ...isleGround.flatMap((g) => g.sand)], shore, 'sand');
