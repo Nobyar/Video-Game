@@ -6,13 +6,16 @@
  *
  *   pnpm --filter @game/server perf            # 20 s
  *   PERF_SECONDS=120 pnpm --filter @game/server perf
+ *   PERF_RUNS=1 pnpm --filter @game/server perf            # one bot run, for a quick look
  *   PERF_WARMUP_TICKS=0 pnpm --filter @game/server perf   # without production's warm-up room (warmup.ts), to see cold JIT
  *
  * Budgets (docs/PLAN.md) are for Render's 0.5 CPU. Unthrottled CI runs about twice as fast,
  * so the gate here is half the budget: mean tick under 2 ms and p99 under 4 ms.
  *
- * Every budget is scaled by how fast this runner is (runner-speed.ts): a fixed workload is timed beside each measurement,
- * and a runner that takes 1.3 times as long over it gets 1.3 times the budget. A slower tick still fails.
+ * The bot run repeats PERF_RUNS times (default 3), each on a fresh server, and the tick, p99 and heap checks gate on
+ * the median run: one run on the same machine swings about 15% with no code change (1.52 to 1.79 ms in four runs), so
+ * a single run near the budget passed or failed by luck. Only runs that include the café crash count (one without it
+ * reads about a quarter cheaper), and more than half of them must.
  *
  * It also times the whole bay's sea life alone (Marine.step) against MARINE_BUDGET_MS. That check lived in the unit
  * tests, where a shared runner's noise (0.04 to 0.10 ms whatever the code) swamped a real cost near 0.01 ms; here it
@@ -28,9 +31,10 @@ import { CITY, createRng, initPhysics, MAX_HEALTH, ZOMBIE_ZONE } from '@game/sha
 import { Marine } from '../src/marine';
 import { Room } from '../src/room';
 import { WARM_UP_TICKS } from '../src/warmup';
-import { calibrationMs, REFERENCE_CALIBRATION_MS, aroundRun, slowdown } from './runner-speed';
 
 const SECONDS = Number(process.env.PERF_SECONDS ?? 20);
+/** Bot runs, each on a fresh server; the tick, p99 and heap checks gate on their median. */
+const RUNS = Number(process.env.PERF_RUNS ?? 3);
 const BOTS = 16;
 const MEAN_BUDGET_MS = Number(process.env.PERF_MEAN_MS ?? 2);
 const HEAP_GROWTH_MB = 5;
@@ -58,8 +62,6 @@ async function marineStepMs(): Promise<number> {
   room.sim.dispose();
   return ms;
 }
-// The runner's speed for the two step checks, timed just before them.
-const stepsCalibrationMs = calibrationMs();
 const marineMs = await marineStepMs();
 
 /**
@@ -100,71 +102,93 @@ function outbreakStepMs(): { ms: number; alive: number } {
 }
 const outbreak = outbreakStepMs();
 
-// One room holding every bot: this measures a full room's tick, not the room manager's spread. It warms up first as
-// production does (main.ts), so the run measures the tick, not V8 compiling it.
-const server = await startGameServer({ carAt: CRASH_CAR, port: 0, host: '127.0.0.1', traffic: TRAFFIC_COUNT, peds: Number(process.env.PEDS ?? PED_COUNT), police: true, marine: true, roomCapacity: BOTS, roomReserve: 0, maxRooms: 1, warmUpTicks: Number(process.env.PERF_WARMUP_TICKS ?? WARM_UP_TICKS) });
-const samples: number[] = [];
-const calibration = aroundRun();
-const step = server.room.step.bind(server.room);
-server.room.step = () => {
-  const t = performance.now();
-  step();
-  samples.push(performance.now() - t);
-};
+/** What one bot run measured. */
+interface Run { ticks: number; meanTickMs: number; p50TickMs: number; p99TickMs: number; maxTickMs: number; chunksDestroyed: number; meanSnapshotBytes: number; rssMb: number; heapGrowthMb: number; driverAtEnd: string }
 
-let snapshotBytes = 0;
-let snapshotCount = 0;
-const wsUrl = server.url.replace('http', 'ws') + '/ws';
-const bots = await Promise.all(Array.from({ length: BOTS }, (_, i) =>
-  startBot(wsUrl, i === 0 ? 'driver' : i, i === 1 ? (_m, bytes) => { snapshotBytes += bytes; snapshotCount++; } : undefined)));
+/**
+ * One bot run: a fresh server, one room holding every bot. This measures a full room's tick, not the room manager's
+ * spread. It warms up first as production does (main.ts), so the run measures the tick, not V8 compiling it.
+ */
+async function botRun(): Promise<Run> {
+  const server = await startGameServer({ carAt: CRASH_CAR, port: 0, host: '127.0.0.1', traffic: TRAFFIC_COUNT, peds: Number(process.env.PEDS ?? PED_COUNT), police: true, marine: true, roomCapacity: BOTS, roomReserve: 0, maxRooms: 1, warmUpTicks: Number(process.env.PERF_WARMUP_TICKS ?? WARM_UP_TICKS) });
+  const samples: number[] = [];
+  const step = server.room.step.bind(server.room);
+  server.room.step = () => {
+    const t = performance.now();
+    step();
+    samples.push(performance.now() - t);
+  };
+
+  let snapshotBytes = 0;
+  let snapshotCount = 0;
+  const wsUrl = server.url.replace('http', 'ws') + '/ws';
+  const bots = await Promise.all(Array.from({ length: BOTS }, (_, i) =>
+    startBot(wsUrl, i === 0 ? 'driver' : i, i === 1 ? (_m, bytes) => { snapshotBytes += bytes; snapshotCount++; } : undefined)));
+  // Let the room warm up (Rapier, JIT) before taking the memory baseline.
+  await new Promise((r) => setTimeout(r, 3000));
+  const heapStart = heap();
+  await new Promise((r) => setTimeout(r, SECONDS * 1000));
+  /** Where the driver bot ended up, printed if it never broke the café (to tell a missed run from a stuck car). */
+  const driverAtEnd = bots[0]!.describe();
+  for (const b of bots) b.stop();
+  const heapEnd = heap();
+  const rssEnd = process.memoryUsage().rss;
+  await server.close();
+
+  const sorted = samples.slice(Math.floor(samples.length * 0.1)).sort((a, b) => a - b); // skip warm-up
+  const pct = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]!;
+  const mean = sorted.reduce((a, b) => a + b, 0) / sorted.length;
+  return {
+    ticks: samples.length,
+    meanTickMs: +mean.toFixed(3),
+    p50TickMs: +pct(0.5).toFixed(3),
+    p99TickMs: +pct(0.99).toFixed(3),
+    maxTickMs: +sorted.at(-1)!.toFixed(3),
+    chunksDestroyed: server.room.sim.destruction.destroyedCount,
+    meanSnapshotBytes: Math.round(snapshotBytes / Math.max(1, snapshotCount)),
+    rssMb: +(rssEnd / 1e6).toFixed(1), // includes the 16 bot clients in this process
+    heapGrowthMb: +((heapEnd - heapStart) / 1e6).toFixed(2),
+    driverAtEnd,
+  };
+}
 const gc = (globalThis as { gc?: () => void }).gc;
 const heap = (): number => { gc?.(); return process.memoryUsage().heapUsed; };
-// Let the room warm up (Rapier, JIT) before taking the memory baseline.
-await new Promise((r) => setTimeout(r, 3000));
-const heapStart = heap();
-await new Promise((r) => setTimeout(r, SECONDS * 1000));
-/** Where the driver bot ended up, printed if it never broke the café (to tell a missed run from a stuck car). */
-const driverAtEnd = bots[0]!.describe();
-const runCalibrationMs = calibration.stop();
-for (const b of bots) b.stop();
-const heapEnd = heap();
-const rssEnd = process.memoryUsage().rss;
-await server.close();
 
-const sorted = samples.slice(Math.floor(samples.length * 0.1)).sort((a, b) => a - b); // skip warm-up
-const pct = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]!;
-const mean = sorted.reduce((a, b) => a + b, 0) / sorted.length;
+const all: Run[] = [];
+for (let i = 0; i < RUNS; i++) all.push(await botRun());
+// A run where the driver missed the café has no collapse in it and reads cheap (1.34 ms against 1.8 beside two that
+// crashed), so only the runs with the crash count.
+const runs = all.filter((r) => r.chunksDestroyed > 0);
+/** The middle value of one measure across the counted runs (the upper middle, so the dearer one, for an even count). */
+const median = (pick: (r: Run) => number): number => runs.map(pick).sort((a, b) => a - b)[Math.floor(runs.length / 2)] ?? NaN;
 const result = {
   bots: BOTS,
   seconds: SECONDS,
-  ticks: samples.length,
-  meanTickMs: +mean.toFixed(3),
-  p50TickMs: +pct(0.5).toFixed(3),
-  p99TickMs: +pct(0.99).toFixed(3),
-  maxTickMs: +sorted.at(-1)!.toFixed(3),
-  chunksDestroyed: server.room.sim.destruction.destroyedCount,
-  meanSnapshotBytes: Math.round(snapshotBytes / Math.max(1, snapshotCount)),
-  rssMb: +(rssEnd / 1e6).toFixed(1), // includes the 16 bot clients in this process
-  heapGrowthMb: +((heapEnd - heapStart) / 1e6).toFixed(2),
+  runs: RUNS,
+  runsWithCrash: runs.length,
+  // Each gated measure is the median of the runs: one run swings about 15% on the same machine with no code change.
+  meanTickMs: median((r) => r.meanTickMs),
+  p50TickMs: median((r) => r.p50TickMs),
+  p99TickMs: median((r) => r.p99TickMs),
+  maxTickMs: Math.max(...runs.map((r) => r.maxTickMs)),
+  meanSnapshotBytes: median((r) => r.meanSnapshotBytes),
+  rssMb: Math.max(...runs.map((r) => r.rssMb)),
+  heapGrowthMb: median((r) => r.heapGrowthMb),
   marineStepMs: +marineMs.toFixed(4),
   outbreakStepMs: +outbreak.ms.toFixed(4),
   outbreakAlive: outbreak.alive,
-  // The runner's speed (runner-speed.ts): one calibration workload in ms, beside the step checks and through the run,
-  // against the reference runner's, and the slowdown the budgets were scaled by.
-  calibrationMs: { steps: +stepsCalibrationMs.toFixed(4), run: +runCalibrationMs.toFixed(4), reference: REFERENCE_CALIBRATION_MS },
-  slowdown: { steps: +slowdown(stepsCalibrationMs).toFixed(3), run: +slowdown(runCalibrationMs).toFixed(3) },
+  perRun: all.map((r) => ({ meanTickMs: r.meanTickMs, p99TickMs: r.p99TickMs, maxTickMs: r.maxTickMs, ticks: r.ticks, chunksDestroyed: r.chunksDestroyed, heapGrowthMb: r.heapGrowthMb })),
 };
 console.log(JSON.stringify(result, null, 2));
 const failures: string[] = [];
-const runBudget = (ms: number): number => +(ms * result.slowdown.run).toFixed(3);
-const stepBudget = (ms: number): number => +(ms * result.slowdown.steps).toFixed(4);
-if (result.meanTickMs > runBudget(MEAN_BUDGET_MS)) failures.push(`mean tick ${result.meanTickMs} ms > ${runBudget(MEAN_BUDGET_MS)} ms (${MEAN_BUDGET_MS} ms at the reference runner's speed)`);
-if (result.p99TickMs > runBudget(P99_BUDGET_MS)) failures.push(`p99 tick ${result.p99TickMs} ms > ${runBudget(P99_BUDGET_MS)} ms (${P99_BUDGET_MS} ms at the reference runner's speed)`);
+if (result.meanTickMs > MEAN_BUDGET_MS) failures.push(`mean tick ${result.meanTickMs} ms > ${MEAN_BUDGET_MS} ms`);
+if (result.p99TickMs > P99_BUDGET_MS) failures.push(`p99 tick ${result.p99TickMs} ms > ${P99_BUDGET_MS} ms`);
 if (gc && result.heapGrowthMb > HEAP_GROWTH_MB) failures.push(`heap grew ${result.heapGrowthMb} MB after GC (> ${HEAP_GROWTH_MB} MB): something is leaking`);
-if (result.marineStepMs > stepBudget(MARINE_BUDGET_MS)) failures.push(`sea life ${result.marineStepMs} ms a tick > ${stepBudget(MARINE_BUDGET_MS)} ms (${MARINE_BUDGET_MS} ms at the reference runner's speed)`);
-if (result.outbreakStepMs > stepBudget(OUTBREAK_BUDGET_MS)) failures.push(`zombie outbreak ${result.outbreakStepMs} ms a tick > ${stepBudget(OUTBREAK_BUDGET_MS)} ms (${OUTBREAK_BUDGET_MS} ms at the reference runner's speed)`);
+if (result.marineStepMs > MARINE_BUDGET_MS) failures.push(`sea life ${result.marineStepMs} ms a tick > ${MARINE_BUDGET_MS} ms`);
+if (result.outbreakStepMs > OUTBREAK_BUDGET_MS) failures.push(`zombie outbreak ${result.outbreakStepMs} ms a tick > ${OUTBREAK_BUDGET_MS} ms`);
 if (result.outbreakAlive < 10) failures.push(`only ${result.outbreakAlive} infected alive in the outbreak check: it did not load the server`);
-if (result.chunksDestroyed === 0) failures.push(`the driver bot never hit the café, so the run did not include destruction (driver at the end: ${driverAtEnd})`);
+const missed = all.filter((r) => r.chunksDestroyed === 0);
+if (runs.length * 2 <= RUNS) failures.push(`the driver bot never hit the café in ${missed.length} of ${RUNS} runs, so too few runs included destruction to measure (driver at the end: ${missed.map((r) => r.driverAtEnd).join('; ')})`);
 if (failures.length) {
   console.error('Server perf over budget:\n- ' + failures.join('\n- '));
   process.exit(1);
