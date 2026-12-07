@@ -10,7 +10,8 @@ import { MAINLAND_BOUNDS } from './mainland';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
 import { buildLanes, routableLanes } from './lanes';
-import { FORT_BRIDGE, FORT_CENTRE, FORT_ISLAND, FORT_ISLAND_OUTLINE, FORT_ROAD, FORT_ROAD_END, FORT_ROAD_Z } from './fort-island';
+import { FORT_CENTRE } from './fort-boomer';
+import { FORT_BRIDGE, FORT_ISLAND, FORT_ISLAND_OUTLINE, FORT_ROAD, FORT_ROAD_END, FORT_ROAD_Z } from './fort-island';
 import { CUL_DE_SAC_RADIUS } from './block';
 
 beforeAll(() => initPhysics());
