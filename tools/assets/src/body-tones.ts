@@ -315,7 +315,9 @@ export interface Fit { cx: number; cz: number; band: number; rx: number; rz: num
 interface Tones { skin: string; skinYcc: number[]; hair: string | null; headTop: number; headBottom: number; bodyBottom: number; bodyTop: number; cards: { min: number[]; max: number[] } | null; ankle: number; faceZ: number; outfit: number[][]; fit: Fit & { chain: number[][]; watch: Watch } }
 
 const look = readFileSync(join(root, 'packages/shared/src/look.ts'), 'utf8');
-const models = [...look.matchAll(/model: '(characters\/civilian-\d+)'/g)].map((m) => m[1]!);
+// The player bodies, and the march's (its marchers' clothes are dyed too: client/pilar-march-view.ts).
+const march = readFileSync(join(root, 'packages/shared/src/world/pilar-march.ts'), 'utf8');
+const models = [...new Set([...look.matchAll(/model: '(characters\/civilian-\d+)'/g), ...march.matchAll(/model: '(characters\/civilian-\d+)'/g)].map((m) => m[1]!))];
 const out: Record<string, Tones> = {};
 if (process.argv[1]?.endsWith('body-tones.ts')) for (const id of models) {
   out[id] = await tones(join(root, 'assets/models', `${id}.glb`));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SKYDIVE_COURSES } from '@game/shared';
-import { RING_COUNT, nearestCourse, ringRoles } from './skydive-view';
+import { RING_COUNT, inviteCourse, nearestCourse, ringRoles } from './skydive-view';
 
 const idle = { phase: 'idle' as const, course: 0, gate: 0 };
 
@@ -31,5 +31,17 @@ describe('skydive rings', () => {
     const g = SKYDIVE_COURSES[1]!.gates[0]!;
     expect(nearestCourse(g.x, g.y, g.z)).toBe(2);
     expect(nearestCourse(g.x + 1000, g.y, g.z)).toBe(0);
+  });
+
+  it('invites only a player up at a jump, not one walking the streets under it', () => {
+    const hop = SKYDIVE_COURSES[0]!;
+    const g = hop.gates[0]!;
+    // The mainland spawn and the street under the hotel: Maravela Hop's first ring is overhead, but no invitation.
+    expect(inviteCourse(0, 1, 0)).toBe(0);
+    expect(inviteCourse(g.x, 1, g.z)).toBe(0);
+    // On the hotel roof (or flying past at that height) it invites.
+    expect(inviteCourse(hop.start.x, g.y + 6, hop.start.z)).toBe(hop.id);
+    // Up high but far away: nothing.
+    expect(inviteCourse(g.x + 500, g.y, g.z)).toBe(0);
   });
 });
