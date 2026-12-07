@@ -377,6 +377,8 @@ async function holdCommonTick(a: Page, b: Page): Promise<number> {
 }
 
 test('traffic drives the grid and both players see the same cars', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above), the waits for movement, and up to 30 s for a common tick (holdCommonTick).
+  test.setTimeout(150_000);
   type Car = { id: number; x: number; z: number };
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
@@ -431,6 +433,8 @@ test('traffic drives the grid and both players see the same cars', async ({ brow
 });
 
 test('pedestrians walk the sidewalks and both players see the same people', async ({ browser }) => {
+  // Two joins of up to 45 s each (join above), the waits for movement, and up to 30 s for a common tick (holdCommonTick).
+  test.setTimeout(150_000);
   type Ped = { id: number; x: number; z: number; health: number };
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
