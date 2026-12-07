@@ -302,7 +302,12 @@ export class PhysicsWorld {
         // above it and stands them up where it's shallow), or they'd stop against the slope short of their feet.
         if (l.basin) this.poolFloors.add(collider.handle);
         // Isla Larga's buildings stand on it (world/isla-*.ts).
-        if (l.name === ISLA_LARGA.name) for (const b of islaStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+        if (l.name === ISLA_LARGA.name)
+          for (const b of islaStatics()) {
+            const desc = RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z);
+            if (b.ry) desc.setRotation({ x: 0, y: Math.sin(b.ry / 2), z: 0, w: Math.cos(b.ry / 2) });
+            this.world.createCollider(desc);
+          }
         continue;
       }
       // The slab, in pieces round every pit inside it (Lantern Point holds two: Palazzo Mare's and Casa Luma's).
