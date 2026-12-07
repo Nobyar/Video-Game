@@ -13,6 +13,7 @@ import { FORT_ISLAND_ROADS } from './fort-island';
 import { CASA_PALMS } from '../estates/casa-luma';
 import { CAYO_PILAR_ROADS } from './cayo-pilar';
 import { PILAR_RAMP_ROADS } from './pilar-ramps';
+import { CAR_PARK } from './airport-car-park';
 
 /** Cayo Pilar's streets, its ramps' among them: they came last, so they space only the palms they actually cross. */
 const PILAR_ROADS: ReadonlySet<Road> = new Set([...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS]);
@@ -101,6 +102,9 @@ export function palmPoses(layout: BlockLayout, spacing = 20): (StandPose & { sca
         // No palms on a bridge's deck (drawn after the dice, so every other palm keeps its looks).
         // Nor on the military island, which base-view.ts dresses.
         if (bridges.some((b) => overBridge(b, x, z)) || onBase(x, z)) continue;
+        // Nor in the airport car park's way out onto the spur road, where its buses drive out west (Cayo Pilar's longer
+        // spur spaced one onto that sidewalk, and the bus stopped against it).
+        if (inCarParkExit(x, z)) continue;
         out.push({ x, z, yaw, scale });
       }
     }
@@ -115,6 +119,9 @@ export function palmPoses(layout: BlockLayout, spacing = 20): (StandPose & { sca
 }
 
 const GARDEN_PALM_X = [-71, -61, -51] as const;
+
+/** The sidewalk between the spur road and the airport car park's west side, which its buses cross on their way out. */
+const inCarParkExit = (x: number, z: number): boolean => x > CAR_PARK.west - 6 && x < CAR_PARK.west && z > CAR_PARK.north && z < CAR_PARK.south;
 
 /**
  * Palms on Harbor Key's beach, in loose groups: along the inland side of the sunbed rows, at the north end

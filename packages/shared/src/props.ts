@@ -18,6 +18,8 @@ import { LUCERO } from './world/club-lucero';
 import { PALMA_QUAY } from './world/resort';
 import { BANK_BUILDING_ID } from './bank/geometry';
 import { BANK_LAYOUT } from './bank/building';
+import { ISLA_BEACH_SETS } from './world/isla-beach';
+import { ISLA_LARGA } from './world/isla-larga';
 
 /**
  * Knockable props: street and beach furniture a vehicle knocks over instead of stopping at. Light things (sunbeds,
@@ -386,6 +388,16 @@ export function knockableProps(layout: BlockLayout): KnockableProp[] {
     add(PropKind.Hoop, HOOP_FOOT.x, HOOP_FOOT.z, 0);
     add(PropKind.VolleyNet, NET_FOOT.x, NET_FOOT.z, 0);
     for (const f of CLUB_LOOSE) add(clubKind(f), f.x, f.z, 0);
+  }
+  // Isla Larga's umbrella sets (world/isla-beach.ts), each set's two loungers then its umbrella, as Harbor Key's.
+  if (layout.lands.some((l) => l.name === ISLA_LARGA.name)) {
+    for (const set of ISLA_BEACH_SETS) {
+      for (const i of [0, 1]) {
+        const l = loungerAt(set, i);
+        add(PropKind.Lounger, l.x, l.z, l.yaw);
+      }
+      add(PropKind.Umbrella, set.x, set.z, set.yaw);
+    }
   }
   for (const lamp of streetLamps(layout)) add(PropKind.LampPost, lamp.x, lamp.z, lamp.yaw);
   for (const f of streetFurniture(layout)) add(f.kind, f.x, f.z, f.yaw);

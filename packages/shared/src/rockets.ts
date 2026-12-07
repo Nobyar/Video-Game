@@ -27,10 +27,16 @@ export const ROCKET_HIT_RADIUS = BODY_RADIUS + 0.1;
  * What flew: an RPG rocket, a tank's main-gun shell (tank.ts), the Apache's Hydra rockets, the F-35's missiles
  * (aircraft.ts; homing when locked), the shoulder-fired Stinger's missile (homing.ts) or a mortar shell (mortar.ts: Mortar
  * is its lightest charge, and the heavier charges take the next kinds; a shell falls on a ballistic arc), or a HIMARS
- * rocket (himars.ts: Himars is its short motor, the long motor the next kind; it falls on the same arc). One byte on
- * the wire.
+ * rocket (himars.ts: Himars is its short motor, the long motor the next kind; it falls on the same arc), or a
+ * cannonball from one of Fort Boomer's guns (world/fort-guns.ts: on the same arc). One byte on the wire.
  */
-export const RocketKind = { Rpg: 0, Shell: 1, Hydra: 2, Missile: 3, Stinger: 4, Mortar: MORTAR_KIND, Himars: HIMARS_KIND } as const;
+/** A fort gun's cannonball: the kind after the HIMARS's. */
+const CANNONBALL_KIND = HIMARS_KIND + HIMARS_SPEEDS.length;
+export const RocketKind = { Rpg: 0, Shell: 1, Hydra: 2, Missile: 3, Stinger: 4, Mortar: MORTAR_KIND, Himars: HIMARS_KIND, Cannonball: CANNONBALL_KIND } as const;
+/** A cannonball's muzzle speed (m/s): on the shells' arc (mortar.ts gravity) about 400 m at a fort gun's highest elevation. */
+export const CANNONBALL_SPEED = 85;
+/** A cannonball that hasn't come down after this long bursts anyway (it fell off the world). */
+const CANNONBALL_LIFE_TICKS = Math.round(20 / TICK_DT);
 /** The Stinger's missile (m/s): well over the F-35's top speed (125), so a jet can't simply outrun one. */
 export const STINGER_SPEED = 190;
 /** A tank shell's speed (m/s): far quicker than a rocket (a real one does 1,700), slow enough to see the tracer go. */
@@ -78,10 +84,12 @@ const KINDS: readonly { speed: number; life: number }[] = [
   ...MORTAR_CHARGES.map((speed) => ({ speed, life: MORTAR_LIFE_TICKS })),
   // The HIMARS's rockets, short motor then long (himars.ts): they fly the same plain arc.
   ...HIMARS_SPEEDS.map((speed) => ({ speed, life: HIMARS_LIFE_TICKS })),
+  // A fort gun's cannonball (it falls on the same arc).
+  { speed: CANNONBALL_SPEED, life: CANNONBALL_LIFE_TICKS },
 ];
 
-/** Whether a rocket kind falls on a ballistic arc (a mortar shell or a HIMARS rocket) rather than flying straight. */
-export const isBallistic = (kind: number | undefined): boolean => isMortar(kind) || isHimarsRocket(kind);
+/** Whether a rocket kind falls on a ballistic arc (a mortar shell, a HIMARS rocket or a cannonball) rather than flying straight. */
+export const isBallistic = (kind: number | undefined): boolean => isMortar(kind) || isHimarsRocket(kind) || kind === RocketKind.Cannonball;
 const kindOf = (r: Pick<Rocket, 'kind'>) => KINDS[r.kind ?? 0] ?? KINDS[0]!;
 export const rocketSpeed = (r: Pick<Rocket, 'kind'>): number => kindOf(r).speed;
 export const rocketLife = (r: Pick<Rocket, 'kind'>): number => kindOf(r).life;
