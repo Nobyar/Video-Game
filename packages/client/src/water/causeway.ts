@@ -96,7 +96,7 @@ const ARM_TICKS = 3 * 30;
 
 /** A box with one colour on every vertex (for the vertex-coloured leaves and gate arms). */
 function tinted(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, hex: number): THREE.BufferGeometry {
-  const g = box(x0, x1, y0, y1, z0, z1).toNonIndexed();
+  const g = box(x0, x1, y0, y1, z0, z1);
   const c = new THREE.Color(hex);
   const n = g.getAttribute('position').count;
   g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]!), 3));
@@ -110,6 +110,8 @@ function topQuad(x0: number, x1: number, z0: number, z1: number, y: number): THR
   g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z0], 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute([x0, -z1, x1, -z1, x1, -z0, x0, -z0], 2));
+  // Four corners make two triangles only through an index (without one, the leaf drew half its deck).
+  g.setIndex([0, 1, 2, 0, 2, 3]);
   return g.toNonIndexed();
 }
 

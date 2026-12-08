@@ -114,6 +114,18 @@ describe('causeway', () => {
     expect(span('asphalt')).toEqual({ x0: -ROAD_WIDTH / 2, x1: ROAD_WIDTH / 2, y1: expect.closeTo(0.02, 5) });
     expect(span('sidewalk').x1).toBeCloseTo(10 - BRIDGE_PARAPET, 5);
     expect(span('sidewalk').y1).toBeCloseTo(0.01, 5);
+    // Whole triangles covering the whole deck: four corners without an index drew one triangle, half the roadway.
+    const area = (k: (typeof LEAF_GROUPS)[number]) => {
+      const g = leaf.groups[LEAF_GROUPS.indexOf(k)]!;
+      expect(g.count % 3).toBe(0);
+      const v = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, i);
+      let a = 0;
+      for (let i = g.start; i < g.start + g.count; i += 3) a += new THREE.Vector3().crossVectors(v(i + 1).sub(v(i)), v(i + 2).sub(v(i))).y / 2;
+      return a;
+    };
+    const length = LEAF_LENGTH - 0.04;
+    expect(area('asphalt')).toBeCloseTo(ROAD_WIDTH * length, 3);
+    expect(area('sidewalk')).toBeCloseTo((20 - 2 * BRIDGE_PARAPET - ROAD_WIDTH) * length, 3);
     leaf.dispose();
     // In the game the leaves take the street's own asphalt and paving.
     const material = () => new THREE.MeshStandardNodeMaterial();
