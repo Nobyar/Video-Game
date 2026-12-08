@@ -156,8 +156,9 @@ function deckRect(b: Bridge, x0: number, x1: number, z0: number, z1: number, y: 
  */
 /** Planar UVs in metres (by face direction), so tiled textures keep their scale on long boxes. */
 export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = box.toNonIndexed();
-  box.dispose();
+  // Already non-indexed (a box that went through here once): use it as it is.
+  const g = box.index ? box.toNonIndexed() : box;
+  if (g !== box) box.dispose();
   const pos = g.getAttribute('position');
   const nrm = g.getAttribute('normal');
   const uv = new Float32Array(pos.count * 2);
