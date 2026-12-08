@@ -996,6 +996,21 @@ export class Weapons {
     this.flatGuns.set(weapon, merged);
   }
 
+  /**
+   * Every weapon model built so far and the muzzle flash, as one group sharing their geometry: what a gun view holds
+   * (hidden but the one in hand). Drawn once, it puts them all on the GPU before anyone holds a gun. Without it they went
+   * on with the first view drawn while the soak counted: the local player's view comes and goes (it's dropped in a
+   * seat, swimming, on a ledge...), and one present at the end of lap 3 but not at the end of lap 1 read as ten
+   * geometries of growth (#106's run, 2026-12-08). Free it with releaseClone.
+   */
+  warmGroup(): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'weapons-warm';
+    for (let w = 0; w < WEAPONS.length; w++) g.add(this.model(w));
+    g.add(new THREE.Mesh(this.flashGeometry, this.flashMaterial));
+    return g;
+  }
+
   /** A fresh mesh group for one weapon, sharing geometry and materials (no carbine until it has loaded). */
   model(weapon: number): THREE.Group {
     const g = new THREE.Group();
