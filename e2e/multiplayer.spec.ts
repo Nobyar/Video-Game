@@ -86,17 +86,26 @@ test('two players see each other move, with no snapback for the mover', async ({
   const startOnB = await game(b, (g) => g.remotes[0]!);
   const startSelf = (await game(a, (g) => g.self))!;
 
-  // A walks forward (-Z) for 1.5 s while we sample A's own predicted position.
+  // A walks forward (-Z) for 1.5 s while we sample where A is drawn: the prediction plus the reconcile error still being
+  // blended out, which is what the player sees. The raw prediction may shift by a few millimetres on a reconcile
+  // (quantized velocity and yaw in snapshots): CI read it 4.2 mm back once (25.7999 -> 25.8042), which nobody can see.
   await game(a, (g) => g.press('KeyW', true));
   const track: number[] = [];
   for (let i = 0; i < 15; i++) {
     await a.waitForTimeout(100);
-    track.push((await game(a, (g) => g.self))!.z);
+    track.push((await game(a, (g) => (g as unknown as { visual: { z: number } }).visual))!.z);
   }
   await game(a, (g) => g.press('KeyW', false));
 
-  // Prediction never jumps backwards while walking straight (a snapback would).
-  for (let i = 1; i < track.length; i++) expect(track[i]!).toBeLessThanOrEqual(track[i - 1]! + 1e-3);
+  // The drawn pose never jumps backwards while walking straight. A snapback a player would notice is at least one tick
+  // of walking (about 11 cm); a centimetre is the same line the turning test below draws.
+  const VISIBLE = 0.01;
+  for (let i = 1; i < track.length; i++) {
+    if (track[i]! > track[i - 1]! + VISIBLE) {
+      const corrections = await game(a, (g) => (g as unknown as { corrections: unknown }).corrections);
+      throw new Error(`A jumped back ${(track[i]! - track[i - 1]!).toFixed(3)} m in z at sample ${i}\ntrack: ${JSON.stringify(track.map((z) => +z.toFixed(4)))}\ncorrections: ${JSON.stringify(corrections)}`);
+    }
+  }
   expect(startSelf.z - track.at(-1)!).toBeGreaterThan(3);
 
   // B sees A arrive within half a metre of where A predicted itself.

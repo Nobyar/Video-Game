@@ -571,6 +571,9 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   await game<void>(page, 'return g.warmGuards()');
   // Club Lucero's queue and staff wear bodies outside the street cast: one first walked past in lap 2 read as growth.
   await game<void>(page, 'return g.warmClub()');
+  // Every gun view holds every weapon model (hidden but the one in hand), and the local player's view comes and goes
+  // (dropped in a seat, swimming, on a ledge): one present at the end of lap 3 but not lap 1 read as ten geometries.
+  await game<void>(page, 'return g.warmWeapons()');
   mark('people warm');
   // Car styles load on first sight, and the police cruiser's (10 geometries, 6 textures) arrives with the first patrol, which
   // the crash can bring in any lap. Load them all before counting so a late patrol isn't read as a leak.

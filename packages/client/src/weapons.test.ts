@@ -178,3 +178,20 @@ describe('carbine model', () => {
     expect(model.children).toEqual([body]);
   });
 });
+
+describe('weapon warm-up', () => {
+  it('holds every geometry a gun view holds, so drawing it once puts them all on the GPU', () => {
+    const weapons = new Weapons({ light: false });
+    const avatar = new THREE.Group();
+    weapons.pose(1, avatar, Weapon.Sidearm, 0, false, 1 / 60);
+    const geometries = (root: THREE.Object3D): Set<THREE.BufferGeometry> => {
+      const out = new Set<THREE.BufferGeometry>();
+      root.traverse((o) => { if ((o as THREE.Mesh).isMesh) out.add((o as THREE.Mesh).geometry); });
+      return out;
+    };
+    const view = geometries(avatar);
+    expect(view.size).toBeGreaterThan(5);
+    const warm = geometries(weapons.warmGroup());
+    for (const g of view) expect(warm.has(g)).toBe(true);
+  });
+});
