@@ -11,6 +11,7 @@ import { islaSewerDryAt, islaSewerFloor, isSewerGround, sewerParts, sinkSewer } 
 import { ISLA_LARGA } from './world/isla-larga';
 import { airportTowerStatics } from './world/airport-tower';
 import { FORT_MOAT, fortBastions, fortStatics } from './world/fort-boomer';
+import { fortProps } from './world/fort-furniture';
 import { hasTunnel, TUNNEL_CUTS, tunnelDryAt, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
 import { HIGHWAY_DECK, landPierColumns, PIER_COLUMN } from './world/isla-highway';
 import { CAYO_PILAR_NAME } from './world/cayo-pilar';
@@ -532,6 +533,8 @@ export class PhysicsWorld {
     if (layout.lands.some((l) => l.basin === FORT_MOAT)) {
       for (const b of fortStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: Math.sin(b.ry! / 2), z: 0, w: Math.cos(b.ry! / 2) }));
       for (const hull of fortBastions()) this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(hull))!);
+      // ...and its furniture: the casemates' guns, bunks, casks and crates, and the shot by every gun (world/fort-furniture.ts).
+      for (const { box: b } of fortProps()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: Math.sin(b.ry! / 2), z: 0, w: Math.cos(b.ry! / 2) }));
     }
     // ...and the ground service vehicles parked on its stand and apron (world/airport-ground-vehicles.ts).
     if (hasAirport(layout.lands)) for (const b of airportGroundVehicleStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));

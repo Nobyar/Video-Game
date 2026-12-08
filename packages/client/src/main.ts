@@ -1019,7 +1019,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     disposers.push(() => airfieldView.dispose());
   }
   // Fort Boomer on Boomer Key (shared world/fort-boomer.ts), where the layout has the island.
-  const fortView = layout.lands.some((l) => l.basin === FORT_MOAT) ? new FortView(profile.tier !== 'low', profile.drawDistance) : null;
+  const fortView = layout.lands.some((l) => l.basin === FORT_MOAT) ? new FortView(profile.tier !== 'low', profile.drawDistance, profile.furnitureRange) : null;
   if (fortView) {
     world.scene.add(fortView.group);
     disposers.push(() => fortView.dispose());
