@@ -325,16 +325,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     paint.push(g);
   };
   for (const road of layout.roads) {
-    const cross = layout.roads.filter((r) => r.axis !== road.axis).map((r) => [r.at - r.width / 2, r.at + r.width / 2] as const).sort((a, b) => a[0] - b[0]);
-    // Runs of road between intersections.
-    const runs: [number, number][] = [];
-    let from = road.from;
-    for (const [a, b] of cross) {
-      if (b <= road.from || a >= road.to) continue;
-      runs.push([from, Math.max(from, a)]);
-      from = Math.min(road.to, b);
-    }
-    runs.push([from, road.to]);
+    const runs = markingRuns(road, layout.roads);
     const half = road.width / 2;
     for (const [a0, a1] of runs) {
       if (a1 - a0 < 4) continue;
@@ -497,6 +488,27 @@ function cornerKerb(road: Road, side: -1 | 1, t0: number, dir: 1 | -1): THREE.Bu
     out.push(metreUvs(new THREE.BoxGeometry(GUTTER_WIDTH, 0.026, (CORNER_RADIUS + GUTTER_WIDTH) * step + 0.03).rotateY(-mid).translate(gx, 0.013, gz)));
   }
   return out;
+}
+
+/**
+ * The runs of a road between its intersections, where its lines are painted (zebra crossings at their inner ends).
+ * Only a road that really reaches this one makes an intersection: another island's road on the same line elsewhere
+ * would leave a gap in the lines and a crossing in the middle of the street. Exported for tests.
+ */
+export function markingRuns(road: Road, roads: readonly Road[]): [number, number][] {
+  const cross = roads
+    .filter((r) => r.axis !== road.axis && road.at >= r.from - road.width / 2 && road.at <= r.to + road.width / 2)
+    .map((r) => [r.at - r.width / 2, r.at + r.width / 2] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const runs: [number, number][] = [];
+  let from = road.from;
+  for (const [a, b] of cross) {
+    if (b <= road.from || a >= road.to) continue;
+    runs.push([from, Math.max(from, a)]);
+    from = Math.min(road.to, b);
+  }
+  runs.push([from, road.to]);
+  return runs;
 }
 
 /** Asphalt filling each rounded corner, between the square corner the roads leave and the kerb's curve. */
