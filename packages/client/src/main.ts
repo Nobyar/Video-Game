@@ -186,7 +186,7 @@ import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
-import { CLUB_CAST, GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
+import { CLUB_CAST, framesDrawn, GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
 import { HeliView } from './heli-view';
 import { AircraftPanel, type AircraftKind } from './aircraft-controls';
@@ -3835,6 +3835,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     warmSea: () => warmSea(),
     /** Loads the cash truck guards' bodies onto the GPU (done when the first truck sets out; the soak does it up front). */
     warmGuards: () => warmGuards(),
+    /** Draws every weapon model once far under the world, so the first gun view drawn adds nothing to the GPU (the soak). */
+    async warmWeapons(): Promise<void> {
+      const g = weapons.warmGroup();
+      g.position.y = -1000;
+      g.traverse((o) => { o.frustumCulled = false; });
+      world.scene.add(g);
+      try {
+        await shaderBuilds.hurry(() => framesDrawn(renderer, 2));
+      } finally {
+        world.scene.remove(g);
+        releaseClone(g);
+      }
+    },
     /**
      * Loads Club Lucero's bodies onto the GPU. Its queue and staff stand on the street in bodies outside the street cast
      * (and outside a lower tier's cast), so a walker who first passed the club in a later soak lap read as 3 geometries
