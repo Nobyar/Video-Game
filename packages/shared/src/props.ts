@@ -482,6 +482,14 @@ const SETBACK: Partial<Record<PropKind, number>> = { [PropKind.Bin]: 0.75, [Prop
  * the curb from it (away from the palms halfway between lamps), picked by a seeded roll so every layout gets the
  * same street. Kept off roads, bridges, intersections, building fronts and the water's edge.
  */
+/** The index of a curb lamp's own road: on its curb and along its length (another island's road can share the line). */
+export function lampRoad(layout: BlockLayout, lamp: { x: number; z: number }): number {
+  return layout.roads.findIndex((r) => {
+    const [across, along] = r.axis === 'ns' ? [lamp.x - r.at, lamp.z] : [lamp.z - r.at, lamp.x];
+    return Math.abs(Math.abs(across) - r.width / 2 - 0.6) < 0.01 && along >= r.from - 1 && along <= r.to + 1;
+  });
+}
+
 export function streetFurniture(layout: BlockLayout): { kind: PropKind; x: number; z: number; yaw: number }[] {
   const out: { kind: PropKind; x: number; z: number; yaw: number }[] = [];
   const rng = createRng(0x57ee7);
@@ -505,7 +513,7 @@ export function streetFurniture(layout: BlockLayout): { kind: PropKind; x: numbe
     // The lamp's frame: `along` the curb, `back` away from the road (the arm reaches the other way).
     const [ax, az] = [Math.cos(lamp.yaw), -Math.sin(lamp.yaw)];
     const [bx, bz] = [Math.sin(lamp.yaw), Math.cos(lamp.yaw)];
-    const own = layout.roads.findIndex((r) => (r.axis === 'ns' ? Math.abs(Math.abs(lamp.x - r.at) - r.width / 2 - 0.6) < 0.01 : Math.abs(Math.abs(lamp.z - r.at) - r.width / 2 - 0.6) < 0.01));
+    const own = lampRoad(layout, lamp);
     const back = SETBACK[kind]! - 0.6;
     const at = (s: number, b: number) => ({ x: lamp.x + ax * s + bx * b, z: lamp.z + az * s + bz * b });
     const c = at(5 * side, back);
