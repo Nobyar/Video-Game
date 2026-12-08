@@ -262,7 +262,10 @@ const LAMP_SPACING = 20;
 export function curbLamps(roads: Road[], buildings: Footprint[]): Pose[] {
   const lamps: Pose[] = [];
   for (const road of roads) {
-    const crossings = roads.filter((r) => r.axis !== road.axis).map((r) => [r.at - r.width / 2 - 2, r.at + r.width / 2 + 2] as const);
+    // Only roads that reach this one (another island's road can sit on the same line far off).
+    const crossings = roads
+      .filter((r) => r.axis !== road.axis && road.at >= r.from - road.width / 2 && road.at <= r.to + road.width / 2)
+      .map((r) => [r.at - r.width / 2 - 2, r.at + r.width / 2 + 2] as const);
     for (const side of [-1, 1]) {
       const offset = road.at + side * (road.width / 2 + 0.6);
       // Not inside a cul-de-sac's turning circle.
