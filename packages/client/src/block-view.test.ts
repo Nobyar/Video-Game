@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY_WITH_BASE, PRIVATE_ISLAND_LANDS } from '@game/shared';
-import { buildStreets } from './block-view';
+import { CITY_WITH_BASE, PRIVATE_ISLAND_LANDS, type Road } from '@game/shared';
+import { buildStreets, markingRuns } from './block-view';
 
 const mat = () => new THREE.MeshStandardNodeMaterial();
 const materials = () => ({ asphalt: mat(), sidewalk: mat(), concrete: mat(), sand: mat(), grass: mat() });
@@ -19,5 +19,28 @@ describe('buildStreets', () => {
     expect(without.offshore.children).toHaveLength(0);
     streets.dispose();
     without.dispose();
+  });
+});
+
+describe('road markings', () => {
+  it('break for a road that crosses, not for one on the same line on another island', () => {
+    const avenue: Road = { axis: 'ns', at: 0, width: 10, from: -100, to: 100 };
+    const street: Road = { axis: 'ew', at: -40, width: 10, from: -60, to: 60 };
+    const islandStreet: Road = { axis: 'ew', at: 40, width: 10, from: 300, to: 600 };
+    expect(markingRuns(avenue, [avenue, street, islandStreet])).toEqual([[-100, -45], [-35, 100]]);
+  });
+
+  it('paint no crossings in the middle of the bay\'s streets', () => {
+    // Every run's inner end (a zebra crossing) is at a road that reaches this one.
+    const roads = CITY_WITH_BASE.roads;
+    for (const road of roads) {
+      for (const [a0, a1] of markingRuns(road, roads)) {
+        for (const end of [a0, a1]) {
+          if (end <= road.from || end >= road.to) continue;
+          const crossed = roads.some((r) => r.axis !== road.axis && Math.abs(Math.abs(end - r.at) - r.width / 2) < 0.01 && road.at >= r.from - road.width / 2 && road.at <= r.to + road.width / 2);
+          expect(crossed, `${road.axis} road at ${road.at}: a crossing at ${end}`).toBe(true);
+        }
+      }
+    }
   });
 });
