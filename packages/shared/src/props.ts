@@ -17,7 +17,7 @@ import { LUCERO_IN, LUCERO_LOOSE } from './world/club-interior';
 import { LUCERO } from './world/club-lucero';
 import { PALMA_QUAY } from './world/resort';
 import { BANK_BUILDING_ID } from './bank/geometry';
-import { bankSitesIn } from './bank/sites';
+import { bankDoorOf, bankSitesIn } from './bank/sites';
 import { BANK_LAYOUT } from './bank/building';
 import { ISLA_BEACH_SETS } from './world/isla-beach';
 import { ISLA_LARGA } from './world/isla-larga';
@@ -494,6 +494,8 @@ export function streetFurniture(layout: BlockLayout): { kind: PropKind; x: numbe
   const out: { kind: PropKind; x: number; z: number; yaw: number }[] = [];
   const rng = createRng(0x57ee7);
   const bridges = bridgesOf(layout.lands);
+  // Never in front of a bank's doors, where robbers and customers walk in.
+  const doors = bankSitesIn(layout.buildings).map(bankDoorOf);
   // Clear of the roadway (and well back from any crossing road, where the signals and crosswalks are).
   const clear = (x: number, z: number, reach: number, own: number): boolean => {
     for (const [i, r] of layout.roads.entries()) {
@@ -503,6 +505,7 @@ export function streetFurniture(layout: BlockLayout): { kind: PropKind; x: numbe
     }
     // No street furniture on the military island: the base is dressed by its own module.
     if (!onLand(layout, x, z, 1) || bridges.some((b) => overBridge(b, x, z)) || onBase(x, z)) return false;
+    if (doors.some((d) => Math.hypot(x - d.x, z - d.z) < d.radius + reach)) return false;
     return !layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + reach && Math.abs(z - b.z) < b.d / 2 + reach);
   };
   layout.lamps.forEach((lamp) => {
