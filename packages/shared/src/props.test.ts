@@ -19,7 +19,7 @@ import { BEACH_SETS } from './leisure/beach';
 import { CLUB_DECK, CLUB_LOOSE } from './leisure/beach-club';
 import { bridgeSurface, bridgesOf } from './bridge';
 import { palmTrees, signalPoses } from './world/trees';
-import { knockableProps, knockDamage, looseSeats, isSeatKind, streetLamps, knockPush, propColliders, STREET_MODEL, streetFurniture, PROP_KINDS, PROP_MAX_LAUNCH, PropField, PropKind, propGround, simulateKnock, simulateTumble, tumbleLength, tumblePose, type KnockableProp, type PropPose } from './props';
+import { knockableProps, knockDamage, looseSeats, isSeatKind, streetLamps, knockPush, propColliders, STREET_MODEL, streetFurniture, lampRoad, PROP_KINDS, PROP_MAX_LAUNCH, PropField, PropKind, propGround, simulateKnock, simulateTumble, tumbleLength, tumblePose, type KnockableProp, type PropPose } from './props';
 
 beforeAll(() => initPhysics());
 
@@ -792,6 +792,19 @@ describe('loose chairs and stools', () => {
       let seq = 0;
       for (let i = 0; i < 150 && sim.props.isStanding(prop.id); i++) sim.applyInput(1, { seq: ++seq, moveX: 0, moveZ: -1, yaw: -Math.PI / 2, buttons: Buttons.Sprint }, TICK_DT);
       expect(sim.props.isStanding(prop.id), `kind ${kind}`).toBe(false);
+    }
+  });
+});
+
+describe('street furniture', () => {
+  it("finds each lamp's own road, not another island's on the same line", () => {
+    for (const lamp of CITY_WITH_BASE.lamps) {
+      const i = lampRoad(CITY_WITH_BASE, lamp);
+      if (i < 0) continue;
+      const r = CITY_WITH_BASE.roads[i]!;
+      const along = r.axis === 'ns' ? lamp.z : lamp.x;
+      expect(along).toBeGreaterThanOrEqual(r.from - 1);
+      expect(along).toBeLessThanOrEqual(r.to + 1);
     }
   });
 });
