@@ -51,7 +51,7 @@ export class TouchState {
   /** True while flying an aircraft (and whether it's the jet, and whether it has a gun); set by the game each frame. */
   flying = false;
   jet = false;
-  /** Flying a jet that can't hover (the private jet): no nozzle button. */
+  /** Flying a jet that can't hover (the private jet, an airliner): no nozzle button. */
   noHover = false;
   gun = false;
   /** True while driving with a sidearm to shoot out of the window: FIRE shows, and holding it aims and shoots. Set by the game each frame. */

@@ -11,11 +11,13 @@ import { seatCount, seatName } from './seats';
 import { BASE_AIRCRAFT, CITY_WITH_BASE } from './world/military';
 import { AIRPORT_RUNWAY } from './world/isla-larga';
 import { JET_STANDS, PRIVATE_JETS } from './world/private-aviation';
+import { HANGAR_AIRLINERS } from './world/airport-hangars';
 import { PRIVATE_JET_SHAPE, privateJetHull } from './private-jet';
 
 beforeAll(() => initPhysics());
 
-const FIRST_JET = AIRCRAFT_ID_BASE + BASE_AIRCRAFT.length;
+// The jets come after the base's aircraft and the airliners in the hangars (CITY_WITH_BASE.aircraft).
+const FIRST_JET = AIRCRAFT_ID_BASE + BASE_AIRCRAFT.length + HANGAR_AIRLINERS.length;
 type Sample = Omit<InputCommand, 'seq'>;
 const fly = (yaw: number, o: Partial<Sample> = {}): Sample => ({ moveX: 0, moveZ: 0, yaw, pitch: 0, buttons: 0, ...o });
 

@@ -26,7 +26,7 @@ export interface LayoutState {
   driving: boolean;
   flying: boolean;
   jet: boolean;
-  /** A jet with no hover (the private jet): its nozzle button is left off. Optional, false when left out. */
+  /** A jet with no hover (the private jet, an airliner): its nozzle button is left off. Optional, false when left out. */
   noHover?: boolean;
   /** The aircraft has a gun or a launcher. */
   gun: boolean;

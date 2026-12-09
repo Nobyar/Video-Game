@@ -10,6 +10,7 @@ import { RocketKind } from './rockets';
 import { flareLoad } from './flares';
 import { APACHE_HULL, BLACK_HAWK_HULL, F35B_HULL } from './aircraft-hulls';
 import { privateJetHull } from './private-jet';
+import { AIRLINER_TYPES, airlinerHull, type AirlinerType } from './airliner';
 
 /**
  * Military aircraft flown by players (the military rooms' base): an AH-64 Apache attack helicopter, a UH-60 Black
@@ -228,11 +229,50 @@ export const PRIVATE_JET: AircraftSpec = {
   wing: { stall: 40, rotate: 48, thrust: 10, maxG: 3.5, rollRate: 1.3 },
 };
 
+/**
+ * An airliner (airliner.ts): two pilots and seven aboard, no hover, no weapons, no flares. Heavy and slow to answer:
+ * the jets rotate at 56 to 58 m/s after about 250 m of runway (the airport's is 540 m), the turboprop at 42; they top
+ * out at 85 to 115 m/s (kept to the bay's size like the others), pull at most 2.5 to 2.8 g and roll gently. Each taxis
+ * out of its hangar and down the apron to the runway.
+ */
+function airlinerSpec(t: AirlinerType): AircraftSpec {
+  const s = t.shape;
+  return {
+    kind: 'jet',
+    name: t.name,
+    halfWidth: s.radius,
+    halfHeight: s.radius,
+    halfLength: -s.noseZ,
+    centre: s.axisY,
+    hull: airlinerHull(s),
+    mass: t.mass,
+    rotorRadius: 0,
+    rotorY: 0,
+    maxSpeed: t.maxSpeed,
+    climb: 5,
+    descend: 5,
+    maxPitch: 0.08,
+    maxRoll: 0.12,
+    tiltRate: 0.4,
+    yawRate: 0.4,
+    toughness: 1,
+    boardRange: 3,
+    exitSide: t.exitSide,
+    eye: t.eye,
+    safeLanding: 3.5,
+    wing: t.wing,
+  };
+}
+
+/** Each airliner's spec, by its vehicle model. */
+export const AIRLINER_SPECS: Record<number, AircraftSpec> = Object.fromEntries(AIRLINER_TYPES.map((t) => [t.model, airlinerSpec(t)]));
+
 const AIRCRAFT: Record<number, AircraftSpec> = {
   [VehicleModel.Apache]: APACHE,
   [VehicleModel.BlackHawk]: BLACK_HAWK,
   [VehicleModel.F35B]: F35B,
   [VehicleModel.PrivateJet]: PRIVATE_JET,
+  ...AIRLINER_SPECS,
 };
 
 export const isAircraft = (v: Pick<VehicleState, 'model'>): boolean => !!v.model && v.model in AIRCRAFT;

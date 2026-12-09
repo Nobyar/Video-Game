@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, PRIVATE_JET_SHAPE, VehicleModel, type VehicleSnapshot } from '@game/shared';
+import { AIRLINER_TYPES, aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, PRIVATE_JET_SHAPE, VehicleModel, type AirlinerType, type VehicleSnapshot } from '@game/shared';
+import { buildAirliner, propHub } from './airliner-model';
 import type { AssetLibrary } from './assets';
 import { gearPhase, labelTriangles, slideTriangles, STRIPPED, type BoxCut, type RotorCut } from './airframe-cut';
 import { toFloat } from './heli-view';
@@ -11,7 +12,7 @@ import { buildPrivateJet, MAIN_BAY, NOSE_BAY, privateJetLivery } from './private
 /** How to cut and animate one airframe. Positions are the built model's metres: nose on -Z, wheels at y = 0. */
 interface Airframe {
   asset: string;
-  /** A model built in code instead of the asset (the private jet): its own geometries and materials, freed once cut. */
+  /** A model built in code instead of the asset (the private jet, the airliners): its own geometries and materials, freed once cut. */
   build?: () => THREE.Object3D;
   /** Where the main wheels touch (built-model metres along z): a jet rotates nose up about them, not about its middle. */
   mainGearZ?: number;
@@ -146,7 +147,42 @@ export const AIRFRAMES: Record<number, Airframe> = {
       { cut: { min: [-3.6, 1.0, 3.2], max: [3.6, 5, 8.2] } },
     ],
   },
+  ...Object.fromEntries(AIRLINER_TYPES.map((t) => [t.model, airlinerFrame(t)])),
 };
+
+/**
+ * An airliner's airframe, from its shared shape: built in code (airliner-model.ts), rotating on its main gear, the
+ * nose leg and both main legs folding up, a turboprop's propellers spinning, and the tail (with any engines on it)
+ * and both wings (with any engines under them) breaking off when it goes up.
+ */
+export function airlinerFrame(t: AirlinerType): Airframe {
+  const s = t.shape;
+  const G = s.gear;
+  const leg = (x: number, z: number, top: number): { cuts: BoxCut[] } => ({
+    cuts: [{ min: [x - 0.55, -0.01, z - G.wheel - 0.12], max: [x + 0.55, top + 0.02, z + G.wheel + 0.12] }],
+  });
+  const W = s.wing;
+  const aft = Math.min(s.fin.z0, ...s.engines.filter((e) => e.mount !== 'wing').map((e) => e.z0)) - 0.3;
+  const props = s.engines.filter((e) => e.prop);
+  const wingBox = (side: number): Breakup => {
+    const [a, b] = [side * (s.radius + 0.2), side * (W.span + 1)];
+    return { rotors: props.flatMap((e, k) => (Math.sign(e.x) === side ? [k] : [])), cut: { min: [Math.min(a, b), -0.1, W.z0 - 6], max: [Math.max(a, b), W.y + W.dihedral + 3, W.z0 + W.sweep + W.tipChord + 0.5] } };
+  };
+  return {
+    asset: `airliner-${t.model}`,
+    build: () => buildAirliner(t),
+    mainGearZ: G.mainZ,
+    rotors: props.map((e) => ({ cut: { hub: propHub(e), axis: 'z', radius: e.prop! + 0.15, band: 0.3 }, rev: 20 })),
+    gear: [leg(0, G.noseZ, G.noseBay), leg(-G.mainX, G.mainZ, G.mainBay), leg(G.mainX, G.mainZ, G.mainBay)],
+    doors: [],
+    // The tail first, so engines on it go with it rather than with a wing whose box reaches back that far.
+    breakup: [
+      { cut: { min: [-(s.tailplane.span + 1), -0.1, aft], max: [s.tailplane.span + 1, s.fin.top + 1, s.tailZ + 2] } },
+      wingBox(-1),
+      wingBox(1),
+    ],
+  };
+}
 
 const MODEL_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
 const MODEL_TURN = new THREE.Quaternion();
@@ -268,7 +304,7 @@ export class AircraftView {
   private drawn = new Map<number, Drawn>();
   private built = new Map<number, Built>();
   private loading = new Set<number>();
-  /** Materials of the models built in code (the private jet's), ours to free. */
+  /** Materials of the models built in code (the private jet's, the airliners'), ours to free. */
   private owned = new Set<THREE.Material>();
   private placeholderGeo = new THREE.BoxGeometry(3, 2.6, 14).translate(0, 1.9, 0);
   private discGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
@@ -882,7 +918,10 @@ export class AircraftView {
     this.charred.clear();
     for (const g of this.glass.values()) g.dispose();
     this.glass.clear();
-    for (const m of this.owned) m.dispose();
+    for (const m of this.owned) {
+      (m as THREE.MeshStandardNodeMaterial).map?.dispose();
+      m.dispose();
+    }
     this.owned.clear();
     for (const m of this.liveries.values()) m.dispose();
     this.liveries.clear();
