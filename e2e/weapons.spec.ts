@@ -1,4 +1,9 @@
-import { expect, test, type Page } from './fixtures';
+import { expect as baseExpect, test, type Page } from './fixtures';
+
+// Every check here waits on the server: a pick-up, a weapon switch or a hit has to reach it and come back in a snapshot,
+// and two software-rendered pages on a busy runner draw a frame a second or slower. The default 5 s isn't always enough
+// for that round trip (#118's run: the switch to the bat timed out at 5 s), so wait up to 30 s, as bar.spec does.
+const expect = baseExpect.configure({ timeout: 30_000 });
 
 interface GameDebug {
   playerId: number;
