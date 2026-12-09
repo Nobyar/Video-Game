@@ -32,6 +32,7 @@ import { FORT_ISLAND, FORT_NAME } from './fort-island';
 import { FORT_CENTRE } from './fort-boomer';
 import { CAYO_PILAR, PILAR_MIDDLE, PILAR_ST_SOUTH } from './cayo-pilar';
 import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from './private-island';
+import { PILAR_PARK_NAME, PILAR_PLAZA } from './pilar-park';
 import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -191,6 +192,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === ISLA_LARGA.name)) out.push({ id: 'isla-storm-drain', kind: PoiKind.Park, name: ISLA_SEWER_NAME, note: 'tunnel mouth by the highway landing; the sewer runs under the shore avenue', x: (SEWER_CUT.west + SEWER_CUT.east) / 2, z: (SEWER_CUT.north + SEWER_CUT.south) / 2 });
   // Cayo Pilar (cayo-pilar.ts): the island under the highway half way across, reached down its ramps.
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'cayo-pilar', kind: PoiKind.Town, name: CAYO_PILAR.name, note: 'under the highway, half way to Isla Larga', x: PILAR_MIDDLE - 33, z: PILAR_ST_SOUTH - 25 });
+  // Parque Pilar (pilar-park.ts): the bayfront park on Cayo Pilar's north shore, marked at its fountain.
+  if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'parque-pilar', kind: PoiKind.Park, name: PILAR_PARK_NAME, note: 'bayfront park with an obelisk, on the north shore', x: PILAR_PLAZA.x, z: PILAR_PLAZA.z });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
   // Cayo Sereno (private-island.ts): the private resort island off the reef wall, no bridge.
