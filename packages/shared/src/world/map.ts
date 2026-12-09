@@ -30,10 +30,11 @@ import { ISLA_SEWER_NAME, SEWER_CUT } from './isla-sewer';
 import { ISLA_MARINA_LANDS, ISLA_MARINA_NAME, ISLA_MARINA_SPINE } from './isla-marina';
 import { FORT_ISLAND, FORT_NAME } from './fort-island';
 import { FORT_CENTRE } from './fort-boomer';
-import { CAYO_PILAR, PILAR_MIDDLE, PILAR_ST_SOUTH } from './cayo-pilar';
+import { CAYO_PILAR, PILAR_CANALS, PILAR_MIDDLE, PILAR_ST_SOUTH } from './cayo-pilar';
 import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from './private-island';
 import { PILAR_PARK_NAME, PILAR_PLAZA } from './pilar-park';
 import { PILAR_POLICE_NAME, POLICE_LOBBY, POLICE_STATION } from './pilar-police';
+import { PILAR_CANALS_NAME } from './pilar-canals';
 import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -198,6 +199,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'parque-pilar', kind: PoiKind.Park, name: PILAR_PARK_NAME, note: 'bayfront park with an obelisk, on the north shore', x: PILAR_PLAZA.x, z: PILAR_PLAZA.z });
   // Cayo Pilar's police station (pilar-police.ts), marked at its lobby: the cruisers in its yard can be taken.
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'pilar-police', kind: PoiKind.Police, name: PILAR_POLICE_NAME, note: 'police station; cruisers parked in the yard', x: POLICE_LOBBY.x, z: POLICE_STATION.north });
+  // ...and its canal quarter (pilar-canals.ts), marked on the middle islet's villa.
+  if (lands.some((l) => l.canals)) out.push({ id: 'los-canales', kind: PoiKind.Town, name: PILAR_CANALS_NAME, note: 'canal-side villas and footbridges', x: (PILAR_CANALS.islets[0]!.west + PILAR_CANALS.islets[0]!.east) / 2, z: (PILAR_CANALS.islets[0]!.north + PILAR_CANALS.islets[0]!.south) / 2 });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
   // Cayo Sereno (private-island.ts): the private resort island off the reef wall, no bridge.

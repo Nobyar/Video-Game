@@ -86,6 +86,7 @@ import { PilarCampView } from './pilar-camp-view';
 import { PilarParkView } from './pilar-park-view';
 import { PilarPoliceView } from './pilar-police-view';
 import { PilarCanalsView } from './pilar-canals-view';
+import { PilarVillasView } from './pilar-villas-view';
 import { BuildingLaddersView } from './building-ladders-view';
 import { IslaHomesView } from './isla-homes-view';
 import { IslaBusinessesView } from './isla-businesses-view';
@@ -1023,6 +1024,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (pilarCanals) {
     world.scene.add(pilarCanals.group);
     disposers.push(() => pilarCanals.dispose());
+  }
+  // ...and the villas round them (shared world/pilar-villas.ts).
+  const pilarVillas = pilarCanals ? new PilarVillasView(profile.tier !== 'low', profile.drawDistance, haveAssets ? assets : null, profile.tier === 'high' ? 0 : 1) : null;
+  if (pilarVillas) {
+    world.scene.add(pilarVillas.group);
+    disposers.push(() => pilarVillas.dispose());
   }
   // ...and its control tower (shared world/airport-tower.ts).
   const towerView = hasAirport(layout.lands) ? new AirportTowerView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -6422,6 +6429,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     pilarPark?.update(camera.position);
     pilarPolice?.update(camera.position);
     pilarCanals?.update(camera.position);
+    pilarVillas?.update(camera.position);
     laddersView?.update(camera.position);
     towerView?.update(camera.position);
     fortView?.update(camera.position, frameDt);
