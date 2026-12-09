@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { BAGGAGE_TRUCK_SEATS, BLACK_HAWK_COPILOT, BUS_FLOOR, BUS_SEATS, carSeatHip, HUMVEE_REAR_ROW, seatPoint, SUB_DOME, SUB_PILOT_FLOOR, SUB_PILOT_HIP, SUB_PILOT_TOES, VehicleModel } from '@game/shared';
+import { AIRLINER_TYPES, airlinerType, BAGGAGE_TRUCK_SEATS, BLACK_HAWK_COPILOT, BUS_FLOOR, BUS_SEATS, carSeatHip, HUMVEE_REAR_ROW, seatPoint, SUB_DOME, SUB_PILOT_FLOOR, SUB_PILOT_HIP, SUB_PILOT_TOES, VehicleModel } from '@game/shared';
 import { reach, riderRig } from './ride-pose';
 import { aimBone, fitToRoof, leanSpine, seatedAnkle, type DriverFit } from './seated-pose';
 
@@ -116,10 +116,21 @@ export function boatSeat(model: number | undefined, police = false, seat = 0): S
 const AIRCRAFT_SEATS: Record<number, Seat> = {
   [VehicleModel.F35B]: { kind: SeatKind.Wheel, hip: v3(0, 2.14, -4.32), grip: v3(0, 2.25, -4.65), spread: 0, tilt: 0, hands: { left: v3(-0.27, 2.3, -4.5), right: v3(0.23, 2.22, -4.68) } },
   [VehicleModel.Apache]: { kind: SeatKind.Wheel, hip: v3(0, 1.85, -3.1), grip: v3(0, 1.95, -3.5), spread: 0, tilt: 0, hands: { left: v3(-0.3, 1.88, -3.28), right: v3(0.04, 1.98, -3.52) } },
+  // Each airliner's captain, in the left-hand seat on its flight deck, hands on the yoke.
+  ...Object.fromEntries(
+    AIRLINER_TYPES.map(({ model, shape: s }) => [
+      model,
+      { kind: SeatKind.Wheel, hip: v3(-0.55, s.axisY - 0.35, s.deckZ), grip: v3(-0.55, s.axisY - 0.05, s.deckZ - 0.55), spread: 0.16, tilt: 0.3 },
+    ]),
+  ),
 };
 
-/** The roof over each aircraft seat (the canopy's inside), for scaling a tall body to fit. */
-export const AIRCRAFT_ROOF: Record<number, number> = { [VehicleModel.F35B]: 3.06, [VehicleModel.Apache]: 3.1 };
+/** The roof over each aircraft seat (the canopy's inside, an airliner's cabin ceiling), for scaling a tall body to fit. */
+export const AIRCRAFT_ROOF: Record<number, number> = {
+  [VehicleModel.F35B]: 3.06,
+  [VehicleModel.Apache]: 3.1,
+  ...Object.fromEntries(AIRLINER_TYPES.map(({ model, shape: s }) => [model, s.axisY + s.radius * 0.75])),
+};
 
 /** The pilot's seat in an aircraft model, or null when the model has its own pilots (or none to show). */
 export function pilotSeat(model: number | undefined): Seat | null {
@@ -129,12 +140,19 @@ export function pilotSeat(model: number | undefined): Seat | null {
 /** The Black Hawk's cabin ceiling (m, model frame), for scaling a tall passenger to fit under it. */
 export const BLACK_HAWK_CABIN_ROOF = 2.45;
 
+/** The cabin ceiling over an aircraft's passengers (model frame): an airliner's own, else the Black Hawk's. */
+export function cabinRoof(model: number | undefined): number {
+  return AIRCRAFT_ROOF[airlinerType(model) ? model! : -1] ?? BLACK_HAWK_CABIN_ROOF;
+}
+
 /**
- * Whether whoever sits in `seat` of an aircraft is drawn: a pilot where the model has room for one (pilotSeat), and
- * in the Black Hawk everyone in its open cabin (door gunners and the rear bench), not its built-in pilot and co-pilot.
+ * Whether whoever sits in `seat` of an aircraft is drawn: a pilot where the model has room for one (pilotSeat), everyone
+ * aboard an airliner, and in the Black Hawk everyone in its open cabin (door gunners and the rear bench), not its built-in pilot and co-pilot.
  */
 export function aircraftSeatShown(model: number | undefined, seat = 0): boolean {
   if (model === VehicleModel.BlackHawk) return seat > 0 && seat !== BLACK_HAWK_COPILOT;
+  // An airliner's captain at the controls and everyone else in their seats: the cabin windows show them.
+  if (airlinerType(model)) return true;
   return !seat && !!pilotSeat(model);
 }
 
