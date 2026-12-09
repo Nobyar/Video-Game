@@ -269,8 +269,13 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   // inside the moat (the berm and the parade ground) is drawn here with the rest, under the walls. Isla Larga's grass is
   // open over its storm drain's cut (shared world/isla-sewer.ts), which isla-sewer-view.ts draws.
   const sewerHole = (): [number, number][] => [[SEWER_CUT.west, SEWER_CUT.north], [SEWER_CUT.east, SEWER_CUT.north], [SEWER_CUT.east, SEWER_CUT.south], [SEWER_CUT.west, SEWER_CUT.south]];
-  const isleGround = isles.map((l) => isleParts(l, [...(l.basin ? [basinPolygon(l.basin, l.basin.outer)] : []), ...(l.name === ISLA_LARGA.name ? [sewerHole()] : [])]));
-  const ringed = isles.flatMap((l) => (l.basin ? [flatPolygon(basinInner(l.basin), 0.015)] : []));
+  // Canals cut into an isle (Cayo Pilar's) leave a hole round all of them for pilar-canals-view.ts's walls and water; the
+  // islets they ring are drawn back here.
+  const isleGround = isles.map((l) => isleParts(l, [...(l.basin ? [basinPolygon(l.basin, l.basin.outer)] : []), ...(l.canals ? [l.canals.outline.map(([x, z]) => [x, z] as [number, number])] : []), ...(l.name === ISLA_LARGA.name ? [sewerHole()] : [])]));
+  const ringed = isles.flatMap((l) => [
+    ...(l.basin ? [flatPolygon(basinInner(l.basin), 0.015)] : []),
+    ...(l.canals?.islets ?? []).map((r) => flatPolygon([[r.west, r.north], [r.east, r.north], [r.east, r.south], [r.west, r.south]], 0.015)),
+  ]);
   const shore = sands.length || isles.length ? shoreMaterial(materials.sand) : null;
   if (shore) add([...sandParts(layout.lands), ...isleGround.flatMap((g) => g.sand)], shore, 'sand');
   const wild = [...isleGround.flatMap((g) => g.grass), ...ringed, ...(airport ? cutOut(airportGrass(), cuts).map(([w, e, n, so]) => rect(w, e, n, so, 0.01)) : [])];

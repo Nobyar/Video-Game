@@ -3,7 +3,8 @@ import { TERRACE_PIT, TERRACE_POOL, TERRACE_POOL_FLOORS, terracePoolFloor } from
 import { MARE_PIT, MARE_POOL, MARE_POOL_FLOORS, marePoolFloor } from './estates/palazzo-mare';
 import { CASA_PIT, CASA_POOL_FLOORS, CASA_POOL_SURFACE, casaPoolFloor } from './estates/casa-luma';
 import { CLUB_PIT, CLUB_POOL_FLOORS, CLUB_POOL_SURFACE, clubPoolFloor, type Pit } from './leisure/beach-club';
-import { basinBox, basinGround } from './world/block';
+import { basinBox, basinGround, canalGround } from './world/block';
+import { PILAR_CANALS } from './world/cayo-pilar';
 import { FORT_MOAT } from './world/fort-boomer';
 
 /**
@@ -34,6 +35,20 @@ export const SWIM_POOLS: readonly SwimPool[] = [
     wet: (x, z) => (basinGround(FORT_MOAT, x, z) ?? 0) < FORT_MOAT.surface,
     surface: FORT_MOAT.surface,
     floor: (x, z) => basinGround(FORT_MOAT, x, z) ?? FORT_MOAT.floor,
+    floors: [],
+  },
+  // Cayo Pilar's canals (world/cayo-pilar.ts): the floor is the island's own ground, its slipways rising to the banks.
+  {
+    pit: {
+      west: Math.min(...PILAR_CANALS.rects.map((r) => r.west)),
+      east: Math.max(...PILAR_CANALS.rects.map((r) => r.east)),
+      north: Math.min(...PILAR_CANALS.rects.map((r) => r.north)),
+      south: Math.max(...PILAR_CANALS.rects.map((r) => r.south)),
+      floor: PILAR_CANALS.floor,
+    },
+    wet: (x, z) => (canalGround(PILAR_CANALS, x, z) ?? 0) < PILAR_CANALS.surface,
+    surface: PILAR_CANALS.surface,
+    floor: (x, z) => canalGround(PILAR_CANALS, x, z) ?? PILAR_CANALS.floor,
     floors: [],
   },
 ];

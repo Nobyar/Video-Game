@@ -102,6 +102,8 @@ export interface Land extends Bounds {
   piled?: boolean;
   /** Water let into an isle's ground: Fort Boomer's moat (basinGround). */
   basin?: Basin;
+  /** Canals cut into an isle's ground: Cayo Pilar's (canalGround). */
+  canals?: Canals;
   /** Seen through the water with a shelf of its own, not merged with a land it touches (the Mudshark portal island). */
   ownShelf?: boolean;
 }
@@ -131,6 +133,46 @@ export interface Basin {
    * world x/z, which must lie inside the outer edge. `inner` is then the least apothem it reaches.
    */
   scarp?: readonly (readonly [number, number])[];
+}
+
+/**
+ * Straight canals cut into an isle's ground (Cayo Pilar's, pilar-canals.ts): rectangles of water between vertical
+ * seawalls, held at `surface` by their own water (pools.ts), over a flat floor. Rectangles may meet edge to edge (a
+ * junction). Their edges lie on the isle's heightfield grid (viaduct-physics.ts isleField), so the field's slope down
+ * from the bank to the floor is all inside the canal, under the water, and none of the bank dips.
+ */
+export interface Canals {
+  rects: readonly CanalRect[];
+  surface: number;
+  floor: number;
+  /** The rectangles' union's outer edge, a simple polygon (the ground is cut away inside it, then the islets drawn back). */
+  outline: readonly (readonly [number, number])[];
+  /** Ground the canals ring all round, inside the outline. */
+  islets: readonly Bounds[];
+}
+
+/** A canal's rectangle, and the slipways at its ends: the floor rising `length` metres to the bank's level at that side. */
+export interface CanalRect extends Bounds {
+  ramps?: readonly { side: 'n' | 's' | 'e' | 'w'; length: number }[];
+}
+
+/** The canal floor's height at (x, z), or undefined outside every canal (or on its edge). */
+export function canalGround(c: Canals, x: number, z: number): number | undefined {
+  for (const r of c.rects) {
+    if (!(x > r.west && x < r.east && z > r.north && z < r.south)) continue;
+    let y = c.floor;
+    for (const ramp of r.ramps ?? []) {
+      const d = ramp.side === 'w' ? x - r.west : ramp.side === 'e' ? r.east - x : ramp.side === 'n' ? z - r.north : r.south - z;
+      if (d < ramp.length) y = Math.max(y, c.floor * (d / ramp.length));
+    }
+    return y;
+  }
+  return undefined;
+}
+
+/** An isle's own ground at (x, z) where water is cut into it (a moat's banks and floor, a canal's floor), else undefined. */
+export function cutGround(l: Land, x: number, z: number): number | undefined {
+  return (l.basin && basinGround(l.basin, x, z)) ?? (l.canals && canalGround(l.canals, x, z)) ?? undefined;
 }
 
 /** How far (x, z) lies out from a basin's centre, measured square to its sides (an apothem for a point on an edge). */
