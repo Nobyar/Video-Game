@@ -300,13 +300,15 @@ async function heapWithoutPeople(page: Page, cdp: CDPSession): Promise<number> {
  * to be in view at a reading moved the counts by a body or two (3 geometries and 3 textures each); people come and go
  * all through the laps, so a body that isn't freed still shows.
  */
-async function gpuWithoutPeople(page: Page): Promise<RenderInfo> {
+async function gpuWithoutPeople(page: Page): Promise<RenderInfo & { geometryList: string[] }> {
   await game(page, 'g.holdPeople = true');
   await expect.poll(() => game<number>(page, 'return g.peopleHeld'), { timeout: 60_000 }).toBe(0);
   await game(page, 'return g.drawAll()');
   const info = await worstFrame(page, 300);
+  // Which geometries make up the count (geometry-ledger.ts): what the report names when the count grows.
+  const geometryList = await game<string[]>(page, 'return g.gpuGeometries()');
   await game(page, 'g.holdPeople = false');
-  return info;
+  return { ...info, geometryList };
 }
 
 async function heapMb(cdp: CDPSession): Promise<number> {
@@ -480,7 +482,11 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // The cells stream round the player, who can still be shunted off the spawn by traffic on the server (holdPeople only
   // hides people here): a reload that came back with 37 cells to the first load's 38 was a step over a cell's edge, not
   // a leak. Stream round a fixed view of where the player stands now instead, so every cycle loads the same cells.
-  const at = (await game<{ x: number; y: number; z: number }>(page, 'return g.self'));
+  // The player can be briefly absent here: a slow runner's page, stalled long enough in the warm-ups above for the server's
+  // grace to run out, rejoins as a new player, and has no predicted self until its first snapshot (CI: g.self was null).
+  const self = () => game<{ x: number; y: number; z: number } | null>(page, 'return g.self');
+  await expect.poll(async () => (await self()) !== null, { timeout: 60_000 }).toBe(true);
+  const at = (await self())!;
   await game(page, `g.view = ${JSON.stringify([at.x, at.y + 4, at.z + 8, at.x, at.y + 1.5, at.z])}`);
   const memory = () => game<RenderInfo>(page, 'return g.renderInfo()');
   const cells = () => game<string[]>(page, 'return g.cells');
@@ -540,8 +546,11 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   // and over 5 minutes on different runners. Frame time is reported, not gated (see the top of this
   // file), so the timeout only guards against a hang and leaves room for a slow runner.
   // Raised from 600 s on 2026-11-30: with the resort tower, raised bridges and car crumple in the Medium scene, CI runs hit
-  // 600 s in the last lap (a slow frame, not a hang). The job's own 20-minute limit still bounds it.
-  test.setTimeout(900_000);
+  // 600 s in the last lap (a slow frame, not a hang). Raised again to 1,200 s on 2026-12-07: GitHub's runners come in
+  // two speeds, and on the slow ones every step of the same commit takes about 1.8 times as long (loaded at 46-48 s
+  // against 29-31 s, lap 3 done at 832-857 s against 342-451 s), so the last lap ran past 900 s with nothing hung (main
+  // at 81990bf, #63, #65). The job's own limit (25 minutes, full-suite.yml) still bounds it.
+  test.setTimeout(1_200_000);
   // Seconds into the test at each step, printed and kept in the report: where the time went when a run runs long.
   const t0 = Date.now();
   const phases: Record<string, number> = {};
@@ -562,6 +571,9 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   await game<void>(page, 'return g.warmGuards()');
   // Club Lucero's queue and staff wear bodies outside the street cast: one first walked past in lap 2 read as growth.
   await game<void>(page, 'return g.warmClub()');
+  // Every gun view holds every weapon model (hidden but the one in hand), and the local player's view comes and goes
+  // (dropped in a seat, swimming, on a ledge): one present at the end of lap 3 but not lap 1 read as ten geometries.
+  await game<void>(page, 'return g.warmWeapons()');
   mark('people warm');
   // Car styles load on first sight, and the police cruiser's (10 geometries, 6 textures) arrives with the first patrol, which
   // the crash can bring in any lap. Load them all before counting so a late patrol isn't read as a leak.
@@ -633,6 +645,8 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
     },
     // Geometries and textures new in the scene since lap 1, by group: where to look when the counts grow.
     sceneGained,
+    // Geometries new on the GPU since lap 1 (the count the check below reads), labelled by the mesh drawing each.
+    gpuGained: gained({ gpu: before.geometryList }, { gpu: after.geometryList }).gpu ?? [],
   };
   expect(errors).toEqual([]);
   expect(destroyed, 'chunks destroyed seen by the client').toBeGreaterThan(0);

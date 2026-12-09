@@ -18,3 +18,26 @@ describe('dock fittings', () => {
     }
   });
 });
+
+describe("Isla Larga's marina docks", () => {
+  // Merged with the mainland's docks they'd share one mesh's bounds and be drawn (and counted on Low) from the spawn.
+  it('draw in meshes of their own, apart from the mainland docks', async () => {
+    const THREE = await import('three/webgpu');
+    const { buildDocks } = await import('./dock-view');
+    const { ISLA_MARINA_BOUNDS } = await import('@game/shared');
+    const docks = buildDocks(CITY, { deck: new THREE.MeshStandardNodeMaterial(), timber: new THREE.MeshStandardNodeMaterial() });
+    const meshes: InstanceType<typeof THREE.Mesh>[] = [];
+    docks.group.traverse((o) => (o as InstanceType<typeof THREE.Mesh>).isMesh && meshes.push(o as InstanceType<typeof THREE.Mesh>));
+    const isla = meshes.filter((m) => m.name.endsWith('-isla'));
+    expect(isla.map((m) => m.name).sort()).toEqual(['dock-deck-isla', 'dock-rubber-isla', 'dock-timber-isla']);
+    for (const m of isla) {
+      m.geometry.computeBoundingBox();
+      expect(m.geometry.boundingBox!.min.x).toBeGreaterThan(ISLA_MARINA_BOUNDS.west - 1);
+    }
+    for (const m of meshes.filter((k) => !k.name.endsWith('-isla'))) {
+      m.geometry.computeBoundingBox();
+      expect(m.geometry.boundingBox!.max.x).toBeLessThan(ISLA_MARINA_BOUNDS.west - 100);
+    }
+    docks.dispose();
+  });
+});

@@ -254,6 +254,19 @@ describe('codec', () => {
     expect(decoded.players[2]!.stanceTicks).toBe(5);
   });
 
+  it('round-trips the baggage truck\'s bags, and sends them for that model only', () => {
+    const car = { id: 1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, lateral: 0, spin: 0, steer: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, driver: 0, shift: 0, health: 250, wrecked: false, occupant: 0, police: false, siren: false, fuel: 100 };
+    const truck = { ...car, model: VehicleModel.BaggageTruck };
+    const vehicles = [{ ...truck, id: 2, bags: 12 }, { ...truck, id: 3, bags: 0 }, { ...car, id: 4, bags: 7 }, { ...truck, id: 5, bags: 3, wrecked: true }];
+    const bytes = encode({ type: MessageType.Snapshot, tick: 1, ack: 1, players: [], vehicles, chunks: [], shots: [], blasts: [], peds: [] });
+    const plain = encode({ type: MessageType.Snapshot, tick: 1, ack: 1, players: [], vehicles: vehicles.map(({ id }) => ({ ...car, id, model: VehicleModel.Bus })), chunks: [], shots: [], blasts: [], peds: [] });
+    expect(bytes.byteLength - plain.byteLength).toBe(3);
+    const decoded = decode(bytes);
+    if (decoded.type !== MessageType.Snapshot) throw new Error('wrong type');
+    expect(decoded.vehicles.map((v) => v.bags)).toEqual([12, 0, undefined, 3]);
+    expect(decoded.vehicles.map((v) => v.id)).toEqual([2, 3, 4, 5]);
+  });
+
   it('round-trips shot-out tyres in the fuel word without touching the fuel', () => {
     const car = { id: 1, x: 0, y: 0, z: 0, yaw: 0, speed: 0, lateral: 0, spin: 0, steer: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, driver: 0, shift: 0, health: 250, wrecked: false, occupant: 0, police: false, siren: false, fuel: 100 };
     const vehicles = [car, { ...car, id: 2, flats: 15 }, { ...car, id: 3, flats: 5, fuel: 0 }, { ...car, id: 4, flats: 8, fuel: 42.3 }];
@@ -707,13 +720,14 @@ describe('codec', () => {
   });
 
   it('round-trips bank actions', () => {
-    for (const msg of [{ type: MessageType.BankAction, action: BankActionCode.Rob, item: 0 }, { type: MessageType.BankAction, action: BankActionCode.Grab, item: 9 }] as const) {
+    for (const msg of [{ type: MessageType.BankAction, site: 0, action: BankActionCode.Rob, item: 0 }, { type: MessageType.BankAction, site: 1, action: BankActionCode.Grab, item: 9 }] as const) {
       expect(decode(encode(msg))).toEqual(msg);
     }
   });
 
   const bankState = {
     type: MessageType.BankState,
+    site: 1,
     revision: 77,
     teller: 'handoff',
     tellerDeadline: 123456,
@@ -745,13 +759,13 @@ describe('codec', () => {
   });
 
   it('rejects truncated and malformed bank messages', () => {
-    const action = new Uint8Array(encode({ type: MessageType.BankAction, action: 1, item: 0 }));
+    const action = new Uint8Array(encode({ type: MessageType.BankAction, site: 0, action: 1, item: 0 }));
     expect(() => decode(action.slice(0, 3))).toThrow(ProtocolError);
     const state = new Uint8Array(encode({ ...bankState, carriers: [...bankState.carriers] }));
     expect(() => decode(state.slice(0, state.length - 1))).toThrow(ProtocolError);
     expect(() => decode(state.slice(0, 20))).toThrow(ProtocolError);
     const bad = state.slice();
-    bad[2 + 4] = 9; // teller phase
+    bad[2 + 1 + 4] = 9; // teller phase (after the site and the revision)
     expect(() => decode(bad)).toThrow(ProtocolError);
   });
 

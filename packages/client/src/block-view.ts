@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hasTunnel, TUNNEL_CUTS, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, jetCenterPavement, jetStandMarkings, ISLA_LARGA, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, PRIVATE_ISLAND_LANDS, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { hasTunnel, TUNNEL_CUTS, TUNNEL_MOUTH, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, HIGHWAY_WEST, ISLA_LARGA, ISLA_ROADS, SEWER_CUT, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge, jetCenterPavement, jetStandMarkings, PRIVATE_ISLAND_LANDS, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST, basinInner, basinPolygon, CAYO_PILAR, CAYO_PILAR_ROADS } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { isleParts, sandParts, shoreMaterial } from './beach-shore';
 
@@ -87,6 +87,24 @@ function groundRect(x0: number, x1: number, z0: number, z1: number, y: number, b
   return g;
 }
 
+/** A flat polygon of ground (any simple outline) at height `y`, facing up, with UVs in world metres like groundRect's. */
+function flatPolygon(poly: readonly (readonly [number, number])[], y: number): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(poly.flatMap(([x, z]) => [x, y, z]), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(poly.flatMap(() => [0, 1, 0]), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(poly.flatMap(([x, z]) => [x, -z]), 2));
+  // Ear-clipped, each face wound so its normal is up.
+  const index: number[] = [];
+  for (const face of THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+    const [a, b, c] = face as [number, number, number];
+    const [pa, pb, pc] = [poly[a]!, poly[b]!, poly[c]!];
+    const up = (pb[1] - pa[1]) * (pc[0] - pa[0]) - (pb[0] - pa[0]) * (pc[1] - pa[1]) > 0;
+    index.push(...(up ? [a, b, c] : [a, c, b]));
+  }
+  g.setIndex(index);
+  return g;
+}
+
 /**
  * A deck rectangle built in an east-west bridge's own frame (bridge.ts), turned onto the world: positions and normals
  * a quarter turn, UVs back to world metres like groundRect's.
@@ -138,8 +156,9 @@ function deckRect(b: Bridge, x0: number, x1: number, z0: number, z1: number, y: 
  */
 /** Planar UVs in metres (by face direction), so tiled textures keep their scale on long boxes. */
 export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = box.toNonIndexed();
-  box.dispose();
+  // Already non-indexed (a box that went through here once): use it as it is.
+  const g = box.index ? box.toNonIndexed() : box;
+  if (g !== box) box.dispose();
   const pos = g.getAttribute('position');
   const nrm = g.getAttribute('normal');
   const uv = new Float32Array(pos.count * 2);
@@ -152,7 +171,7 @@ export function metreUvs(box: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
-/** How far past Isla Larga's land a part may reach and still be drawn with the island (its seawall, its beach). */
+/** How far past Isla Larga's (or Cayo Pilar's) land a part may reach and still be drawn with the island (its seawall, its beach). */
 const FAR_MARGIN = 40;
 /** How far past an offshore island's land a part may reach and still be drawn with the island (its beach). */
 const OFFSHORE_MARGIN = 40;
@@ -194,22 +213,27 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
   const decks = bridgesOf(layout.lands);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => groundRect(x0, x1, z0, z1, y, decks);
   const geometries: THREE.BufferGeometry[] = [];
-  // Isla Larga's ground and streets, out across the crossing, merge into meshes of their own too (drawn with the
-  // streets, not range-limited like an offshore island's): in one with the mainland's they'd share its bounds and be
-  // drawn from everywhere.
-  const isla = layout.lands.includes(ISLA_LARGA) ? ISLA_LARGA : null;
-  const onIsla = (g: THREE.BufferGeometry): boolean => {
-    if (!isla) return false;
+  // Isla Larga's and Cayo Pilar's ground and streets, out across the crossing, merge into meshes of their own: in one
+  // with the mainland's they'd share its bounds and be drawn from everywhere, though mostly far past the camera's reach.
+  const fars = ([[ISLA_LARGA, '-isla'], [CAYO_PILAR, '-pilar']] as const).filter(([l]) => layout.lands.includes(l));
+  const farOf = (g: THREE.BufferGeometry): string => {
+    if (!fars.length) return '';
     g.computeBoundingBox();
     const b = g.boundingBox!;
-    return b.min.x >= isla.west - FAR_MARGIN && b.max.x <= isla.east + FAR_MARGIN && b.min.z >= isla.north - FAR_MARGIN && b.max.z <= isla.south + FAR_MARGIN;
+    const hit = fars.find(([far]) => b.min.x >= far.west - FAR_MARGIN && b.max.x <= far.east + FAR_MARGIN && b.min.z >= far.north - FAR_MARGIN && b.max.z <= far.south + FAR_MARGIN);
+    return hit ? hit[1] : '';
   };
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material, name: string) => {
-    const away = parts.filter(onFar);
-    const onIslaParts = parts.filter((p) => !away.includes(p) && onIsla(p));
-    const near = parts.filter((p) => !away.includes(p) && !onIslaParts.includes(p));
-    for (const [list, parent, suffix] of [[near, group, ''], [onIslaParts, group, '-isla'], [away, offshore, '-offshore']] as const) {
-      if (!list.length) continue;
+    // An offshore island's parts (Cayo Sereno's) go in the offshore group; the crossing's islands' in meshes of their own.
+    const bySuffix = new Map<string, THREE.BufferGeometry[]>();
+    for (const p of parts) {
+      const suffix = onFar(p) ? '-offshore' : farOf(p);
+      bySuffix.set(suffix, [...(bySuffix.get(suffix) ?? []), p]);
+    }
+    for (const suffix of ['', ...fars.map(([, s]) => s), '-offshore']) {
+      const list = bySuffix.get(suffix);
+      if (!list?.length) continue;
+      const parent = suffix === '-offshore' ? offshore : group;
       const merged = mergeGeometries(list);
       for (const p of list) p.dispose();
       geometries.push(merged);
@@ -236,13 +260,20 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     ...(airport ? cutOut(airportApron(), cuts).map(([w, e, n, s]) => rect(w, e, n, s, 0.01)) : []),
     // Isla Larga's sidewalks: a strip each side of its streets, over the grass.
     ...(isles.length ? ISLA_ROADS.flatMap((r) => islaSidewalks(r).map(([w, e, n, s]) => rect(w, e, n, s, 0.018))) : []),
+    // ...and Cayo Pilar's.
+    ...(layout.lands.includes(CAYO_PILAR) ? CAYO_PILAR_ROADS.flatMap((r) => islaSidewalks(r).map(([w, e, n, s]) => rect(w, e, n, s, 0.018))) : []),
   ], materials.sidewalk, 'sidewalk');
   // Beaches: sand, and the slope walkers wade down into the water (beach-shore.ts).
   const sands = layout.lands.filter((l) => l.kind === 'sand');
-  const isleGround = isles.map(isleParts);
+  // A moat cut into an isle (Fort Boomer's) leaves a hole in its grass for fort-view.ts's banks and water; the grass
+  // inside the moat (the berm and the parade ground) is drawn here with the rest, under the walls. Isla Larga's grass is
+  // open over its storm drain's cut (shared world/isla-sewer.ts), which isla-sewer-view.ts draws.
+  const sewerHole = (): [number, number][] => [[SEWER_CUT.west, SEWER_CUT.north], [SEWER_CUT.east, SEWER_CUT.north], [SEWER_CUT.east, SEWER_CUT.south], [SEWER_CUT.west, SEWER_CUT.south]];
+  const isleGround = isles.map((l) => isleParts(l, [...(l.basin ? [basinPolygon(l.basin, l.basin.outer)] : []), ...(l.name === ISLA_LARGA.name ? [sewerHole()] : [])]));
+  const ringed = isles.flatMap((l) => (l.basin ? [flatPolygon(basinInner(l.basin), 0.015)] : []));
   const shore = sands.length || isles.length ? shoreMaterial(materials.sand) : null;
   if (shore) add([...sandParts(layout.lands), ...isleGround.flatMap((g) => g.sand)], shore, 'sand');
-  const wild = [...isleGround.flatMap((g) => g.grass), ...(airport ? cutOut(airportGrass(), cuts).map(([w, e, n, so]) => rect(w, e, n, so, 0.01)) : [])];
+  const wild = [...isleGround.flatMap((g) => g.grass), ...ringed, ...(airport ? cutOut(airportGrass(), cuts).map(([w, e, n, so]) => rect(w, e, n, so, 0.01)) : [])];
   if (wild.length) add(wild, materials.grass, 'island-grass');
   add([
     // A cul-de-sac's straight part stops at its circle's centre, so its corners don't poke out past the circle.
@@ -264,7 +295,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     e.z0 === e.z1 ? slab(e.x0 - EDGING / 2, e.x1 + EDGING / 2, e.z0 - EDGING / 2, e.z0 + EDGING / 2, -0.02, LAWN_TOP + 0.04) : slab(e.x0 - EDGING / 2, e.x0 + EDGING / 2, e.z0 - EDGING / 2, e.z1 + EDGING / 2, -0.02, LAWN_TOP + 0.04),
   );
   // Kerb stones along every road edge (dropped at the crossings), a concrete gutter at their foot, and the lawn edging.
-  add([...kerbParts(layout.roads, layout.lands.filter((l) => l.kind === 'bridge')), ...edging], materials.concrete, 'kerbs');
+  add([...kerbParts(layout.roads, layout.lands.filter((l) => l.kind === 'bridge'), cuts.length ? [TUNNEL_MOUTH] : []), ...edging], materials.concrete, 'kerbs');
   // Seawall: a concrete wall just outside the land's edge, from below the water up to a low parapet.
   const t = SEAWALL_THICKNESS;
   const wall = (x0: number, x1: number, z0: number, z1: number) => new THREE.BoxGeometry(x1 - x0, SEAWALL_TOP - SEAWALL_FOOT, z1 - z0).translate((x0 + x1) / 2, (SEAWALL_TOP + SEAWALL_FOOT) / 2, (z0 + z1) / 2);
@@ -295,16 +326,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
     paint.push(g);
   };
   for (const road of layout.roads) {
-    const cross = layout.roads.filter((r) => r.axis !== road.axis).map((r) => [r.at - r.width / 2, r.at + r.width / 2] as const).sort((a, b) => a[0] - b[0]);
-    // Runs of road between intersections.
-    const runs: [number, number][] = [];
-    let from = road.from;
-    for (const [a, b] of cross) {
-      if (b <= road.from || a >= road.to) continue;
-      runs.push([from, Math.max(from, a)]);
-      from = Math.min(road.to, b);
-    }
-    runs.push([from, road.to]);
+    const runs = markingRuns(road, layout.roads);
     const half = road.width / 2;
     for (const [a0, a1] of runs) {
       if (a1 - a0 < 4) continue;
@@ -348,7 +370,7 @@ export function buildStreets(layout: BlockLayout, materials: { asphalt: THREE.Ma
 
 type Rect = [west: number, east: number, north: number, south: number];
 
-/** A sidewalk each side of one of Isla Larga's streets (3 m wide, out to the road's ends). */
+/** A sidewalk each side of one of Isla Larga's or Cayo Pilar's streets (3 m wide, out to the road's ends). */
 function islaSidewalks(r: Road): Rect[] {
   const [a, b] = [r.at - r.width / 2, r.at + r.width / 2];
   const W = 3;
@@ -366,7 +388,7 @@ export function airportPavement(): Rect[] {
 
 /**
  * The apron: concrete between the island's north edge and the apron road, under the terminal and the hangars' floors. West of
- * the apron road's underpass (shared mudshark-tunnel.ts APRON_UNDERPASS), where the road now runs underground, it
+ * the apron road's underpass (shared mudshark-tunnel.ts APRON_TO_PRIVATE), where the road now runs underground, it
  * carries on south over the road's old line to the runway's edge, so aircraft taxi from the hangars on concrete.
  */
 export function airportApron(): Rect[] {
@@ -469,6 +491,27 @@ function cornerKerb(road: Road, side: -1 | 1, t0: number, dir: 1 | -1): THREE.Bu
   return out;
 }
 
+/**
+ * The runs of a road between its intersections, where its lines are painted (zebra crossings at their inner ends).
+ * Only a road that really reaches this one makes an intersection: another island's road on the same line elsewhere
+ * would leave a gap in the lines and a crossing in the middle of the street. Exported for tests.
+ */
+export function markingRuns(road: Road, roads: readonly Road[]): [number, number][] {
+  const cross = roads
+    .filter((r) => r.axis !== road.axis && road.at >= r.from - road.width / 2 && road.at <= r.to + road.width / 2)
+    .map((r) => [r.at - r.width / 2, r.at + r.width / 2] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const runs: [number, number][] = [];
+  let from = road.from;
+  for (const [a, b] of cross) {
+    if (b <= road.from || a >= road.to) continue;
+    runs.push([from, Math.max(from, a)]);
+    from = Math.min(road.to, b);
+  }
+  runs.push([from, road.to]);
+  return runs;
+}
+
 /** Asphalt filling each rounded corner, between the square corner the roads leave and the kerb's curve. */
 export function cornerFills(roads: readonly Road[], bridges: readonly Land[]): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
@@ -548,7 +591,7 @@ function subtract(from: number, to: number, gaps: readonly (readonly [number, nu
  * far side runs on unbroken), dropped to a low lip for the crosswalk at each crossing, round the back of each
  * cul-de-sac, and not over a bridge (water/causeway.ts draws its parapets). Exported for tests.
  */
-export function kerbParts(roads: readonly Road[], bridges: readonly Land[]): THREE.BufferGeometry[] {
+export function kerbParts(roads: readonly Road[], bridges: readonly Land[], openings: readonly { west: number; east: number; north: number; south: number }[] = []): THREE.BufferGeometry[] {
   const parts: THREE.BufferGeometry[] = [];
   const R = CUL_DE_SAC_RADIUS;
   for (const road of roads) {
@@ -566,7 +609,11 @@ export function kerbParts(roads: readonly Road[], bridges: readonly Land[]): THR
         .map((o) => [o.at - o.width / 2, o.at + o.width / 2] as const);
       const from = road.culDeSac === 'from' ? road.from + R + mouth : road.from;
       const to = road.culDeSac === 'to' ? road.to - R - mouth : road.to;
-      for (const [s0, e0] of subtract(from, to, [...crossings, ...overBridge])) {
+      // Nor across an opening that this edge runs through (the Mudshark Tunnel's mouth off avenue 32).
+      const opened = openings
+        .filter((o) => (road.axis === 'ns' ? edge >= o.west && edge <= o.east : edge >= o.north && edge <= o.south))
+        .map((o) => (road.axis === 'ns' ? [o.north, o.south] as const : [o.west, o.east] as const));
+      for (const [s0, e0] of subtract(from, to, [...crossings, ...overBridge, ...opened])) {
         // Dropped where the span starts or ends at a crossing, and rounded into the crossing road's kerb there.
         const dropS = crossings.some(([, b]) => Math.abs(b - s0) < 1e-6);
         const dropE = crossings.some(([a]) => Math.abs(a - e0) < 1e-6);

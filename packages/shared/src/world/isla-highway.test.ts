@@ -14,7 +14,7 @@ import { CITY } from './city';
 import { CROSSING_Z, ISLA_ROADS, ISLA_WEST_SHORE } from './isla-larga';
 import {
   DIVIDER_HEIGHT, EB_Z, girderDepth, HIGHWAY_DECK, HIGHWAY_DECK_WIDTH, HIGHWAY_EAST, HIGHWAY_LANE_OFFSET, HIGHWAY_PROFILE, HIGHWAY_ROAD,
-  HIGHWAY_SIDEWALK, HIGHWAY_WEST, HIGHWAY_WIDTH, PARAPET_END, WB_Z,
+  HIGHWAY_SIDEWALK, HIGHWAY_WEST, HIGHWAY_WIDTH, PARAPET_END, RAMP_OPENINGS, WB_Z,
 } from './isla-highway';
 
 beforeAll(() => initPhysics());
@@ -81,9 +81,10 @@ describe('the highway deck', () => {
     const low = viaductColliders([HIGHWAY_DECK]).filter((c) => c.kind === 'barrier' && Math.abs(c.hy - DIVIDER_HEIGHT / 2) < 1e-6);
     for (const want of [CROSSING_Z, CROSSING_Z - (HIGHWAY_WIDTH / 2 - VIADUCT_BARRIER_WIDTH / 2), CROSSING_Z + (HIGHWAY_WIDTH / 2 - VIADUCT_BARRIER_WIDTH / 2)]) {
       const line = low.filter((c) => Math.abs(c.z - want) < 0.01);
-      // End to end, from the seawall to where the parapets end.
+      // End to end, from the seawall to where the parapets end (the sidewalks' barriers open where Cayo Pilar's ramps join).
       const covered = line.reduce((sum, c) => sum + 2 * (c.hx - 0.1), 0);
-      expect(covered, `z ${want}`).toBeGreaterThan(PARAPET_END - HIGHWAY_WEST - 2);
+      const open = want === CROSSING_Z ? 0 : RAMP_OPENINGS.reduce((sum, o) => sum + o.s1 - o.s0, 0);
+      expect(covered, `z ${want}`).toBeGreaterThan(PARAPET_END - HIGHWAY_WEST - open - 2);
     }
   });
 
@@ -122,13 +123,15 @@ describe('on foot on the bridge', () => {
   }
 
   it('stands on the deck where it passes over Boomer Key\'s beach shelf (it used to drop them through into the water)', () => {
+    // One world, the walker set down at each spot in turn (a world per spot cost most of the test's time).
+    const { sim, run } = walker(100, CROSSING_Z - 3);
     for (let x = 100; x <= 230; x += 10) {
-      const { sim, run } = walker(x, CROSSING_Z - 3);
+      sim.setPlayer(1, { x, y: HIGHWAY_PROFILE(x), z: CROSSING_Z - 3, vx: 0, vz: 0, yaw: SOUTH, vehicle: 0 });
       const me = run(0, 10);
       expect(me.mode, `x ${x}`).toBeUndefined();
       expect(me.y, `x ${x}`).toBeCloseTo(HIGHWAY_PROFILE(x), 1);
-      sim.dispose();
     }
+    sim.dispose();
   });
 
   it('hops the median from one carriageway to the other, and never drops below the deck', () => {

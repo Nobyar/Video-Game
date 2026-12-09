@@ -17,7 +17,10 @@ import { LUCERO_IN, LUCERO_LOOSE } from './world/club-interior';
 import { LUCERO } from './world/club-lucero';
 import { PALMA_QUAY } from './world/resort';
 import { BANK_BUILDING_ID } from './bank/geometry';
+import { bankDoorOf, bankSitesIn } from './bank/sites';
 import { BANK_LAYOUT } from './bank/building';
+import { ISLA_BEACH_SETS } from './world/isla-beach';
+import { ISLA_LARGA } from './world/isla-larga';
 
 /**
  * Knockable props: street and beach furniture a vehicle knocks over instead of stopping at. Light things (sunbeds,
@@ -387,6 +390,16 @@ export function knockableProps(layout: BlockLayout): KnockableProp[] {
     add(PropKind.VolleyNet, NET_FOOT.x, NET_FOOT.z, 0);
     for (const f of CLUB_LOOSE) add(clubKind(f), f.x, f.z, 0);
   }
+  // Isla Larga's umbrella sets (world/isla-beach.ts), each set's two loungers then its umbrella, as Harbor Key's.
+  if (layout.lands.some((l) => l.name === ISLA_LARGA.name)) {
+    for (const set of ISLA_BEACH_SETS) {
+      for (const i of [0, 1]) {
+        const l = loungerAt(set, i);
+        add(PropKind.Lounger, l.x, l.z, l.yaw);
+      }
+      add(PropKind.Umbrella, set.x, set.z, set.yaw);
+    }
+  }
   for (const lamp of streetLamps(layout)) add(PropKind.LampPost, lamp.x, lamp.z, lamp.yaw);
   for (const f of streetFurniture(layout)) add(f.kind, f.x, f.z, f.yaw);
   for (const s of signalPoses(layout)) add(PropKind.Signal, s.x, s.z, s.yaw);
@@ -440,6 +453,15 @@ export function looseSeats(layout: BlockLayout): LooseSeat[] {
     const room: SeatRoom = { west: LUCERO_IN.west, east: LUCERO_IN.east, north: LUCERO_IN.north, south: LUCERO_IN.south };
     for (const p of LUCERO_LOOSE) out.push(p.kind === 'bar-stool' ? { model: STOOL, seat: 'stool', x: p.x, z: p.z, yaw: p.yaw, h: 0.82, room } : { model: TUB, seat: 'chair', x: p.x, z: p.z, yaw: p.yaw, h: 0.78, room });
   }
+  // The other branches' chairs (Ephue Bank): the same, moved with the building. Last, so no earlier seat's index (its
+  // prop id and the seed of its knocks) moves.
+  for (const site of bankSitesIn(layout.buildings)) {
+    if (site.index === 0) continue;
+    for (const f of BANK_LAYOUT.loose) {
+      const r = inRoom(BANK_LAYOUT.rooms, f.x, f.z);
+      out.push({ model: LOOSE_SEATS[f.kind]!.model, seat: LOOSE_SEATS[f.kind]!.seat, x: f.x + site.dx, z: f.z + site.dz, yaw: f.yaw, h: f.h, room: r && { west: r.west + site.dx, east: r.east + site.dx, north: r.north + site.dz, south: r.south + site.dz } });
+    }
+  }
   return out;
 }
 
@@ -460,10 +482,20 @@ const SETBACK: Partial<Record<PropKind, number>> = { [PropKind.Bin]: 0.75, [Prop
  * the curb from it (away from the palms halfway between lamps), picked by a seeded roll so every layout gets the
  * same street. Kept off roads, bridges, intersections, building fronts and the water's edge.
  */
+/** The index of a curb lamp's own road: on its curb and along its length (another island's road can share the line). */
+export function lampRoad(layout: BlockLayout, lamp: { x: number; z: number }): number {
+  return layout.roads.findIndex((r) => {
+    const [across, along] = r.axis === 'ns' ? [lamp.x - r.at, lamp.z] : [lamp.z - r.at, lamp.x];
+    return Math.abs(Math.abs(across) - r.width / 2 - 0.6) < 0.01 && along >= r.from - 1 && along <= r.to + 1;
+  });
+}
+
 export function streetFurniture(layout: BlockLayout): { kind: PropKind; x: number; z: number; yaw: number }[] {
   const out: { kind: PropKind; x: number; z: number; yaw: number }[] = [];
   const rng = createRng(0x57ee7);
   const bridges = bridgesOf(layout.lands);
+  // Never in front of a bank's doors, where robbers and customers walk in.
+  const doors = bankSitesIn(layout.buildings).map(bankDoorOf);
   // Clear of the roadway (and well back from any crossing road, where the signals and crosswalks are).
   const clear = (x: number, z: number, reach: number, own: number): boolean => {
     for (const [i, r] of layout.roads.entries()) {
@@ -473,6 +505,7 @@ export function streetFurniture(layout: BlockLayout): { kind: PropKind; x: numbe
     }
     // No street furniture on the military island: the base is dressed by its own module.
     if (!onLand(layout, x, z, 1) || bridges.some((b) => overBridge(b, x, z)) || onBase(x, z)) return false;
+    if (doors.some((d) => Math.hypot(x - d.x, z - d.z) < d.radius + reach)) return false;
     return !layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + reach && Math.abs(z - b.z) < b.d / 2 + reach);
   };
   layout.lamps.forEach((lamp) => {
@@ -483,7 +516,7 @@ export function streetFurniture(layout: BlockLayout): { kind: PropKind; x: numbe
     // The lamp's frame: `along` the curb, `back` away from the road (the arm reaches the other way).
     const [ax, az] = [Math.cos(lamp.yaw), -Math.sin(lamp.yaw)];
     const [bx, bz] = [Math.sin(lamp.yaw), Math.cos(lamp.yaw)];
-    const own = layout.roads.findIndex((r) => (r.axis === 'ns' ? Math.abs(Math.abs(lamp.x - r.at) - r.width / 2 - 0.6) < 0.01 : Math.abs(Math.abs(lamp.z - r.at) - r.width / 2 - 0.6) < 0.01));
+    const own = lampRoad(layout, lamp);
     const back = SETBACK[kind]! - 0.6;
     const at = (s: number, b: number) => ({ x: lamp.x + ax * s + bx * b, z: lamp.z + az * s + bz * b });
     const c = at(5 * side, back);

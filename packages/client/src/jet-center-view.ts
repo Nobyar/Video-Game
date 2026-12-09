@@ -34,7 +34,7 @@ export const JET_SIGNS = [
 /** The lounge's drawn parts (non-indexed, vertex-coloured). */
 export function loungeParts(): THREE.BufferGeometry[] {
   const L = JET_LOUNGE;
-  const [nw, ne, nl, sw, se, sl, west, east, roof, desk] = jetLoungeBoxes();
+  const [nw, ne, nl, south, wn, ws, wl, east, roof, desk] = jetLoungeBoxes();
   const out: THREE.BufferGeometry[] = [];
   // The glass front: the piers and the lintel in glass, with mullions every 2.5 m and a dark band at the floor.
   for (const b of [nw!, ne!, nl!]) out.push(fromBox(b, GLASS));
@@ -45,18 +45,20 @@ export function loungeParts(): THREE.BufferGeometry[] {
   }
   out.push(slab(L.west, L.east, 0, 0.3, L.north - 0.03, L.north + L.wall + 0.03, TRIM));
   // The other walls in white render, the roof with a dark fascia proud of the walls, a floor inside.
-  for (const b of [sw!, se!, sl!, west!, east!]) out.push(fromBox(b, RENDER));
+  for (const b of [south!, wn!, ws!, wl!, east!]) out.push(fromBox(b, RENDER));
   out.push(fromBox(roof!, RENDER));
   out.push(slab(L.west - 0.6, L.east + 0.6, L.height + L.roof - 0.1, L.height + L.roof + 0.5, L.north - 0.6, L.south + 0.6, TRIM));
   out.push(slab(L.west + L.wall, L.east - L.wall, 0, 0.04, L.north + L.wall, L.south - L.wall, FLOOR));
-  // Inside: the reception desk and two rows of sofas either side of the walk from the airside door to it.
+  // Inside: the reception desk and two rows of sofas, either side of the walk from the landside door to it.
   out.push(fromBox(desk!, DESK));
   const mid = (L.west + L.east) / 2;
   for (const side of [-1, 1]) {
-    for (const z of [L.north + 4, L.north + 9]) {
+    for (const z of [L.north + 3.5, L.south - 3.5]) {
       const x = mid + side * 10;
       out.push(slab(x - 3, x + 3, 0, 0.45, z - 0.9, z + 0.9, SOFA));
-      out.push(slab(x - 3, x + 3, 0.45, 0.95, z + 0.6, z + 0.9, SOFA));
+      // Backs to the nearer wall, so each row faces the walk.
+      const back = z < (L.north + L.south) / 2 ? -1 : 1;
+      out.push(slab(x - 3, x + 3, 0.45, 0.95, z + back * 0.6 - (back < 0 ? 0.3 : 0), z + back * 0.6 + (back > 0 ? 0.3 : 0), SOFA));
     }
   }
   return out;

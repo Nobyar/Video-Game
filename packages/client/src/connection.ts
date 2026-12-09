@@ -1,6 +1,6 @@
 import { serverOrigin } from './server-origin';
 import { storedAccessCode } from './access';
-import { CloseCode, type GameMode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type GearStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage } from '@game/shared';
+import { CloseCode, type GameMode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type GearStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type FortGunsMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage } from '@game/shared';
 
 export interface ConnectionEvents {
   onHello(playerId: number, tick: number, hello: HelloMessage): void;
@@ -8,6 +8,8 @@ export interface ConnectionEvents {
   onCasino?(state: CasinoStateMessage): void;
   onBank?(state: BankStateMessage): void;
   onTruck?(state: TruckStateMessage): void;
+  /** Fort Boomer's manned guns, their gunners and aims. */
+  onFortGuns?(state: FortGunsMessage): void;
   onMarket?(state: MarketStateMessage): void;
   onEstate?(state: EstateStateMessage): void;
   onCourt?(state: CourtStateMessage): void;
@@ -101,9 +103,9 @@ export class Connection {
     if (this.open) this.ws!.send(encode({ type: MessageType.EstateAction, item }));
   }
 
-  /** A bank prompt button (Rob, Collect, Drill, Charge, Restart, Cut, Grab); `item` is the loot id for Grab. */
-  sendBank(action: number, item = 0): void {
-    if (this.open) this.ws!.send(encode({ type: MessageType.BankAction, action, item }));
+  /** A bank prompt button (Rob, Collect, Drill, Charge, Restart, Cut, Grab) at branch `site`; `item` is the loot id for Grab. */
+  sendBank(action: number, item = 0, site = 0): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.BankAction, site, action, item }));
   }
 
   /** A market button: Buy, Take or TakeAll at counter `stall`, or Use one of your goods (`item` indexes GOODS). */
@@ -172,6 +174,7 @@ export class Connection {
     else if (message.type === MessageType.CasinoState) this.events.onCasino?.(message);
     else if (message.type === MessageType.BankState) this.events.onBank?.(message);
     else if (message.type === MessageType.TruckState) this.events.onTruck?.(message);
+    else if (message.type === MessageType.FortGuns) this.events.onFortGuns?.(message);
     else if (message.type === MessageType.MarketState) this.events.onMarket?.(message);
     else if (message.type === MessageType.EstateState) this.events.onEstate?.(message);
     else if (message.type === MessageType.CourtState) this.events.onCourt?.(message);

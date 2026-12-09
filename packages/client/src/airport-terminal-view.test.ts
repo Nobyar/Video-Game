@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GATE_SHELTER, TERMINAL } from '@game/shared';
-import { AirportTerminalView, TERMINAL_SIGNS, terminalParts, terminalSigns } from './airport-terminal-view';
+import { AirportTerminalView, DOOR_SENSE, leafOffset, SLIDING_DOORS, TERMINAL_SIGNS, terminalParts, terminalSigns } from './airport-terminal-view';
 
 describe('the airport terminal view', () => {
-  it('draws the hall and shelter, its signs and its lit boards in three meshes and a few thousand triangles', () => {
+  it('draws the hall and shelter, its sliding doors, its signs and its lit boards in four meshes and a few thousand triangles', () => {
     const view = new AirportTerminalView(false, 720);
     const meshes: THREE.Mesh[] = [];
     view.group.traverse((o) => (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
-    expect(meshes.map((m) => m.name)).toEqual(['terminal-hall', 'terminal-signs', 'terminal-boards']);
+    expect(meshes.map((m) => m.name)).toEqual(['terminal-hall', 'terminal-doors', 'terminal-signs', 'terminal-boards']);
     const tris = meshes.reduce((n, m) => n + (m.geometry.index ? m.geometry.index.count : m.geometry.getAttribute('position').count) / 3, 0);
     expect(tris).toBeLessThan(4000);
     view.dispose();
@@ -51,6 +51,25 @@ describe('the airport terminal view', () => {
     expect(view.group.visible).toBe(false);
     view.update(new THREE.Vector3(TERMINAL.west - 299, 2, TERMINAL.north + 5));
     expect(view.group.visible).toBe(true);
+    view.dispose();
+  });
+
+  it('slides the glass of a doorway open for someone near it, and shut again once they have gone', () => {
+    const view = new AirportTerminalView(false, 300);
+    const cam = new THREE.Vector3(TERMINAL.east + 20, 2, TERMINAL.north);
+    const [entrance, airside] = SLIDING_DOORS;
+    const near = { x: entrance!.x + DOOR_SENSE - 0.5, y: 0, z: entrance!.z };
+    for (let i = 0; i < 60; i++) view.update(cam, [near], 1 / 60);
+    expect(view.open[0]).toBe(1);
+    expect(view.open[1]).toBe(0);
+    // Up on the roof over it doesn't count; nor does nobody.
+    for (let i = 0; i < 60; i++) view.update(cam, [{ ...near, y: 12 }, undefined], 1 / 60);
+    expect(view.open[0]).toBe(0);
+    for (let i = 0; i < 60; i++) view.update(cam, [{ x: airside!.x, y: 0, z: airside!.z + 2 }], 1 / 60);
+    expect(view.open[1]).toBe(1);
+    // Open, each leaf slides almost its whole width clear of the opening.
+    expect(leafOffset(1, 1) - TERMINAL.door / 4).toBeGreaterThan(TERMINAL.door / 2 - 0.2);
+    expect(leafOffset(-1, 0)).toBe(-TERMINAL.door / 4);
     view.dispose();
   });
 });

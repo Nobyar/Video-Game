@@ -3,10 +3,14 @@ import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
 import { PRIVATE_ISLAND_LANDS } from './private-island';
-import { AIRPORT_FORECOURT_ROADS } from './airport-roads';
-import { TUNNEL_BORES, TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
+import { AIRPORT_FORECOURT_ROADS, JET_CENTER_ROADS } from './airport-roads';
+import { nearTunnelTaper, TUNNEL_BORES, TUNNEL_PORTAL_LANDS, TUNNEL_RAMPS } from './mudshark-tunnel';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
+import { ISLA_MARINA_LANDS } from './isla-marina';
+import { CAYO_PILAR_LANDS, CAYO_PILAR_ROADS } from './cayo-pilar';
+import { EPHUE_BANK_FOOTPRINT } from '../bank/sites';
+import { PILAR_RAMP_ROADS, PILAR_RAMP_VIADUCTS, PILAR_RAMPS } from './pilar-ramps';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Mooring, type Pose, type Road } from './block';
 import { MARE_DOCK } from '../estates/palazzo-mare';
 import { PALMA_QUAY, RESORT_BUILDINGS } from './resort';
@@ -208,9 +212,12 @@ export const LANTERN_BUILDINGS: Footprint[] = [
 const AVENUE_0: Road = { axis: 'ns', at: 0, width: ROAD_WIDTH, from: LANTERN_TOP, to: MAINLAND_ROADS.find((r) => r.axis === 'ns' && r.at === 0)!.to };
 
 const CORE_ROADS: Road[] = [...MAINLAND_ROADS.filter((r) => !(r.axis === 'ns' && r.at === 0)), AVENUE_0, ...HARBOR_ROADS, ...LANTERN_ROADS];
-const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS];
-const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS];
-const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...PRIVATE_ISLAND_LANDS];
+// The jet centre's road last, so no road before it moves its index.
+const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS, ...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS, ...JET_CENTER_ROADS];
+/** Cayo Pilar's buildings: Ephue Bank, a second walk-in branch of the bank heist (shared/bank/sites.ts). */
+const PILAR_BUILDINGS: Footprint[] = [EPHUE_BANK_FOOTPRINT];
+const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS, ...PILAR_BUILDINGS];
+const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...PRIVATE_ISLAND_LANDS, ...CAYO_PILAR_LANDS, ...ISLA_MARINA_LANDS];
 
 /** The playable world: the mainland, the causeway, Harbor Key, the Lantern Bridge, Lantern Point and East Quay. */
 export const CITY: BlockLayout = {
@@ -219,8 +226,11 @@ export const CITY: BlockLayout = {
   roads: ROADS,
   // The Isla Larga highway: one deck on structure carrying both carriageways, and the road traffic follows along it.
   // ...and the Mudshark Tunnel's two bores, under the bay to the airport (mudshark-tunnel.ts).
-  viaducts: [...HIGHWAY_VIADUCTS, ...TUNNEL_BORES],
+  viaducts: [...HIGHWAY_VIADUCTS, ...TUNNEL_BORES, ...PILAR_RAMP_VIADUCTS],
   highways: [HIGHWAY_ROAD],
+  // The Mudshark Tunnel's bores as one-lane ramps, for traffic (mudshark-tunnel.ts), and Cayo Pilar's diamond
+  // (pilar-ramps.ts): on and off the highway both ways.
+  ramps: [...TUNNEL_RAMPS, ...PILAR_RAMPS],
   sidewalk: SIDEWALK,
   buildings: BUILDINGS,
   spawn: MAINLAND.spawn,
@@ -245,5 +255,5 @@ export const CITY: BlockLayout = {
   ],
   // The crossing's islands light their own streets, after the city's (whose lamps, and the street furniture rolled
   // beside them, keep their places).
-  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], [])],
+  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], []).filter((l) => !nearTunnelTaper(l.x, l.z)), ...curbLamps([...CAYO_PILAR_ROADS], []), ...curbLamps([...JET_CENTER_ROADS], []).filter((l) => !nearTunnelTaper(l.x, l.z))],
 };

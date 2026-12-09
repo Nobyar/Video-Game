@@ -53,7 +53,8 @@ test('a player picks up the bat, switches weapons, and a swing hurts another pla
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   await Promise.all([join(a), join(b)]);
-  // On a loaded runner the other player's first snapshot can take longer than the default 5 s (#66's run), as in multiplayer.spec.
+  // Up to 30 s, as in multiplayer.spec: right after joining, a page on a loaded runner can be busy building pipelines
+  // for longer than the default 5 s (CI: the poll timed out with A still seeing nobody).
   await expect.poll(() => game(a, (g) => g.remotes.length), { timeout: 30_000 }).toBeGreaterThan(0);
 
   // Another test may have taken the bat in the last 30 s: wait on the spot until it's back.

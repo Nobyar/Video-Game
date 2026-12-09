@@ -1,3 +1,5 @@
+import { ISLA_BEACH_SETS } from './world/isla-beach';
+import { bankDoorOf, bankSitesIn } from './bank/sites';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TICK_DT } from './constants';
 import { initPhysics } from './physics';
@@ -18,7 +20,7 @@ import { BEACH_SETS } from './leisure/beach';
 import { CLUB_DECK, CLUB_LOOSE } from './leisure/beach-club';
 import { bridgeSurface, bridgesOf } from './bridge';
 import { palmTrees, signalPoses } from './world/trees';
-import { knockableProps, knockDamage, looseSeats, isSeatKind, streetLamps, knockPush, propColliders, STREET_MODEL, streetFurniture, PROP_KINDS, PROP_MAX_LAUNCH, PropField, PropKind, propGround, simulateKnock, simulateTumble, tumbleLength, tumblePose, type KnockableProp, type PropPose } from './props';
+import { knockableProps, knockDamage, looseSeats, isSeatKind, streetLamps, knockPush, propColliders, STREET_MODEL, streetFurniture, lampRoad, PROP_KINDS, PROP_MAX_LAUNCH, PropField, PropKind, propGround, simulateKnock, simulateTumble, tumbleLength, tumblePose, type KnockableProp, type PropPose } from './props';
 
 beforeAll(() => initPhysics());
 
@@ -38,12 +40,12 @@ const upY = (p: PropPose) => 1 - 2 * (p.qx * p.qx + p.qz * p.qz);
 const topOf = (p: PropPose, h: number) => ({ x: p.x + h * 2 * (p.qx * p.qy - p.qw * p.qz), y: p.y + h * upY(p), z: p.z + h * 2 * (p.qy * p.qz + p.qw * p.qx) });
 
 describe('knockable props', () => {
-  it('are the beach sunbeds (two loungers and an umbrella a set), the hoop, the net, the club furniture and every street lamp, ids in order', () => {
+  it("are the beach sunbeds (two loungers and an umbrella a set), the hoop, the net, the club furniture, Isla Larga's sunbeds and every street lamp, ids in order", () => {
     const props = knockableProps(CITY);
-    expect(props).toHaveLength(BEACH_SETS.length * 3 + 2 + CLUB_LOOSE.length + streetLamps(CITY).length + streetFurniture(CITY).length + signalPoses(CITY).length + palmTrees(CITY).length + looseSeats(CITY).length);
+    expect(props).toHaveLength(BEACH_SETS.length * 3 + 2 + CLUB_LOOSE.length + ISLA_BEACH_SETS.length * 3 + streetLamps(CITY).length + streetFurniture(CITY).length + signalPoses(CITY).length + palmTrees(CITY).length + looseSeats(CITY).length);
     expect(CLUB_LOOSE.length).toBe(4 + 3 + 4 + 1 + 5 + 1 + 2 + 3); // stools, daybeds, sofas, the bar-side table, planters, the DJ booth, its speakers, cabanas
     props.forEach((p, i) => expect(p.id).toBe(i));
-    expect(props.filter((p) => p.kind === PropKind.Umbrella)).toHaveLength(BEACH_SETS.length);
+    expect(props.filter((p) => p.kind === PropKind.Umbrella)).toHaveLength(BEACH_SETS.length + ISLA_BEACH_SETS.length);
     expect(props.filter((p) => p.kind === PropKind.Hoop)).toHaveLength(1);
     expect(props.filter((p) => p.kind === PropKind.VolleyNet)).toHaveLength(1);
     // The mainland has lamps, street furniture, signals and palms but no beach.
@@ -374,6 +376,12 @@ describe('the Beach Club, smashed up', () => {
 });
 
 describe('street furniture', () => {
+  it('keeps out of every bank\'s doorway', () => {
+    for (const door of bankSitesIn(CITY_WITH_BASE.buildings).map(bankDoorOf)) {
+      for (const f of streetFurniture(CITY_WITH_BASE)) expect(Math.hypot(f.x - door.x, f.z - door.z)).toBeGreaterThan(door.radius);
+    }
+  });
+
   const items = streetFurniture(CITY);
 
   it('lines the sidewalks: bins, meters, hydrants, benches and café tables with two chairs, off the roads and clear of buildings', () => {
@@ -751,13 +759,15 @@ describe('loose chairs and stools', () => {
   it('a seat sent flying stops at its room\'s wall', () => {
     const chair = knockableProps(CITY).find((p) => isSeatKind(p.kind) && p.seat?.model === 'props/casino/bar-stool-leather' && p.seat.h === 1.0)!;
     const room = chair.seat!.room!;
-    // Knocked hard to the north, through the Fan Hall's north wall.
-    const frames = simulateKnock(chair, { at: 1, vx: 0, vz: -11 }, ground);
+    // Knocked hard to the north, through the Fan Hall's north wall. (Hard enough that the open knock below clears the
+    // wall whatever the stool's id: the id seeds the knock's jitter, and at 11 m/s it once fell 2 cm short when other
+    // props moved the stool's id.)
+    const frames = simulateKnock(chair, { at: 1, vx: 0, vz: -13 }, ground);
     let north = Infinity;
     for (let i = 0; i < frames.length; i += 7) north = Math.min(north, frames[i + 2]!);
     expect(north).toBeGreaterThan(room.north);
     // The same knock with no room flies through it.
-    const open = simulateKnock({ ...chair, seat: { model: chair.seat!.model, h: chair.seat!.h } }, { at: 1, vx: 0, vz: -11 }, ground);
+    const open = simulateKnock({ ...chair, seat: { model: chair.seat!.model, h: chair.seat!.h } }, { at: 1, vx: 0, vz: -13 }, ground);
     let far = Infinity;
     for (let i = 0; i < open.length; i += 7) far = Math.min(far, open[i + 2]!);
     expect(far).toBeLessThan(room.north);
@@ -789,6 +799,25 @@ describe('loose chairs and stools', () => {
       let seq = 0;
       for (let i = 0; i < 150 && sim.props.isStanding(prop.id); i++) sim.applyInput(1, { seq: ++seq, moveX: 0, moveZ: -1, yaw: -Math.PI / 2, buttons: Buttons.Sprint }, TICK_DT);
       expect(sim.props.isStanding(prop.id), `kind ${kind}`).toBe(false);
+    }
+  });
+});
+
+describe('street furniture', () => {
+  it('keeps out of every bank\'s doorway', () => {
+    for (const door of bankSitesIn(CITY_WITH_BASE.buildings).map(bankDoorOf)) {
+      for (const f of streetFurniture(CITY_WITH_BASE)) expect(Math.hypot(f.x - door.x, f.z - door.z)).toBeGreaterThan(door.radius);
+    }
+  });
+
+  it("finds each lamp's own road, not another island's on the same line", () => {
+    for (const lamp of CITY_WITH_BASE.lamps) {
+      const i = lampRoad(CITY_WITH_BASE, lamp);
+      if (i < 0) continue;
+      const r = CITY_WITH_BASE.roads[i]!;
+      const along = r.axis === 'ns' ? lamp.z : lamp.x;
+      expect(along).toBeGreaterThanOrEqual(r.from - 1);
+      expect(along).toBeLessThanOrEqual(r.to + 1);
     }
   });
 });

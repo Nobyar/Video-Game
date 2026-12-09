@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Footprint } from './block';
+import { curbLamps, type Footprint, type Road } from './block';
 import { MAINLAND } from './mainland';
 import { towerWalkIn } from './kit-plan';
 
@@ -82,5 +82,20 @@ describe('mainland layout', () => {
       expect(onRoad(v.x, v.z)).toBe(true);
       expect(buildings.some((b) => inside(b, v.x, v.z, 2))).toBe(false);
     }
+  });
+});
+
+describe('curb lamps', () => {
+  it('keep clear of crossing roads, not of a road on the same line on another island', () => {
+    const avenue: Road = { axis: 'ns', at: 0, width: 10, from: -200, to: 200 };
+    // The avenue's own lamps, on its curbs.
+    const lampsWith = (other?: Road) => curbLamps(other ? [avenue, other] : [avenue], []).filter((l) => Math.abs(Math.abs(l.x) - 5.6) < 0.01);
+    const alone = lampsWith();
+    // A street across the avenue right where one of its lamps stands, and one on that line far to the east.
+    const at = alone[2]!.z;
+    const crossing = lampsWith({ axis: 'ew', at, width: 10, from: -50, to: 50 });
+    const elsewhere = lampsWith({ axis: 'ew', at, width: 10, from: 400, to: 600 });
+    expect(crossing.length).toBeLessThan(alone.length);
+    expect(elsewhere.length).toBe(alone.length);
   });
 });

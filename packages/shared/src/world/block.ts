@@ -58,6 +58,8 @@ export interface Road {
    * the interchange's ramps, so city cars never wander out there.
    */
   highway?: boolean;
+  /** Passes under the highways on structure (Cayo Pilar's streets under the deck): no crossing with them for traffic. */
+  underpass?: boolean;
 }
 
 /**
@@ -71,6 +73,11 @@ export interface Ramp {
   laneTo: number;
   /** Top speed on it (m/s); the curves set lower ones (lanes.ts). */
   speed: number;
+  /**
+   * Its start is straight on from a street's signalled junction (the Mudshark Tunnel off street 61): traffic waits there
+   * for the light as for any way on. Otherwise the lane joining it becomes free-flowing (a highway's diverge).
+   */
+  signalled?: boolean;
 }
 
 /** Radius of a cul-de-sac's turning circle, to its kerb. */
@@ -93,9 +100,120 @@ export interface Land extends Bounds {
   outline?: readonly (readonly [number, number])[];
   /** A timber deck on piles (the marina's piers): walkable land, but the water runs under it, so no surf foams along it. */
   piled?: boolean;
+  /** Water let into an isle's ground: Fort Boomer's moat (basinGround). */
+  basin?: Basin;
   /** Seen through the water with a shelf of its own, not merged with a land it touches (the Mudshark portal island). */
   ownShelf?: boolean;
 }
+
+/**
+ * A moat: a ring between two regular polygons round the same centre, its banks sloping down from street level to a flat
+ * floor, held at `surface` by its own water (pools.ts). Pure data, so the ground, the colliders and the drawing all
+ * read the same shape.
+ */
+export interface Basin {
+  x: number;
+  z: number;
+  sides: number;
+  /** The first side's outward normal, as a heading from north (-z) toward east (+x), rad. */
+  turn: number;
+  /** The ring's inner and outer edges: their distance from the centre to the middle of a side (apothem), m. */
+  inner: number;
+  outer: number;
+  /** The water's level, the floor's, and how steeply the banks fall from either edge (drop per metre). */
+  surface: number;
+  floor: number;
+  bank: number;
+  /** Strips left at street level across the ring (causeways to a gate). */
+  dry?: readonly Bounds[];
+  /**
+   * The ring's inner edge where it isn't the regular polygon at `inner` (a star fort's bastions): a closed polygon in
+   * world x/z, which must lie inside the outer edge. `inner` is then the least apothem it reaches.
+   */
+  scarp?: readonly (readonly [number, number])[];
+}
+
+/** How far (x, z) lies out from a basin's centre, measured square to its sides (an apothem for a point on an edge). */
+export function basinReach(b: Basin, x: number, z: number): number {
+  const dx = x - b.x;
+  const dz = z - b.z;
+  let s = -Infinity;
+  for (let k = 0; k < b.sides; k++) {
+    const a = b.turn + (k * 2 * Math.PI) / b.sides;
+    s = Math.max(s, dx * Math.sin(a) - dz * Math.cos(a));
+  }
+  return s;
+}
+
+/** The ground's height in a basin at (x, z), or undefined outside its ring (or on a causeway across it). */
+export function basinGround(b: Basin, x: number, z: number): number | undefined {
+  // Cheap reject first: past the ring's corners (outer / cos(pi / sides)) nothing is in it. Callers ask everywhere.
+  const dx = x - b.x;
+  const dz = z - b.z;
+  const corner = b.outer / Math.cos(Math.PI / b.sides);
+  if (dx * dx + dz * dz >= corner * corner) return undefined;
+  const s = basinReach(b, x, z);
+  if (s <= b.inner || s >= b.outer) return undefined;
+  // Out from the inner edge: square to the polygon's sides, or the distance to a scarp's outline.
+  const fromInner = b.scarp ? polygonDistance(b.scarp, x, z) : s - b.inner;
+  if (fromInner <= 0) return undefined;
+  if (b.dry?.some((r) => x >= r.west && x <= r.east && z >= r.north && z <= r.south)) return undefined;
+  return Math.max(b.floor, -Math.min(fromInner, b.outer - s) * b.bank);
+}
+
+/** A basin's inner edge as a polygon: its scarp, or the regular polygon at `inner`. */
+export const basinInner = (b: Basin): readonly (readonly [number, number])[] => b.scarp ?? basinPolygon(b, b.inner);
+
+/**
+ * A closed polygon moved out by `d` (in by a negative d) square to each of its sides, its corners mitred: each
+ * corner where its two sides' moved lines cross. Either winding.
+ */
+export function offsetPolygon(poly: readonly (readonly [number, number])[], d: number): [number, number][] {
+  const n = poly.length;
+  // A side's outward normal: (dz, -dx) on a polygon of positive signed area, flipped on the other winding.
+  const sign = signedAreaOf(poly) > 0 ? 1 : -1;
+  const normal = (i: number): [number, number] => {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % n]!;
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    return [(sign * (q[1] - p[1])) / len, (-sign * (q[0] - p[0])) / len];
+  };
+  return poly.map((p, i) => {
+    const a = normal((i + n - 1) % n);
+    const b = normal(i);
+    const k = d / (1 + a[0] * b[0] + a[1] * b[1]);
+    return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k];
+  });
+}
+
+/** The box round a basin's ring. */
+export function basinBox(b: Basin): Bounds {
+  const xs = basinPolygon(b, b.outer).map((p) => p[0]);
+  const zs = basinPolygon(b, b.outer).map((p) => p[1]);
+  return { west: Math.min(...xs), east: Math.max(...xs), north: Math.min(...zs), south: Math.max(...zs) };
+}
+
+/** A regular polygon's corners, `apothem` from its centre, in the basin's frame (counter-clockwise in x/z). */
+export function basinPolygon(b: Pick<Basin, 'x' | 'z' | 'sides' | 'turn'>, apothem: number): [number, number][] {
+  const r = apothem / Math.cos(Math.PI / b.sides);
+  const out: [number, number][] = [];
+  for (let k = 0; k < b.sides; k++) {
+    // Corners sit half a side's turn either side of each side's normal.
+    const a = b.turn - Math.PI / b.sides + (k * 2 * Math.PI) / b.sides;
+    out.push([b.x + r * Math.sin(a), b.z - r * Math.cos(a)]);
+  }
+  return signedAreaOf(out) < 0 ? out.reverse() : out;
+}
+
+const signedAreaOf = (poly: readonly (readonly [number, number])[]): number => {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i]!;
+    const [x1, z1] = poly[(i + 1) % poly.length]!;
+    a += x0 * z1 - x1 * z0;
+  }
+  return a;
+};
 
 export interface Pose {
   x: number;
@@ -144,7 +262,10 @@ const LAMP_SPACING = 20;
 export function curbLamps(roads: Road[], buildings: Footprint[]): Pose[] {
   const lamps: Pose[] = [];
   for (const road of roads) {
-    const crossings = roads.filter((r) => r.axis !== road.axis).map((r) => [r.at - r.width / 2 - 2, r.at + r.width / 2 + 2] as const);
+    // Only roads that reach this one (another island's road can sit on the same line far off).
+    const crossings = roads
+      .filter((r) => r.axis !== road.axis && road.at >= r.from - road.width / 2 && road.at <= r.to + road.width / 2)
+      .map((r) => [r.at - r.width / 2 - 2, r.at + r.width / 2 + 2] as const);
     for (const side of [-1, 1]) {
       const offset = road.at + side * (road.width / 2 + 0.6);
       // Not inside a cul-de-sac's turning circle.
@@ -277,5 +398,52 @@ export function onFarIsland(layout: Pick<BlockLayout, 'lands'>, x: number, z: nu
 /** Whether (x, z) is on a land: inside its outline for an isle, its rectangle otherwise. */
 export function insideLand(l: Land, x: number, z: number): boolean {
   if (x < l.west || x > l.east || z < l.north || z > l.south) return false;
-  return l.outline ? polygonDistance(l.outline, x, z) <= 0 : true;
+  if (!l.outline) return true;
+  // Most points are well inside or well outside the coast: the land's cell grid answers those without the coast.
+  const g = outlineGrid(l);
+  const cx = Math.floor((x - l.west) / OUTLINE_CELL);
+  const cz = Math.floor((z - l.north) / OUTLINE_CELL);
+  const state = g.cells[cx * g.rows + cz];
+  if (state === CELL_IN) return true;
+  if (state === CELL_OUT) return false;
+  return polygonDistance(l.outline, x, z) <= 0;
+}
+
+/** The outline grid's cell size (m), and what a cell is: wholly outside the coast, wholly inside, or crossed by it. */
+const OUTLINE_CELL = 8;
+const CELL_OUT = 0;
+const CELL_IN = 1;
+const CELL_COAST = 2;
+
+/**
+ * Each outlined land's cells over its box, marked outside, inside or coast. A cell no edge of the outline comes into
+ * (by the edge's bounding box, so a cell only near one counts as coast too) is all on one side of it, which its middle
+ * says; points in coast cells ask the outline itself. So insideLand answers exactly as polygonDistance would, a
+ * thousand times faster on Cayo Pilar's 500-point coast (the camp's people and dogs ask it every tick). A pure function
+ * of the land (a constant of the layout), worked out once per process, like the isle heightfields.
+ */
+const OUTLINE_GRIDS = new WeakMap<Land, { rows: number; cells: Uint8Array }>();
+
+function outlineGrid(l: Land): { rows: number; cells: Uint8Array } {
+  let g = OUTLINE_GRIDS.get(l);
+  if (g) return g;
+  const poly = l.outline!;
+  const cols = Math.floor((l.east - l.west) / OUTLINE_CELL) + 1;
+  const rows = Math.floor((l.south - l.north) / OUTLINE_CELL) + 1;
+  const cells = new Uint8Array(cols * rows);
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]!;
+    const [xj, zj] = poly[j]!;
+    const [c0, c1] = [Math.floor((Math.min(xi, xj) - l.west) / OUTLINE_CELL) - 1, Math.floor((Math.max(xi, xj) - l.west) / OUTLINE_CELL) + 1];
+    const [r0, r1] = [Math.floor((Math.min(zi, zj) - l.north) / OUTLINE_CELL) - 1, Math.floor((Math.max(zi, zj) - l.north) / OUTLINE_CELL) + 1];
+    for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) for (let r = Math.max(0, r0); r <= Math.min(rows - 1, r1); r++) cells[c * rows + r] = CELL_COAST;
+  }
+  for (let c = 0; c < cols; c++)
+    for (let r = 0; r < rows; r++) {
+      if (cells[c * rows + r] === CELL_COAST) continue;
+      cells[c * rows + r] = polygonDistance(poly, l.west + (c + 0.5) * OUTLINE_CELL, l.north + (r + 0.5) * OUTLINE_CELL) <= 0 ? CELL_IN : CELL_OUT;
+    }
+  g = { rows, cells };
+  OUTLINE_GRIDS.set(l, g);
+  return g;
 }

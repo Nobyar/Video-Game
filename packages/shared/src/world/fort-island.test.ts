@@ -10,7 +10,8 @@ import { MAINLAND_BOUNDS } from './mainland';
 import { CITY_WITH_BASE } from './military';
 import { mapPois } from './map';
 import { buildLanes, routableLanes } from './lanes';
-import { FORT_BRIDGE, FORT_CENTRE, FORT_ISLAND, FORT_ISLAND_OUTLINE, FORT_ROAD, FORT_ROAD_END, FORT_ROAD_Z } from './fort-island';
+import { FORT_CENTRE } from './fort-boomer';
+import { FORT_BRIDGE, FORT_ISLAND, FORT_ISLAND_OUTLINE, FORT_ROAD, FORT_ROAD_END, FORT_ROAD_Z } from './fort-island';
 import { CUL_DE_SAC_RADIUS } from './block';
 
 beforeAll(() => initPhysics());
@@ -113,7 +114,7 @@ describe('Boomer Key, the fort island', () => {
     // A dead end: traffic keeps to the mainland's loop and never turns out over the bridge.
     const lanes = buildLanes(CITY);
     const ok = routableLanes(lanes);
-    const out = lanes.filter((l) => l.dx > 0.9 && l.bx > FORT_BRIDGE.west && Math.abs(l.az - FORT_ROAD_Z) < 6);
+    const out = lanes.filter((l) => l.dx > 0.9 && l.bx > FORT_BRIDGE.west && l.ax < FORT_ISLAND.east && Math.abs(l.az - FORT_ROAD_Z) < 6);
     expect(out.length).toBeGreaterThan(0);
     for (const l of out) expect(ok[l.id]).toBe(false);
   });

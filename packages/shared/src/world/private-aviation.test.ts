@@ -4,6 +4,7 @@ import { CITY_WITH_BASE } from '../index';
 import { AIRPORT_ISLAND, AIRPORT_RUNWAY } from './isla-larga';
 import { AIRLINE_HANGAR_ROW } from './airport-hangars';
 import { mapPois } from './map';
+import { APRON_PRIVATE_END, APRON_PRIVATE_Z, TUNNEL_CUTS } from './mudshark-tunnel';
 import { JET_CENTER, JET_HANGAR, JET_HANGAR_PLOT, JET_LOUNGE, jetCenterStatics, jetHangarBoxes, jetLoungeBoxes, JET_LINK, JET_LOUNGE_PLOT, JET_STAND_HALF, JET_STANDS, jetCenterPavement, jetStandMarkings } from './private-aviation';
 
 const layout = CITY_WITH_BASE;
@@ -22,8 +23,8 @@ describe('the jet centre', () => {
     expect(JET_CENTER.north).toBeGreaterThan(AIRLINE_HANGAR_ROW.south);
   });
 
-  it('leaves the south shore strip to the Mudshark Tunnel (its road cut and kerb road from z 425)', () => {
-    expect(JET_CENTER.south).toBeLessThanOrEqual(422);
+  it("leaves the south strip to the apron road's underpass and the Mudshark Tunnel (their cuts and roads from z 406)", () => {
+    for (const c of TUNNEL_CUTS) expect(c.north > JET_CENTER.south || c.south < JET_CENTER.north || c.east < JET_CENTER.west || c.west > JET_CENTER.east).toBe(true);
   });
 
   it('is joined to the runway by its link, edge to edge, so taxiing never leaves the paving', () => {
@@ -47,8 +48,23 @@ describe('the jet centre', () => {
       for (const o of boxes.slice(i + 1)) expect(apart(b, o)).toBe(true);
       expect(JET_STANDS[i]!.yaw).toBe(0);
     }
-    expect(inside([JET_LOUNGE_PLOT.west, JET_LOUNGE_PLOT.east, JET_LOUNGE_PLOT.north, JET_LOUNGE_PLOT.south], apron)).toBe(true);
     expect(inside([JET_HANGAR_PLOT.west, JET_HANGAR_PLOT.east, JET_HANGAR_PLOT.north, JET_HANGAR_PLOT.south], apron)).toBe(true);
+  });
+
+  it("puts the lounge at the underpass's mouth: off the apron, across the jet centre's road from the tunnel, clear of every road and cut", () => {
+    const plot: Rect = [JET_LOUNGE_PLOT.west, JET_LOUNGE_PLOT.east, JET_LOUNGE_PLOT.north, JET_LOUNGE_PLOT.south];
+    expect(apart(plot, apron)).toBe(true);
+    expect(inside(plot, [AIRPORT_ISLAND.west, AIRPORT_ISLAND.east, AIRPORT_ISLAND.north, AIRPORT_ISLAND.south])).toBe(true);
+    // Straight ahead of a car coming up out of the underpass: its road's line crosses the plot, past the road's bend.
+    expect(JET_LOUNGE_PLOT.north).toBeLessThan(APRON_PRIVATE_Z);
+    expect(JET_LOUNGE_PLOT.south).toBeGreaterThan(APRON_PRIVATE_Z);
+    expect(JET_LOUNGE_PLOT.west).toBeGreaterThan(APRON_PRIVATE_END);
+    for (const r of layout.roads) {
+      const box: Rect = r.axis === 'ew' ? [r.from, r.to, r.at - r.width / 2 - 1, r.at + r.width / 2 + 1] : [r.at - r.width / 2 - 1, r.at + r.width / 2 + 1, r.from, r.to];
+      expect(apart(box, plot), `road at ${r.at}`).toBe(true);
+    }
+    for (const c of TUNNEL_CUTS) expect(apart([c.west, c.east, c.north, c.south], plot)).toBe(true);
+    for (const l of layout.lamps) expect(l.x > plot[0] - 1 && l.x < plot[1] + 1 && l.z > plot[2] - 1 && l.z < plot[3] + 1, `lamp ${l.x},${l.z}`).toBe(false);
   });
 
   it('paints only on its own paving', () => {
@@ -79,7 +95,8 @@ describe('the jet centre buildings', () => {
   it('stand on their plots, clear of the stands and the link', () => {
     for (const b of jetCenterStatics()) {
       const r: Rect = [b.x - b.hx, b.x + b.hx, b.z - b.hz, b.z + b.hz];
-      expect(inside(r, apron), `box at ${b.x},${b.z}`).toBe(true);
+      const plots: Rect[] = [[JET_LOUNGE_PLOT.west, JET_LOUNGE_PLOT.east, JET_LOUNGE_PLOT.north, JET_LOUNGE_PLOT.south], [JET_HANGAR_PLOT.west, JET_HANGAR_PLOT.east, JET_HANGAR_PLOT.north, JET_HANGAR_PLOT.south]];
+      expect(plots.some((p) => inside(r, p)), `box at ${b.x},${b.z}`).toBe(true);
       for (const s of JET_STANDS) expect(apart(r, [s.x - JET_STAND_HALF.x, s.x + JET_STAND_HALF.x, s.z - JET_STAND_HALF.z, s.z + JET_STAND_HALF.z])).toBe(true);
     }
     expect(jetLoungeBoxes().length).toBe(10);
@@ -100,8 +117,17 @@ describe('the jet centre buildings', () => {
     expect(walk(1, mid, JET_LOUNGE.north - 3, 8)).toBeGreaterThan(JET_LOUNGE.north + 4);
     // Into the glass beside the door: stopped outside.
     expect(walk(2, mid + 8, JET_LOUNGE.north - 3, 8)).toBeLessThan(JET_LOUNGE.north);
-    // In from the shore side through the landside door.
-    expect(walk(3, mid, JET_LOUNGE.south + 3, -5)).toBeLessThan(JET_LOUNGE.south - 1);
+    // In from the jet centre's road through the landside door (west), and stopped by the solid west wall beside it.
+    const midZ = (JET_LOUNGE.north + JET_LOUNGE.south) / 2;
+    const walkX = (id: number, x: number, z: number, dx: number): number => {
+      physics.addCharacter(id, x, 1, z);
+      let at = { x, y: 1, z };
+      for (let i = 0; i < 100; i++) at = physics.moveCharacter(id, dx / 100, 0);
+      physics.removeCharacter(id);
+      return at.x;
+    };
+    expect(walkX(3, JET_LOUNGE.west - 3, midZ, 6)).toBeGreaterThan(JET_LOUNGE.west + 2);
+    expect(walkX(4, JET_LOUNGE.west - 3, JET_LOUNGE.north + 2, 6)).toBeLessThan(JET_LOUNGE.west);
   });
 
   it('let a walker into the hangar through its door, and hold one on the roofs', () => {
