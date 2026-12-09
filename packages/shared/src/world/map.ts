@@ -33,6 +33,7 @@ import { FORT_CENTRE } from './fort-boomer';
 import { CAYO_PILAR, PILAR_MIDDLE, PILAR_ST_SOUTH } from './cayo-pilar';
 import { PRIVATE_ISLAND, PRIVATE_ISLAND_CENTRE } from './private-island';
 import { PILAR_PARK_NAME, PILAR_PLAZA } from './pilar-park';
+import { PILAR_POLICE_NAME, POLICE_LOBBY, POLICE_STATION } from './pilar-police';
 import { JET_CENTER } from './private-aviation';
 import { buildRoadGraph, type RoadGraph, type RoadLink } from './route';
 
@@ -78,6 +79,7 @@ export const PoiKind = {
   Stunt: 'stunt',
   Airport: 'airport',
   Town: 'town',
+  Police: 'police',
 } as const;
 export type PoiKind = (typeof PoiKind)[keyof typeof PoiKind];
 
@@ -194,6 +196,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'cayo-pilar', kind: PoiKind.Town, name: CAYO_PILAR.name, note: 'under the highway, half way to Isla Larga', x: PILAR_MIDDLE - 33, z: PILAR_ST_SOUTH - 25 });
   // Parque Pilar (pilar-park.ts): the bayfront park on Cayo Pilar's north shore, marked at its fountain.
   if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'parque-pilar', kind: PoiKind.Park, name: PILAR_PARK_NAME, note: 'bayfront park with an obelisk, on the north shore', x: PILAR_PLAZA.x, z: PILAR_PLAZA.z });
+  // Cayo Pilar's police station (pilar-police.ts), marked at its lobby: the cruisers in its yard can be taken.
+  if (lands.some((l) => l.name === CAYO_PILAR.name)) out.push({ id: 'pilar-police', kind: PoiKind.Police, name: PILAR_POLICE_NAME, note: 'police station; cruisers parked in the yard', x: POLICE_LOBBY.x, z: POLICE_STATION.north });
   // Boomer Key (fort-island.ts): Fort Boomer, over the bridge at the end of the mainland's north street.
   if (lands.some((l) => l.name === FORT_ISLAND.name)) out.push({ id: 'fort-boomer', kind: PoiKind.Park, name: FORT_NAME, note: 'historic fort on Boomer Key, over the bridge', x: FORT_CENTRE.x, z: FORT_CENTRE.z });
   // Cayo Sereno (private-island.ts): the private resort island off the reef wall, no bridge.

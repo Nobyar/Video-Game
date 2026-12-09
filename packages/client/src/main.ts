@@ -84,6 +84,7 @@ import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { PilarCampView } from './pilar-camp-view';
 import { PilarParkView } from './pilar-park-view';
+import { PilarPoliceView } from './pilar-police-view';
 import { BuildingLaddersView } from './building-ladders-view';
 import { IslaHomesView } from './isla-homes-view';
 import { IslaBusinessesView } from './isla-businesses-view';
@@ -1009,6 +1010,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.scene.add(pilarPark.group);
     smallCull.addRange(pilarPark.group, DETAIL.plants, isPlanting);
     disposers.push(() => pilarPark.dispose());
+  }
+  // ...and its police station (shared world/pilar-police.ts); the cruisers in its yard are cars like any other.
+  const pilarPolice = layout.lands.some((l) => l.name === CAYO_PILAR_NAME) ? new PilarPoliceView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (pilarPolice) {
+    world.scene.add(pilarPolice.group);
+    disposers.push(() => pilarPolice.dispose());
   }
   // ...and its control tower (shared world/airport-tower.ts).
   const towerView = hasAirport(layout.lands) ? new AirportTowerView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -6406,6 +6413,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     hangarsView?.update(camera.position);
     campView?.update(camera.position);
     pilarPark?.update(camera.position);
+    pilarPolice?.update(camera.position);
     laddersView?.update(camera.position);
     towerView?.update(camera.position);
     fortView?.update(camera.position, frameDt);

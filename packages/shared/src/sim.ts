@@ -36,6 +36,8 @@ import { SHOWROOM_CARS, TURNTABLE, turnOnTable, turntableAt } from './casino/ter
 import { PALMA_QUAY } from './world/resort';
 import { hasAirport } from './world/airport-hangars';
 import { AIRPORT_BUSES, AIRPORT_PARKED_CARS } from './world/airport-car-park';
+import { POLICE_PARKED_CARS } from './world/pilar-police';
+import { CAYO_PILAR_NAME } from './world/cayo-pilar';
 import { AIRPORT_BAGGAGE_TRUCKS } from './world/airport-ground-vehicles';
 import { BAGGAGE_LOAD, isBaggageTruck } from './baggage-truck';
 import { isTank } from './armor';
@@ -100,9 +102,11 @@ export function tankPush(kind: PropKind, cvx: number, cvz: number, nx: number, n
 const TANK_SHOVE = 3;
 
 /** A land vehicle parked at a pose: a car, or the Humvee, tank, HIMARS or bus its pose names. */
-function createLand(id: number, pose: Pose & { model?: number }): VehicleState {
+function createLand(id: number, pose: Pose & { model?: number; police?: boolean }): VehicleState {
   const v = createVehicle(id, pose.x, pose.z, pose.yaw);
   if (pose.model && isLandModel(pose)) v.model = pose.model;
+  // A parked cruiser (the Cayo Pilar station's yard): in police paint, nobody in it.
+  if (pose.police) v.police = true;
   // A baggage truck comes loaded.
   if (isBaggageTruck(v)) v.bags = BAGGAGE_LOAD;
   if (isTank(v) || isHimars(v)) {
@@ -264,7 +268,7 @@ export class Simulation {
   private leavesMoving = false;
 
   /** Where each spawned vehicle belongs (wrecks go back there), and what it is. */
-  readonly spawns = new Map<number, Pose & { model?: number; runway?: boolean }>();
+  readonly spawns = new Map<number, Pose & { model?: number; runway?: boolean; police?: boolean }>();
   /** The ladders up buildings' walls (world/building-ladders.ts). */
   private buildingLadders: readonly BuildingLadder[] = [];
   /** What a swimmer meets: the seawalls (through physics) and the hulls of boats afloat. */
@@ -609,6 +613,14 @@ export class Simulation {
         const pose = { x: b.x, z: b.z, yaw: b.yaw, model: b.model };
         this.spawns.set(b.id, pose);
         this.setVehicle(createLand(b.id, pose));
+      }
+    }
+    // The cruisers in the Cayo Pilar police station's yard (world/pilar-police.ts).
+    if (this.layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
+      for (const c of POLICE_PARKED_CARS) {
+        const pose = { x: c.x, z: c.z, yaw: c.yaw, police: true };
+        this.spawns.set(c.id, pose);
+        this.setVehicle(createLand(c.id, pose));
       }
     }
     // The casino terrace's turntable supercars, where the layout has the resort quay.
