@@ -96,8 +96,16 @@ export function baseDistance(x: number, z: number): number {
 }
 
 /**
+ * Pieces smaller than this (bounding radius, m) are left out of the far base: bollards, lamp heads, barrier arms, small
+ * paint. From past the detail range (150 m on Low) they are a pixel or two, yet they were 16k of the far mesh's 30k
+ * triangles, drawn from the mainland spawn (Low's triangle budget is counted there).
+ */
+export const FAR_MIN_RADIUS = 1;
+
+/**
  * The opaque parts merged into one geometry of position, normal and colour (vertex tint times FAR_TONE), for the far
- * base. Runway paint is lifted 10 cm: on one material it has no polygon offset to keep it off the asphalt.
+ * base, without pieces under FAR_MIN_RADIUS. Runway paint is lifted 10 cm: on one material it has no polygon offset to
+ * keep it off the asphalt.
  */
 export function farBaseGeometry(parts: Partial<Record<Part, readonly THREE.BufferGeometry[]>>): THREE.BufferGeometry | null {
   const out: THREE.BufferGeometry[] = [];
@@ -107,6 +115,8 @@ export function farBaseGeometry(parts: Partial<Record<Part, readonly THREE.Buffe
     if (hex === undefined) continue;
     tone.set(hex);
     for (const src of list) {
+      if (!src.boundingSphere) src.computeBoundingSphere();
+      if (src.boundingSphere!.radius < FAR_MIN_RADIUS) continue;
       const g = src.index ? src.toNonIndexed() : src.clone();
       const keep = new THREE.BufferGeometry();
       keep.setAttribute('position', g.getAttribute('position'));
@@ -940,7 +950,7 @@ export class BaseView {
           const t = (k + 0.5) / coils;
           const [x, z] = [x0 + dx * len * t + ox * 0.2, z0 + dz * len * t + oz * 0.2];
           const loop = new THREE.TorusGeometry(0.28, 0.01, 3, 7).rotateY(Math.atan2(dx, dz)).translate(x, FENCE.height + 0.62, z);
-          loops.push(tint(metreUvs(loop), 0xb2b6b8).toNonIndexed());
+          loops.push(tint(metreUvs(loop), 0xb2b6b8));
         }
         if (!loops.length) continue;
         const ends = [chunk.from, chunk.to].map((f) => [x0 + ox * 0.2 + (x1 - x0) * f, z0 + oz * 0.2 + (z1 - z0) * f] as const);

@@ -1,7 +1,7 @@
 import { buildViaduct, planPath, verticalProfile, ViaductIndex, viaductRuns, type Viaduct, type ViaductPoint } from '../viaduct';
 import { runQuat } from '../viaduct-physics';
-import type { Land } from './block';
-import { AIRPORT_ISLAND } from './isla-larga';
+import type { Land, Ramp } from './block';
+import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_UNDERPASS_EAST } from './isla-larga';
 
 const AIRPORT_NORTH_SHORE = AIRPORT_ISLAND.north;
 
@@ -17,7 +17,7 @@ const AIRPORT_NORTH_SHORE = AIRPORT_ISLAND.north;
  *    passes under the airport island's west edge and runway end, curves east, and comes up its second open cut on the
  *    island's south shore, where it carries on as the kerb road east to the perimeter road.
  *
- * Each bore is one lane one way between barriers, as the interchange's ramps (airport-interchange.ts), and a viaduct
+ * Each bore is one lane one way between barriers, like a highway ramp, and a viaduct
  * (viaduct.ts) whose road dips under the ground and the sea: the same road for wheels, people and traffic. What makes it a
  * tunnel is here: the walls, roof and trough (tunnelStatics), the ground cut open over the troughs (TUNNEL_CUTS), and
  * the dry volume inside (tunnelDryAt), where the sea and swimming leave everyone alone.
@@ -65,11 +65,13 @@ const CENTRE = planPath(START.x, START.z, 0, [
   { line: 100 },
 ]).map((p) => ({ x: p.x, z: p.z, heading: p.heading }));
 
-const ALONG: number[] = (() => {
+/** Distance along a centreline at each of its points. */
+function alongOf(centre: readonly { x: number; z: number }[]): number[] {
   const s = [0];
-  for (let i = 1; i < CENTRE.length; i++) s.push(s[i - 1]! + Math.hypot(CENTRE[i]!.x - CENTRE[i - 1]!.x, CENTRE[i]!.z - CENTRE[i - 1]!.z));
+  for (let i = 1; i < centre.length; i++) s.push(s[i - 1]! + Math.hypot(centre[i]!.x - centre[i - 1]!.x, centre[i]!.z - centre[i - 1]!.z));
   return s;
-})();
+}
+const ALONG = alongOf(CENTRE);
 export const TUNNEL_LENGTH = ALONG.at(-1)!;
 /** Where the second curve ends (it's at the shore road's line from here): the airport cut's portal. */
 const SHORE_S = ALONG[CENTRE.findIndex((p) => Math.abs(p.z - TUNNEL_SHORE_Z) < 1e-3 && Math.abs(p.heading) < 1e-6)]!;
@@ -94,19 +96,138 @@ export const tunnelRoadHeight = (s: number): number => PROFILE(s);
 /** Where the road comes up out of the airport cut onto the shore road (x): the kerb road starts here. */
 export const TUNNEL_SHORE_END = CENTRE.at(-1)!.x;
 
-/** A bore: `side` 1 is right of the centreline going from the mainland, -1 left; points run in its direction of travel. */
-function bore(id: string, side: 1 | -1): Viaduct {
-  const points = CENTRE.map((p, i) => ({ x: p.x - Math.sin(p.heading) * side * TUNNEL_BORE_OFFSET, z: p.z + Math.cos(p.heading) * side * TUNNEL_BORE_OFFSET, s: ALONG[i]! }));
+/** The shore road's half width at the airport end (airport-roads.ts's kerb road is 10 m wide). */
+const SHORE_ROAD_HALF = 5;
+/** How far past the airport cut's end each bore's outer half, wider than the kerb road, tapers into it (m). */
+export const TUNNEL_TAPER = 30;
+/** A bore's outer edge off the tunnel's centreline. */
+const BORE_OUTER = TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2;
+/**
+ * The merge tapers at the airport end: the two bores together are wider than the kerb road they come up onto, so past
+ * the cut's end each one's outer half narrows into the road over TUNNEL_TAPER, paved (tunnel-view.ts) and kept clear of
+ * the kerb's lamps and palms, so a car that comes out of the tunnel in the middle of its bore drives on into the road's
+ * lane instead of into a lamp post. Each is a triangle on the plan, [x, z] corners.
+ */
+export const TUNNEL_TAPERS = tapersAt(TUNNEL_SHORE_END, TUNNEL_SHORE_Z);
+
+/** The two merge tapers where a twin-bore tunnel's road ends at `x` (eastbound) on the line `z`. */
+function tapersAt(x: number, z: number): (readonly [number, number])[][] {
+  return [1, -1].map((side) => [
+    [x, z + side * BORE_OUTER],
+    [x, z + side * SHORE_ROAD_HALF],
+    [x + TUNNEL_TAPER, z + side * SHORE_ROAD_HALF],
+  ]);
+}
+
+/** Whether (x, z) is by a taper (either tunnel's): along it, and from the road's edge to `pad` past the bore's outer edge. */
+export function nearTunnelTaper(x: number, z: number, pad = 1): boolean {
+  return TUNNEL_TAPER_SETS.some((t) => {
+    const across = Math.abs(z - t.z);
+    return x > t.x && x < t.x + TUNNEL_TAPER && across > SHORE_ROAD_HALF && across < BORE_OUTER + pad;
+  });
+}
+
+/**
+ * One of a twin-bore tunnel's bores along its centreline: `side` 1 is right of the centreline going along it, -1 left;
+ * points run in its direction of travel. Heights come from the centreline's own distance, so both bores stand level
+ * across the tunnel.
+ */
+function twinBore(id: string, centre: readonly { x: number; z: number; heading: number }[], along: readonly number[], profile: (s: number) => number, side: 1 | -1): Viaduct {
+  const points = centre.map((p, i) => ({ x: p.x - Math.sin(p.heading) * side * TUNNEL_BORE_OFFSET, z: p.z + Math.cos(p.heading) * side * TUNNEL_BORE_OFFSET, s: along[i]! }));
   if (side < 0) points.reverse();
   const v = buildViaduct({ id, path: points, height: () => 0, width: TUNNEL_BORE_WIDTH, depth: BORE_DEPTH, closed: false });
-  // Heights from the centreline's own distance, so both bores stand level across the tunnel.
-  return { ...v, points: v.points.map((q, i): ViaductPoint => ({ x: q.x, z: q.z, h: PROFILE(points[i]!.s) })), tunnel: true };
+  return { ...v, points: v.points.map((q, i): ViaductPoint => ({ x: q.x, z: q.z, h: profile(points[i]!.s) })), tunnel: true };
 }
+const bore = (id: string, side: 1 | -1): Viaduct => twinBore(id, CENTRE, ALONG, PROFILE, side);
 
 /** The bore to the airport (right-hand traffic: the south and west side going out), and the bore back. */
 export const TUNNEL_TO_AIRPORT = bore('tunnel-to-airport', 1);
 export const TUNNEL_TO_MAINLAND = bore('tunnel-to-mainland', -1);
-export const TUNNEL_BORES: readonly Viaduct[] = [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND];
+
+// ---------------------------------------------------------------------------------------------------------------
+// The apron road's underpass, through to the private side
+
+/**
+ * The airport's apron road, in front of the airline hangars, goes underground so aircraft taxi from the hangars to the
+ * runway over it (docs/FORK-ROADMAP.md), and carries on under the runway to the private side (the jet centre,
+ * private-aviation.ts). Built as the Mudshark Tunnel is (the same twin bores, walls, roof, cuts and dry volume): from the
+ * at-grade apron road (AIRPORT_UNDERPASS_EAST) it goes down a 7 % open cut on the road's line, under its roof where it
+ * is 6 m down, west under the apron in front of the hangars, curves south under the apron's west end, runs south under
+ * the runway's west end, curves east, and comes up a second open cut on the private side, where it carries on as the
+ * jet centre's road (airport-roads.ts). Right-hand traffic: westbound on the north side, a median between.
+ *
+ * Its run south and its second curve lie inside the Mudshark Tunnel's run and second curve, APRON_SPACING in from them
+ * (the same curve's centre, a smaller radius), so the two tunnels stand side by side, a couple of metres of ground
+ * between their walls, and its private-side cut runs beside the Mudshark Tunnel's shore cut.
+ */
+/** How far inside the Mudshark Tunnel's line the underpass's runs lie (centreline to centreline, m). */
+export const APRON_SPACING = 20;
+/** The underpass's run south (x) and its private-side road line (z). */
+export const APRON_RUN_X = TUNNEL_RUN_X + APRON_SPACING;
+export const APRON_PRIVATE_Z = TUNNEL_SHORE_Z - APRON_SPACING;
+/** The first curve (west to south, under the apron's west end) and the second (south to east, inside the Mudshark Tunnel's). */
+const APRON_FIRST_CURVE = TUNNEL_CURVE;
+const APRON_SECOND_CURVE = TUNNEL_CURVE - APRON_SPACING;
+/** The underpass's road level under the apron and the runway: half a metre under a portal's depth, so a ramp is fully down by its roof. */
+const APRON_LOW = -TUNNEL_COVER - 0.5;
+/** Each ramp's length, and the level road past the second curve before its ramp starts (the cut is straight). */
+const APRON_RAMP = (ROAD_H - APRON_LOW) / TUNNEL_GRADE;
+const APRON_LEVEL = 14;
+/** The level road at the private end, between the ramp's top and the road's end (as the Mudshark Tunnel's). */
+const APRON_TAIL = 14;
+
+const APRON_CENTRE = planPath(AIRPORT_UNDERPASS_EAST, AIRPORT_APRON_Z, Math.PI, [
+  { to: [APRON_RUN_X + APRON_FIRST_CURVE, AIRPORT_APRON_Z] },
+  { radius: APRON_FIRST_CURVE, turn: -Math.PI / 2 },
+  { to: [APRON_RUN_X, APRON_PRIVATE_Z - APRON_SECOND_CURVE] },
+  { radius: APRON_SECOND_CURVE, turn: -Math.PI / 2 },
+  { line: APRON_LEVEL + APRON_RAMP + APRON_TAIL },
+]).map((p) => ({ x: p.x, z: p.z, heading: p.heading }));
+const APRON_ALONG = alongOf(APRON_CENTRE);
+const APRON_LENGTH = APRON_ALONG.at(-1)!;
+/** Where the road is on the private side's line (the second curve's end). */
+const APRON_PRIVATE_S = APRON_LENGTH - (APRON_LEVEL + APRON_RAMP + APRON_TAIL);
+
+/** The road's height along the underpass: down the apron cut, level under the apron and the runway, up the private cut. */
+const APRON_PROFILE = verticalProfile(
+  [
+    [0, ROAD_H],
+    [APRON_RAMP, APRON_LOW],
+    [APRON_PRIVATE_S + APRON_LEVEL, APRON_LOW],
+    [APRON_LENGTH - APRON_TAIL, ROAD_H],
+    [APRON_LENGTH, ROAD_H],
+  ],
+  VERTICAL_CURVE,
+);
+export const apronRoadHeight = (s: number): number => APRON_PROFILE(s);
+
+/** The bore along the underpass to the private side (westbound off the apron road) and the bore back. */
+export const APRON_TO_PRIVATE = twinBore('apron-to-private', APRON_CENTRE, APRON_ALONG, APRON_PROFILE, 1);
+export const APRON_TO_APRON = twinBore('apron-from-private', APRON_CENTRE, APRON_ALONG, APRON_PROFILE, -1);
+/** Where the underpass's road ends on the private side (x), level, and the jet centre's road starts. */
+export const APRON_PRIVATE_END = APRON_CENTRE.at(-1)!.x;
+
+/** Where a road falls below a portal's depth (from the start) or rises above it (from `back` on): a cut's other end. */
+function portalAt(profile: (s: number) => number, from: number, to: number): number {
+  const step = from < to ? 0.25 : -0.25;
+  let s = from;
+  while ((step > 0 ? s < to : s > to) && profile(s) > -TUNNEL_COVER) s += step;
+  return s;
+}
+/** The apron cut's length (from the apron road's end to the portal), and the private cut's (from its portal to the road's end). */
+export const APRON_CUT_LENGTH = portalAt(APRON_PROFILE, 0, APRON_LENGTH);
+export const APRON_PRIVATE_CUT_LENGTH = APRON_LENGTH - portalAt(APRON_PROFILE, APRON_LENGTH, 0);
+
+/** The underpass's merge tapers onto the jet centre's road, as the Mudshark Tunnel's onto the kerb road. */
+export const APRON_TAPERS = tapersAt(APRON_PRIVATE_END, APRON_PRIVATE_Z);
+/** Each tunnel's merge tapers: drawn with the tunnel whose bore it is, on its road's line (z) from its end (x). */
+export const TUNNEL_TAPER_SETS: readonly { bore: Viaduct; x: number; z: number; tapers: readonly (readonly (readonly [number, number])[])[] }[] = [
+  { bore: TUNNEL_TO_AIRPORT, x: TUNNEL_SHORE_END, z: TUNNEL_SHORE_Z, tapers: TUNNEL_TAPERS },
+  { bore: APRON_TO_PRIVATE, x: APRON_PRIVATE_END, z: APRON_PRIVATE_Z, tapers: APRON_TAPERS },
+];
+
+/** Every bore: the Mudshark Tunnel's two, and the apron road's underpass's two. */
+export const TUNNEL_BORES: readonly Viaduct[] = [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND, APRON_TO_PRIVATE, APRON_TO_APRON];
 
 /** Half the tunnel's width outside its walls. */
 export const TUNNEL_HALF = TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL;
@@ -122,6 +243,13 @@ export const TUNNEL_PORTAL_LANDS: readonly Land[] = [
   { name: 'Mudshark portal south', kind: 'land', west: 150, east: 192, north: 76, south: 96, ownShelf: true },
 ];
 
+/**
+ * The tunnel's mouth on the mainland: from avenue 32's east kerb across the promenade to the portal island, as wide as
+ * the two bores. The street runs on into it there, so the avenue's kerb is broken across it (block-view.ts) and the
+ * promenade's lawn stops short of it (ground-zones.ts).
+ */
+export const TUNNEL_MOUTH = { west: START.x - 0.5, east: TUNNEL_PORTAL_LANDS[0]!.west, north: START.z - BORE_OUTER, south: START.z + BORE_OUTER } as const;
+
 /** Whether a layout has the tunnel. */
 export const hasTunnel = (lands: readonly { name: string }[]): boolean => lands.some((l) => l.name === TUNNEL_PORTAL_LANDS[0]!.name);
 
@@ -132,6 +260,19 @@ export const hasTunnel = (lands: readonly { name: string }[]): boolean => lands.
 export const TUNNEL_CUTS: readonly { west: number; east: number; north: number; south: number }[] = [
   { west: TUNNEL_PORTAL_LANDS[0]!.west, east: FIRST_CURVE_X, north: START.z - TUNNEL_HALF, south: START.z + TUNNEL_HALF },
   { west: TUNNEL_RUN_X + CURVE, east: TUNNEL_SHORE_END, north: TUNNEL_SHORE_Z - TUNNEL_HALF, south: TUNNEL_SHORE_Z + TUNNEL_HALF },
+  // The apron road's underpass: its ramp down from the apron road's end, and its ramp up onto the private side.
+  { west: AIRPORT_UNDERPASS_EAST - APRON_CUT_LENGTH, east: AIRPORT_UNDERPASS_EAST, north: AIRPORT_APRON_Z - TUNNEL_HALF, south: AIRPORT_APRON_Z + TUNNEL_HALF },
+  { west: APRON_PRIVATE_END - APRON_PRIVATE_CUT_LENGTH, east: APRON_PRIVATE_END, north: APRON_PRIVATE_Z - TUNNEL_HALF, south: APRON_PRIVATE_Z + TUNNEL_HALF },
+];
+
+/**
+ * The separate tunnels, each with its bores and cuts: the Mudshark Tunnel, and the apron road's underpass at the airport.
+ * The client draws each as its own meshes, hidden past the draw distance from its own bounds, so the underpass isn't
+ * drawn (or counted) from the mainland just because the Mudshark Tunnel is near.
+ */
+export const TUNNEL_SITES: readonly { name: string; bores: readonly Viaduct[]; cuts: typeof TUNNEL_CUTS }[] = [
+  { name: 'mudshark-tunnel', bores: [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND], cuts: TUNNEL_CUTS.slice(0, 2) },
+  { name: 'apron-underpass', bores: [APRON_TO_PRIVATE, APRON_TO_APRON], cuts: TUNNEL_CUTS.slice(2) },
 ];
 
 /**
@@ -176,6 +317,9 @@ export function tunnelDryAt(x: number, y: number, z: number): boolean {
   return !!s && y > s.h - 0.5 && y < s.h + TUNNEL_HEADROOM;
 }
 
+/** How far each wall, median and roof piece reaches past its joint with the next on a straight (m). */
+const JOINT_OVERLAP = 0.15;
+
 /** A static box turned to lie along a run (as viaduct-physics.ts's): centre, half sizes and turn. */
 export interface TunnelBox {
   kind: 'wall' | 'roof';
@@ -193,10 +337,19 @@ export interface TunnelBox {
  * outer wall (from under the road up to the roof where it's covered, or to a parapet over the ground in a cut), its
  * inner wall and its roof where it's covered. Runs are split where a cut ends, so a wall is the right one either side.
  */
-export function tunnelStatics(): TunnelBox[] {
+export function tunnelStatics(bores: readonly Viaduct[] = TUNNEL_BORES): TunnelBox[] {
   const out: TunnelBox[] = [];
-  for (const v of TUNNEL_BORES) {
-    for (const { i0, i1 } of splitRuns(v)) {
+  for (const v of bores) {
+    const runs = splitRuns(v);
+    // A run's plan direction, to find the turn at each of its ends.
+    const dir = (r: { i0: number; i1: number } | undefined): [number, number] | undefined => {
+      if (!r) return undefined;
+      const [a, b] = [v.points[r.i0]!, v.points[r.i1]!];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      return len < 1e-6 ? undefined : [(b.x - a.x) / len, (b.z - a.z) / len];
+    };
+    for (let r = 0; r < runs.length; r++) {
+      const { i0, i1 } = runs[r]!;
       const [a, b] = [v.points[i0]!, v.points[i1]!];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (len < 1e-6) continue;
@@ -204,8 +357,23 @@ export function tunnelStatics(): TunnelBox[] {
       const grade = (b.h - a.h) / len;
       const q = runQuat(dx, dz, grade);
       const slope = Math.hypot(1, grade);
-      const half = (len * slope) / 2 + 0.15;
-      const [mx, mz, mh] = [(a.x + b.x) / 2, (a.z + b.z) / 2, (a.h + b.h) / 2];
+      // Each end reaches past its joint far enough to close the wedge on the outside of a bend, out to the farthest
+      // face (the roof's and the median's, TUNNEL_BORE_OFFSET from the bore's line), so no daylight, sea or seabed
+      // shows between the pieces round a curve; on a straight it's the plain 15 cm overlap. A piece tilted to its grade
+      // leans its end back by the grade over its height, so it reaches that much further too (the plumb wall of a cut
+      // doesn't lean, and stops short of the headwall over the portal).
+      const reach = (other: [number, number] | undefined, lean: number): number => {
+        if (!other) return JOINT_OVERLAP;
+        const turn = Math.abs(Math.atan2(dx * other[1] - dz * other[0], dx * other[0] + dz * other[1]));
+        return JOINT_OVERLAP + TUNNEL_BORE_OFFSET * Math.tan(Math.min(turn, 0.5) / 2) + lean;
+      };
+      const tilt = (TUNNEL_COVER + BORE_DEPTH) * Math.abs(grade);
+      const [e0, e1] = [reach(dir(runs[r - 1]), tilt), reach(dir(runs[r + 1]), tilt)];
+      const [p0, p1] = [reach(dir(runs[r - 1]), 0), reach(dir(runs[r + 1]), 0)];
+      const half = (len * slope + e0 + e1) / 2;
+      // The box's centre moves along the run by half the difference of its two ends' reach.
+      const shift = (e1 - e0) / 2 / slope;
+      const [mx, mz, mh] = [(a.x + b.x) / 2 + dx * shift, (a.z + b.z) / 2 + dz * shift, (a.h + b.h) / 2 + grade * shift];
       const [ux, uy, uz] = [(-dx * grade) / slope, 1 / slope, (-dz * grade) / slope];
       // A box `off` right of the bore's line (right of travel is (-dz, dx)), from y0 to y1 over its road, hz across.
       const box = (kind: TunnelBox['kind'], off: number, y0: number, y1: number, hz: number): TunnelBox => {
@@ -223,9 +391,10 @@ export function tunnelStatics(): TunnelBox[] {
         // In a cut: the outer retaining wall up to a parapet over the ground, and a solid median to barrier height.
         // The outer wall stands plumb (level along the run) from under the lower end's road to the parapet's top, since
         // the ground it holds back is level while the road falls away from it.
-        const [cx, cz] = [mx - dz * edge, mz + dx * edge];
+        const plumb = (p1 - p0) / 2 - shift;
+        const [cx, cz] = [mx + dx * plumb - dz * edge, mz + dz * plumb + dx * edge];
         const [y0, y1] = [Math.min(a.h, b.h) - BORE_DEPTH, Math.max(TUNNEL_PARAPET, Math.max(a.h, b.h) + TUNNEL_PARAPET)];
-        out.push({ kind: 'wall', x: cx, y: (y0 + y1) / 2, z: cz, hx: len / 2 + 0.15, hy: (y1 - y0) / 2, hz: TUNNEL_WALL / 2, q: runQuat(dx, dz, 0) });
+        out.push({ kind: 'wall', x: cx, y: (y0 + y1) / 2, z: cz, hx: (len + p0 + p1) / 2, hy: (y1 - y0) / 2, hz: TUNNEL_WALL / 2, q: runQuat(dx, dz, 0) });
         out.push(box('wall', (m0 + m1) / 2, -BORE_DEPTH, TUNNEL_PARAPET, (m1 - m0) / 2));
         continue;
       }
@@ -282,4 +451,59 @@ export function tunnelSeawallGaps(): TunnelSeawallGap[] {
     }
     return { at: z, from: from - 0.5, to: to + 0.5, top: low + TUNNEL_COVER };
   });
+}
+
+/**
+ * Traffic's lanes through the tunnel, one per bore (lanes.ts joins each end to the street lane heading the same way:
+ * street 61 at the mainland, where the way in waits for avenue 32's lights, and the kerb road at the airport). They are the highway's network, like the interchange's
+ * ramps: the city's own cars stay in the city, and the tunnel's cars are its own (server traffic.ts).
+ */
+export const TUNNEL_RAMPS: readonly Ramp[] = [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND].map((viaduct) => ({
+  viaduct,
+  laneFrom: 1,
+  laneTo: viaduct.s.at(-1)! - 1,
+  speed: TUNNEL_SPEED,
+  ...(viaduct === TUNNEL_TO_AIRPORT ? { signalled: true } : {}),
+}));
+
+/** A sign over a bore's mouth: its face's centre, which way it faces (unit, towards the traffic coming in) and size (m). */
+export interface TunnelSign {
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  nz: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The green "Mudshark Tunnel" signs: one over the mouth of each bore where traffic goes in under the roof, on the
+ * portal's headwall (between the roof's underside and the parapet), facing down the cut at the cars coming in.
+ */
+export function tunnelSigns(): TunnelSign[] {
+  const out: TunnelSign[] = [];
+  // The Mudshark Tunnel's own two bores: the apron underpass (a bore too) carries no name.
+  for (const v of [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND]) {
+    for (let i = 0; i + 1 < v.points.length; i++) {
+      const [a, b] = [v.points[i]!, v.points[i + 1]!];
+      if (tunnelCutAt(a.x, a.z) < 0 || tunnelCutAt(b.x, b.z) >= 0 || b.h > -0.3) continue;
+      // Where the bore leaves the cut, between a (in it) and b (under the roof).
+      let [lo, hi] = [0, 1];
+      for (let k = 0; k < 30; k++) {
+        const t = (lo + hi) / 2;
+        if (tunnelCutAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) >= 0) lo = t;
+        else hi = t;
+      }
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const [dx, dz] = [(b.x - a.x) / len, (b.z - a.z) / len];
+      const [x, z, h] = [a.x + (b.x - a.x) * lo, a.z + (b.z - a.z) * lo, a.h + (b.h - a.h) * lo];
+      const [y0, y1] = [h + TUNNEL_HEADROOM, TUNNEL_PARAPET];
+      const size = Math.min(1.8, y1 - y0 - 0.2);
+      // On the headwall's face (it stands on the cut's end, TUNNEL_WALL thick), a hand's width proud of it.
+      const off = TUNNEL_WALL / 2 + 0.06;
+      out.push({ x: x - dx * off, y: (y0 + y1) / 2, z: z - dz * off, nx: -dx, nz: -dz, w: 6.4, h: size });
+    }
+  }
+  return out;
 }

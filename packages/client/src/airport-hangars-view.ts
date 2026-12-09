@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_ROW, airlineHangarBoxes, type AirlineHangar } from '@game/shared';
+import { AIRPORT_HANGARS, AIRLINE_HANGAR, AIRLINE_HANGAR_ROW, airlineHangarBoxes, HANGAR_EAVES_OUT, type AirlineHangar } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
@@ -13,11 +13,11 @@ import { paint } from './rental-shack-view';
  */
 
 /**
- * Each airline's livery: the board's ground, its lettering and the stripe round the shed. Shiett Airlines is yellow
- * wherever its hangar carries colour (the board, its mark and the stripe), lettered in black so the name still reads.
+ * Each airline's livery: the board's ground, its lettering and the stripe round the shed. Shiett Airlines' accent (the
+ * disc round its mark and the line under its name) is yellow; the rest of its hangar keeps its brown and gold.
  */
 export const LIVERIES: readonly { ground: string; ink: string; accent: string; stripe: number }[] = [
-  { ground: '#f5c518', ink: '#1a1a1a', accent: '#ffe066', stripe: 0xf5c518 },
+  { ground: '#4a2f1b', ink: '#f3e7c9', accent: '#f5c518', stripe: 0xb9831c },
   { ground: '#0f3a4a', ink: '#f2f5f4', accent: '#f0772b', stripe: 0xd9652a },
   { ground: '#3c2358', ink: '#f4f1f8', accent: '#c9b6ee', stripe: 0x6b4a9c },
   { ground: '#26352b', ink: '#eef0e6', accent: '#b9c44a', stripe: 0x75803a },
@@ -30,7 +30,7 @@ const PLINTH = 0x6c7072;
 const FRAME = 0x2a2e31;
 
 /** The sign board over each door: metres wide and tall, its centre's height, and how far it stands off the wall. */
-export const HANGAR_SIGN = { width: 32, height: 4, y: 11.6, proud: 0.12 } as const;
+export const HANGAR_SIGN = { width: 32, height: 4, y: AIRLINE_HANGAR.doorHead + 2.4, proud: 0.12 } as const;
 /** The sign sheet: one row per airline, top to bottom in AIRPORT_HANGARS order. */
 const SHEET = { width: 1024, row: 128 } as const;
 
@@ -65,7 +65,7 @@ export function hangarParts(h: AirlineHangar, livery: number): THREE.BufferGeome
   // The roof: two pitches from the eaves up to a ridge along the hangar's depth, oversailing the walls, and a gable
   // each end closing them.
   const rise = ridge - eave - roof;
-  const half = width / 2 + 0.8;
+  const half = width / 2 + HANGAR_EAVES_OUT;
   const slope = Math.atan2(rise, half);
   const len = Math.hypot(half, rise);
   for (const side of [-1, 1]) {

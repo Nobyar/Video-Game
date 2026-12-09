@@ -6,9 +6,19 @@ import { luceroStatics } from './world/club-interior';
 import { CAFE, cafeFixedStatics } from './world/lantern-cafe';
 import { rentalShackStatics } from './world/rental-shack';
 import { airlineHangarStatics, hasAirport } from './world/airport-hangars';
+import { islaStatics } from './world/isla-city';
+import { islaSewerDryAt, islaSewerFloor, isSewerGround, sewerParts, sinkSewer } from './world/isla-sewer';
+import { ISLA_LARGA } from './world/isla-larga';
 import { airportTowerStatics } from './world/airport-tower';
-import { hasTunnel, TUNNEL_CUTS, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
+import { FORT_MOAT, fortBastions, fortStatics } from './world/fort-boomer';
+import { fortProps } from './world/fort-furniture';
+import { hasTunnel, TUNNEL_CUTS, tunnelDryAt, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics } from './world/mudshark-tunnel';
+import { HIGHWAY_DECK, landPierColumns, PIER_COLUMN } from './world/isla-highway';
+import { CAYO_PILAR_NAME } from './world/cayo-pilar';
+import { PILAR_RAMP_VIADUCTS, RAMP_COLUMN, rampColumns } from './world/pilar-ramps';
+import { campStatics } from './world/pilar-camp';
 import { airportTerminalStatics } from './world/airport-terminal';
+import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
 import { jetCenterStatics } from './world/private-aviation';
 import { fishStallStatics } from './world/fish-stall';
@@ -22,6 +32,8 @@ import { MARE_PIT, MARE_POOL_FLOORS } from './estates/palazzo-mare';
 import { CASA_PIT, CASA_POOL_FLOORS } from './estates/casa-luma';
 import { BANK_BUILDING_ID, VAULT_DOOR_BOX } from './bank/geometry';
 import { bankChunks } from './bank/chunks';
+import { bankStatics } from './bank/building';
+import { BANK_SITES, bankSitesIn } from './bank/sites';
 import { DOCK_PUMP_STATICS, FUEL_STATICS } from './fuel';
 import { DIVE_STATICS, hasDiveTower } from './dive';
 import { MARKET_STATICS } from './market';
@@ -34,8 +46,8 @@ import { PLACED_WRECK_BOXES } from './shipwreck';
 import { ARCH_COLLISION_CELL, archMesh, nearArches } from './sea-arches';
 import { CAVE_COLLISION_CELL, caveMesh, nearCaves } from './sea-caves';
 import { BASE_STATICS, FUEL_TANKS, RADOME_SHAPE, hasBase } from './world/military';
-import { edgeOf, shoreEdges, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
-import { buildViaductIndex, isleField, viaductColliders } from './viaduct-physics';
+import { basinGround, edgeOf, insideLand, shoreEdges, type Basin, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
+import { buildViaductIndex, isleField, ISLE_FIELD_STEP, viaductColliders } from './viaduct-physics';
 import { ViaductIndex, type ViaductSurface } from './viaduct';
 import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
 import { rampsIn, rampSurface, RAMP_HEIGHT, RAMP_LENGTH, RAMP_WIDTH, type StuntRamp } from './world/stunts';
@@ -55,6 +67,8 @@ export const PLAYER_HALF_HEIGHT = 0.6;
 const CONTROLLER_OFFSET = 0.02;
 /** Capsule centre above the feet. */
 const CAPSULE_LIFT = PLAYER_HALF_HEIGHT + PLAYER_RADIUS + CONTROLLER_OFFSET;
+/** Feet this far over a viaduct's road still stand on it (m): a step's height, so someone a jump up isn't. */
+const VIADUCT_FEET = 0.3;
 /** A standing body, feet to the top of the head (m): the capsule's full height. */
 export const STANDING_HEIGHT = 2 * (PLAYER_HALF_HEIGHT + PLAYER_RADIUS);
 /** Where the probe capsule waits between sweeps, far below everything. */
@@ -211,12 +225,16 @@ export class PhysicsWorld {
   private ground = new Set<number>();
   /** Holes cut into the ground slabs (the Beach Club's pool): inside one, the lowest floor is its bottom, not 0. */
   private readonly pits: Pit[] = [];
+  /** Moats cut into an isle's ground (Fort Boomer's): their banks and floors are ground too. */
+  private readonly basins: Basin[] = [];
   /** The Beach Club pool's floor and steps, by handle: swimmers pass over them. */
   private poolFloors = new Set<number>();
   /** Whether the layout has Palma de Sal's quay (the casino terrace's pool and turntables). */
   private quay = false;
   /** Whether the layout has the Mudshark Tunnel (world/mudshark-tunnel.ts): its road under the ground and the sea. */
   readonly tunnel: boolean;
+  /** Whether the layout has Isla Larga's storm drain (world/isla-sewer.ts): its floor and dry volume. */
+  readonly sewer: boolean;
   private feeler = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, FEELER_RADIUS);
   /** The invisible walls over the seawalls' parapets, by handle: shots and sight lines pass through them. */
   private rails = new Set<number>();
@@ -253,7 +271,8 @@ export class PhysicsWorld {
    */
   readonly bayWalls = new Set<number>();
   private dirty = true;
-  private vaultDoor: RAPIER.Collider;
+  /** Each branch's vault door, by site index (null where the layout has no such branch). */
+  private readonly vaultDoors: (RAPIER.Collider | null)[] = [];
   /** The layout has the walk-in bank (and so a vault door). */
   private hasBank = false;
   /** Knockable props (props.ts), by prop id, and back by handle. A knocked prop's collider is disabled until it stands again. */
@@ -280,16 +299,37 @@ export class PhysicsWorld {
     // And the casino terrace's pool in the resort quay.
     const quay = layout.lands.some((l) => l.name === PALMA_QUAY.name);
     if (quay) this.pits.push(TERRACE_PIT);
+    for (const l of layout.lands) if (l.basin) this.basins.push(l.basin);
     // The Mudshark Tunnel's open cuts: the ground taken away down to its road (its deck is the floor there).
     this.tunnel = hasTunnel(layout.lands);
+    this.sewer = layout.lands.some((l) => l.name === ISLA_LARGA.name);
     const cuts = this.tunnel ? TUNNEL_CUTS : [];
     for (const l of layout.lands) {
       if (l.kind === 'bridge') continue;
       // An isle's ground and beaches are one heightfield over its coast (isleGround).
       if (l.outline) {
         const f = isleField(l);
-        const collider = this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.cols - 1, f.rows - 1, f.heights, { x: f.sizeX, y: 1, z: f.sizeZ }).setTranslation(f.cx, 0, f.cz));
+        const isla = l.name === ISLA_LARGA.name;
+        // Isla Larga's storm drain is sunk into its ground, capped again at street level by its roof and aprons.
+        const heights = isla ? sinkSewer(f.heights, f.cols, f.cx - f.sizeX / 2, f.cz - f.sizeZ / 2, ISLE_FIELD_STEP) : f.heights;
+        const collider = this.world.createCollider(RAPIER.ColliderDesc.heightfield(f.cols - 1, f.rows - 1, heights, { x: f.sizeX, y: 1, z: f.sizeZ }).setTranslation(f.cx, 0, f.cz));
         this.ground.add(collider.handle);
+        // A moat's banks are steeper than a beach: swimmers pass over them like a pool's floor (swim.ts holds them
+        // above it and stands them up where it's shallow), or they'd stop against the slope short of their feet.
+        if (l.basin) this.poolFloors.add(collider.handle);
+        // Isla Larga's buildings stand on it (world/isla-*.ts).
+        if (isla) {
+          for (const b of islaStatics()) {
+            const desc = RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z);
+            if (b.ry) desc.setRotation({ x: 0, y: Math.sin(b.ry / 2), z: 0, w: Math.cos(b.ry / 2) });
+            this.world.createCollider(desc);
+          }
+          // The drain's floor, walls, roof, aprons and stair: the floor, roof, aprons and steps are ground.
+          for (const b of sewerParts()) {
+            const c = this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+            if (isSewerGround(b)) this.ground.add(c.handle);
+          }
+        }
         continue;
       }
       // The slab, in pieces round every pit inside it (Lantern Point holds two: Palazzo Mare's and Casa Luma's).
@@ -322,6 +362,24 @@ export class PhysicsWorld {
       const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(c.q));
       // The deck is ground (people stand on it, cars ride its profile: carGround); its barriers stop everything.
       if (c.kind === 'deck') this.ground.add(collider.handle);
+    }
+    // The highway's pier columns on Cayo Pilar's ground (isla-highway.ts), from under the ground up to the girder.
+    if (this.viaducts.viaducts.some((v) => v.id === HIGHWAY_DECK.id) && layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
+      for (const c of landPierColumns()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(PIER_COLUMN.x / 2, (c.top + 1) / 2, PIER_COLUMN.z / 2).setTranslation(c.x, (c.top - 1) / 2, c.z));
+      // The camp under it (pilar-camp.ts): its tents, drums, cars and the bigger things people keep.
+      for (const b of campStatics()) {
+        const half = Math.sin(b.yaw / 2);
+        this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: half, z: 0, w: Math.cos(b.yaw / 2) }));
+      }
+    }
+    // ...and its ramps' columns (pilar-ramps.ts), where they stand on the ground.
+    for (const v of this.viaducts.viaducts.filter((q) => PILAR_RAMP_VIADUCTS.includes(q))) {
+      for (const c of rampColumns(v, (x, z) => (layout.lands.some((l) => insideLand(l, x, z)) ? 0 : -Infinity)).filter((q) => q.foot === 0)) {
+        const half = Math.sin(c.yaw / 2);
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cuboid(RAMP_COLUMN / 2, (c.top + 1) / 2, (RAMP_COLUMN * 1.6) / 2).setTranslation(c.x, (c.top - 1) / 2, c.z).setRotation({ x: 0, y: half, z: 0, w: Math.cos(c.yaw / 2) }),
+        );
+      }
     }
     // The Mudshark Tunnel's walls, its roof and its cuts' retaining walls (world/mudshark-tunnel.ts).
     if (this.tunnel) for (const c of tunnelStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(c.q));
@@ -403,6 +461,12 @@ export class PhysicsWorld {
     this.hasBank = layout.buildings.some((b) => b.id === BANK_BUILDING_ID && b.open);
     // Only the vault's block: the rest of the bank is destructible chunks, its furniture fixtures (bank/chunks.ts).
     if (this.hasBank) for (const b of bankChunks(0).statics) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // The other branches (Ephue Bank on Cayo Pilar) stand whole: the same building's solid parts and furniture, moved.
+    const branches = bankSitesIn(layout.buildings);
+    for (const site of branches) {
+      if (site.destructible) continue;
+      for (const b of bankStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x + site.dx, b.y, b.z + site.dz));
+    }
     // Harbor Key Market's counters, where the layout has the market halls.
     if (layout.buildings.some((b) => b.kind === 'market')) for (const b of MARKET_STATICS) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // Palazzo Mare's pool floor and steps: swimmers float over them.
@@ -439,10 +503,11 @@ export class PhysicsWorld {
       // Round tanks get round colliders, so no invisible box corner stands out past the steel.
       for (const t of FUEL_TANKS) this.world.createCollider(RAPIER.ColliderDesc.cylinder(t.h / 2, t.r).setTranslation(t.x, t.h / 2, t.z));
     }
+    // Each branch's vault door, shut. A layout without a branch (a test block) has no vault door standing on its own somewhere.
     const d = VAULT_DOOR_BOX;
-    this.vaultDoor = this.world.createCollider(RAPIER.ColliderDesc.cuboid(d.hx, d.hy, d.hz).setTranslation(d.x, d.y, d.z));
-    // A layout without the bank (a test block) has no vault door standing on its own somewhere.
-    if (!this.hasBank) this.vaultDoor.setEnabled(false);
+    for (const site of BANK_SITES) {
+      this.vaultDoors[site.index] = branches.includes(site) ? this.world.createCollider(RAPIER.ColliderDesc.cuboid(d.hx, d.hy, d.hz).setTranslation(d.x + site.dx, d.y, d.z + site.dz)) : null;
+    }
     // Pelican Fuel's pump islands, where the layout has the station.
     if (layout.buildings.some((b) => b.kind === 'fuel')) {
       for (const b of FUEL_STATICS) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
@@ -463,6 +528,15 @@ export class PhysicsWorld {
     if (hasAirport(layout.lands)) for (const b of airportTowerStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and its terminal, with the boarding shelter on the gate stand (world/airport-terminal.ts).
     if (hasAirport(layout.lands)) for (const b of airportTerminalStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // ...and its car park's buses, hedge and planters (world/airport-car-park.ts).
+    if (hasAirport(layout.lands)) for (const b of airportCarParkStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // Fort Boomer's walls (world/fort-boomer.ts), where the layout has Boomer Key.
+    if (layout.lands.some((l) => l.basin === FORT_MOAT)) {
+      for (const b of fortStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: Math.sin(b.ry! / 2), z: 0, w: Math.cos(b.ry! / 2) }));
+      for (const hull of fortBastions()) this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(hull))!);
+      // ...and its furniture: the casemates' guns, bunks, casks and crates, and the shot by every gun (world/fort-furniture.ts).
+      for (const { box: b } of fortProps()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: Math.sin(b.ry! / 2), z: 0, w: Math.cos(b.ry! / 2) }));
+    }
     // ...and the ground service vehicles parked on its stand and apron (world/airport-ground-vehicles.ts).
     if (hasAirport(layout.lands)) for (const b of airportGroundVehicleStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     // ...and the jet centre's lounge and private hangar south of the runway (world/private-aviation.ts).
@@ -529,14 +603,20 @@ export class PhysicsWorld {
   }
 
   /** Opens or shuts the bank vault door. The server and every client switch it as the vault phase changes. */
-  setVaultOpen(open: boolean): void {
-    if (!this.hasBank || this.vaultDoor.isEnabled() === !open) return;
-    this.vaultDoor.setEnabled(!open);
+  setVaultOpen(open: boolean, site = 0): void {
+    const door = this.vaultDoors[site];
+    if (!door || door.isEnabled() === !open) return;
+    door.setEnabled(!open);
     this.dirty = true;
   }
 
   get vaultOpen(): boolean {
-    return !this.vaultDoor.isEnabled();
+    return this.vaultOpenAt(0);
+  }
+
+  /** Whether a branch's vault door stands open (or there is no such branch). */
+  vaultOpenAt(site: number): boolean {
+    return !this.vaultDoors[site]?.isEnabled();
   }
 
   addCharacter(id: number, x: number, y: number, z: number): void {
@@ -573,7 +653,7 @@ export class PhysicsWorld {
       const [x, z] = toWorld(b, lx, nearestTip(b, lz, this.bridgeAngles[i]!));
       t = centre(x, deckHeight([b], x, z, [this.bridgeAngles[i]!]) ?? 0, z);
     }
-    if (this.slopeAt(t.x, t.z) !== undefined) {
+    if (this.slopeAt(t.x, t.z, t.y - CAPSULE_LIFT) !== undefined) {
       // On a beach's slope or a bridge's deck: slide along whatever stands there at this height (not the ground
       // slabs or the deck's, which the controller would climb or snap to in steps), and stand on the slope's
       // profile where the move ends.
@@ -582,7 +662,7 @@ export class PhysicsWorld {
       let z = t.z + move.z;
       // Not off a raised leaf's end into the gap, unless leaping: the jump clears it (a jump that falls short is put on the tip next move).
       if (!leaping && deckHeight(this.bridges, x, z, this.bridgeAngles) === null) [x, z] = [t.x, t.z];
-      const feet = Math.fround(this.slopeAt(x, z) ?? 0);
+      const feet = Math.fround(this.slopeAt(x, z, t.y - CAPSULE_LIFT) ?? 0);
       const next = centre(x, feet, z);
       this.characters.set(id, next);
       return { x: next.x, y: feet, z: next.z };
@@ -600,11 +680,16 @@ export class PhysicsWorld {
     let nz = t.z + move.z;
     if (this.hulls.size) [nx, nz] = this.clearOfHulls(t.x, t.z, nx, nz, t.y - CAPSULE_LIFT, height);
     // Stepping off the sand's edge onto a beach's slope, or onto a bridge's ramp.
-    const beach = this.slopeAt(nx, nz);
+    const beach = this.slopeAt(nx, nz, t.y - CAPSULE_LIFT);
     const feet = beach !== undefined ? Math.fround(beach) : Math.max(this.floorAt(nx, nz, t.y - CAPSULE_LIFT), t.y + move.y - CAPSULE_LIFT);
     const next = centre(nx, feet, nz);
     this.characters.set(id, next);
     return { x: next.x, y: feet, z: next.z };
+  }
+
+  /** Whether (x, y, z) is in a dry volume under the sea's level: the Mudshark Tunnel's or Isla Larga's storm drain. */
+  dryAt(x: number, y: number, z: number): boolean {
+    return (this.tunnel && tunnelDryAt(x, y, z)) || (this.sewer && islaSewerDryAt(x, y, z));
   }
 
   /**
@@ -613,6 +698,15 @@ export class PhysicsWorld {
    */
   floorAt(x: number, z: number, y = Infinity): number {
     for (const p of this.pits) if (x > p.west && x < p.east && z > p.north && z < p.south) return p.floor;
+    // Down in Isla Larga's storm drain: its floor.
+    if (this.sewer) {
+      const floor = islaSewerFloor(x, z, y);
+      if (floor !== undefined) return floor;
+    }
+    for (const b of this.basins) {
+      const g = basinGround(b, x, z);
+      if (g !== undefined) return g;
+    }
     // Inside the Mudshark Tunnel (under its roof, or down in a cut): its road.
     if (this.tunnel) {
       const road = tunnelRoadAt(x, z, y);
@@ -694,10 +788,18 @@ export class PhysicsWorld {
   }
 
   /** The height of a beach's slope or a bridge's deck under (x, z), or undefined over flat ground (and the water). */
-  slopeAt(x: number, z: number): number | undefined {
+  slopeAt(x: number, z: number, y?: number): number | undefined {
     const deck = deckHeight(this.bridges, x, z, this.bridgeAngles);
     // The gap between raised leaves has no ground of its own: what stands there is the leaf's tip (barred() keeps people off).
-    return deck === undefined ? beachGround(this.lands, x, z) : deck ?? undefined;
+    if (deck !== undefined) return deck ?? undefined;
+    const beach = beachGround(this.lands, x, z);
+    // Feet `y` on a viaduct's deck over a beach's slope (the Isla Larga highway over Boomer Key's shelf): the deck's
+    // collider is the ground there, not the sand under it, which would drop them through into the water.
+    if (beach !== undefined && y !== undefined) {
+      const road = this.viaducts.surfaceAt(x, z, y);
+      if (road && road.h > beach && road.h <= y + VIADUCT_FEET) return undefined;
+    }
+    return beach;
   }
 
   /**

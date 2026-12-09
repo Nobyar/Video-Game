@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Buttons, CASINO_ARRIVE, CHEETAH, ESCAPE_TICKS, initPhysics, JACK_APPROACH_TICKS, JACK_TICKS, MAINLAND, MAX_HEALTH, POLICE_LOOK, TICK_DT, CAR_CLASSES, createVehicle, stepVehicle, type VehicleState, PropKind } from '@game/shared';
 import { Room } from './room';
-import { CHASE_SPEED, CRUISER_ID_BASE, FLAT_CHASE_SHARE, flatChaseSpeed, ROADBLOCK_STARS } from './pursuit';
+import { CHASE_SPEED, CRUISER_ID_BASE, FLAT_CHASE_SHARE, flatChaseSpeed, inJunctionOf, ROADBLOCK_STARS, roadUnder } from './pursuit';
+import type { Road } from '@game/shared';
 
 beforeAll(() => initPhysics());
 
@@ -331,5 +332,23 @@ describe('police pursuit', () => {
     // It stops short, nose a metre or two from them.
     expect(closest).toBeGreaterThan(CHEETAH.halfLength + 0.8);
     expect(Math.abs(room.sim.vehicles.get(id)!.speed)).toBeLessThan(0.5);
+  });
+});
+
+describe('roadblock roads', () => {
+  // An avenue here, and another on the same line on an island half a kilometre north.
+  const here: Road = { axis: 'ns', at: 0, width: 10, from: -100, to: 100 };
+  const island: Road = { axis: 'ns', at: 0, width: 10, from: -900, to: -500 };
+  const street: Road = { axis: 'ew', at: 40, width: 10, from: -60, to: 60 };
+  const islandStreet: Road = { axis: 'ew', at: 20, width: 10, from: 300, to: 600 };
+
+  it('finds the road a car is on, not one on the same line elsewhere', () => {
+    expect(roadUnder([island, here], 2, 30, 'ns')).toBe(here);
+    expect(roadUnder([island, here], 2, 300, 'ns')).toBeUndefined();
+  });
+
+  it('counts a junction only where the crossing road reaches the road', () => {
+    expect(inJunctionOf([here, street, islandStreet], here, 40)).toBe(true);
+    expect(inJunctionOf([here, street, islandStreet], here, 20)).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import { inDebrisFootprint, PLANE } from './debris-field';
 import { nearVents } from './vents';
 import { nearGarden } from './gardens';
 import type { Land } from './world/block';
+import { PRIVATE_ISLAND_LANDS } from './world/private-island';
 
 /** Something growing on or round an outcrop: a sea fan, a sea rod or a tube sponge, drawn like the reef's own. */
 export interface OutcropGrowth {
@@ -58,6 +59,23 @@ const cache = new WeakMap<readonly Land[], Outcrops>();
 export function seabedOutcrops(lands: readonly Land[]): Outcrops {
   const cached = cache.get(lands);
   if (cached) return cached;
+  // The outcrops are laid out over the lands they were first rolled for: one rock more or less anywhere moves the
+  // shared rolls of every cell after it, so a land added later (the private island) would reshuffle the whole floor.
+  // They're laid out without it, then the ones its ground or beach would cover are left out.
+  const later = lands.filter((l) => PRIVATE_ISLAND_LANDS.some((p) => p.name === l.name));
+  if (later.length) {
+    const base = laidOut(lands.filter((l) => !later.includes(l)));
+    const clearOf = (x: number, z: number) => !onLandOrWall(later, x, z, 14) && seabedY(lands, x, z) === seabedY(base.lands, x, z);
+    const result = { rocks: base.out.rocks.filter((r) => clearOf(r.x, r.z)), growth: base.out.growth.filter((g) => clearOf(g.x, g.z)) };
+    cache.set(lands, result);
+    return result;
+  }
+  const result = laidOut(lands).out;
+  cache.set(lands, result);
+  return result;
+}
+
+function laidOut(lands: readonly Land[]): { lands: readonly Land[]; out: Outcrops } {
   const rng = createRng(0x5eab);
   const rocks: WallRock[] = [];
   const growth: OutcropGrowth[] = [];
@@ -178,7 +196,5 @@ export function seabedOutcrops(lands: readonly Land[]): Outcrops {
     }
   }
 
-  const result = { rocks, growth };
-  cache.set(lands, result);
-  return result;
+  return { lands, out: { rocks, growth } };
 }

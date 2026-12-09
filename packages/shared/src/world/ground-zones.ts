@@ -1,5 +1,5 @@
 import { AIRPORT_LANDS } from './isla-larga';
-import { TUNNEL_PORTAL_LANDS } from './mudshark-tunnel';
+import { TUNNEL_PORTAL_LANDS, tunnelUnder } from './mudshark-tunnel';
 import { CASINO_GARDEN } from '../casino/geometry';
 import { MARE_LOT } from '../estates/palazzo-mare';
 import { PELICAN_PUMPS } from '../fuel';
@@ -70,6 +70,7 @@ export function openGround(layout: BlockLayout): Grid {
   const cols = Math.ceil(Math.max(...lands.map((l) => l.east)) - x0) / CELL;
   const rows = Math.ceil(Math.max(...lands.map((l) => l.south)) - z0) / CELL;
   const open = new Uint8Array(cols * rows);
+  const hasPortal = layout.lands.some((l) => TUNNEL_PORTAL_LANDS.includes(l));
   const shores = shoreEdges(layout.lands);
   const nearShore = (x: number, z: number) =>
     shores.some((e) => {
@@ -87,6 +88,8 @@ export function openGround(layout: BlockLayout): Grid {
       if (layout.buildings.some((b) => Math.abs(x - b.x) < b.w / 2 + (PLAZA_APRON[b.id] ?? APRON) && Math.abs(z - b.z) < b.d / 2 + (PLAZA_APRON[b.id] ?? APRON))) continue;
       if (RESERVED.some((r) => inRect(r, x, z))) continue;
       if (nearShore(x, z)) continue;
+      // The Mudshark Tunnel's mouth across the mainland's promenade is road (tunnel-view.ts), not lawn.
+      if (hasPortal && tunnelUnder(x, z) !== undefined) continue;
       open[j * cols + i] = 1;
     }
   }

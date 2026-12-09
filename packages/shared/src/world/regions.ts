@@ -384,7 +384,7 @@ function moveIn(x: number, z: number): [number, number] {
 /**
  * The barrier islands east of the bay stood across the line the Isla Larga highway now takes. They were carried out
  * east, past Isla Larga and the sea's east wall, keeping their shape; the sea north and south of the crossing is open
- * ocean, so the cruise channel under the high bridge reaches open water both ways.
+ * ocean.
  */
 const EAST_OF_CROSSING = new Set(['north-beach', 'south-beach']);
 const EAST_SHIFT = BAY_BOUNDS.east - BACKDROP_BAY.east;

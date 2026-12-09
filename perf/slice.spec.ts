@@ -155,6 +155,65 @@ async function drawGroups(page: Page): Promise<Record<string, { main: number; sh
   });
 }
 
+/**
+ * {@link worstFrame}, and the draws of its heaviest frame (by triangles) by top-level scene group, every render counted
+ * (offscreen ones too, under their own scene's top object): what was in that frame when a count jumps between runs.
+ */
+async function worstFrameByGroup(page: Page, ms = 1500): Promise<{ info: RenderInfo; groups: Record<string, { draws: number; triangles: number }> }> {
+  return page.evaluate(async (ms) => {
+    type Geo = { index: { count: number } | null; attributes: { position?: { count: number } }; drawRange: { start: number; count: number } };
+    type Obj = { name: string; type: string; parent: Obj | null; isMesh?: boolean; geometry?: Geo; count?: number };
+    const g = (window as unknown as { __game: { renderInfo(): RenderInfo; scene: Obj & { traverse(f: (o: Obj) => void): void } } }).__game;
+    const scene = g.scene;
+    let proto: Record<string, unknown> | null = null;
+    scene.traverse((o) => {
+      if (proto || !o.isMesh) return;
+      let p = Object.getPrototypeOf(o) as Record<string, unknown> | null;
+      while (p && !Object.prototype.hasOwnProperty.call(p, 'onBeforeRender')) p = Object.getPrototypeOf(p) as Record<string, unknown> | null;
+      proto = p;
+    });
+    let frame: Record<string, { draws: number; triangles: number }> = {};
+    let heaviest: Record<string, { draws: number; triangles: number }> = {};
+    let heaviestTriangles = -1;
+    const hooked = proto as { onBeforeRender: (...a: unknown[]) => void } | null;
+    const original = hooked?.onBeforeRender;
+    if (hooked) {
+      const topOf = (o: Obj): Obj => {
+        let top = o;
+        while (top.parent && top.parent !== scene) top = top.parent;
+        return top;
+      };
+      hooked.onBeforeRender = function (this: Obj) {
+        const top = topOf(this);
+        const c = (frame[top.parent === scene ? top.name || top.type : `offscreen:${top.name || top.type}`] ??= { draws: 0, triangles: 0 });
+        c.draws++;
+        const geo = this.geometry;
+        if (geo) c.triangles += Math.round((Math.min(geo.drawRange.count, (geo.index?.count ?? geo.attributes.position?.count ?? 0) - geo.drawRange.start) / 3) * (this.count ?? 1));
+      };
+    }
+    let worst = g.renderInfo();
+    try {
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+      frame = {};
+      const end = performance.now() + ms;
+      while (performance.now() < end) {
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+        const i = g.renderInfo();
+        if (i.triangles > heaviestTriangles) {
+          heaviestTriangles = i.triangles;
+          heaviest = frame;
+        }
+        frame = {};
+        if (i.drawCalls > worst.drawCalls) worst = { ...i, triangles: Math.max(i.triangles, worst.triangles) };
+        else worst = { ...worst, triangles: Math.max(i.triangles, worst.triangles) };
+      }
+    } finally {
+      if (hooked) hooked.onBeforeRender = original!;
+    }
+    return { info: worst, groups: heaviest };
+  }, ms);
+}
+
 async function frameTimes(page: Page, ms = 4000): Promise<{ p50: number; p95: number; fps: number }> {
   return page.evaluate(async (ms) => {
     const deltas: number[] = [];
@@ -241,13 +300,15 @@ async function heapWithoutPeople(page: Page, cdp: CDPSession): Promise<number> {
  * to be in view at a reading moved the counts by a body or two (3 geometries and 3 textures each); people come and go
  * all through the laps, so a body that isn't freed still shows.
  */
-async function gpuWithoutPeople(page: Page): Promise<RenderInfo> {
+async function gpuWithoutPeople(page: Page): Promise<RenderInfo & { geometryList: string[] }> {
   await game(page, 'g.holdPeople = true');
   await expect.poll(() => game<number>(page, 'return g.peopleHeld'), { timeout: 60_000 }).toBe(0);
   await game(page, 'return g.drawAll()');
   const info = await worstFrame(page, 300);
+  // Which geometries make up the count (geometry-ledger.ts): what the report names when the count grows.
+  const geometryList = await game<string[]>(page, 'return g.gpuGeometries()');
   await game(page, 'g.holdPeople = false');
-  return info;
+  return { ...info, geometryList };
 }
 
 async function heapMb(cdp: CDPSession): Promise<number> {
@@ -299,6 +360,9 @@ for (const tier of ['low', 'medium'] as const) {
     let trafficWorst = 0;
     // Draws without cars and people: the same every run, so a PR's report compares like with like (traffic moves ±10).
     let worldDraws = 0;
+    // The heaviest world frame by top-level group: the world count has jumped by 7 draws and 7.4k triangles between
+    // runs of the same commit, so a run that reads high says what was in view.
+    let worldGroups: Record<string, { draws: number; triangles: number }> = {};
     if (tier === 'low') {
       trafficWorst = await game<number>(page, 'return g.trafficWorst()');
       await game(page, 'g.hideTraffic = true');
@@ -306,7 +370,8 @@ for (const tier of ['low', 'medium'] as const) {
         await game(page, `g.setTime(${hour})`);
         await page.waitForTimeout(300);
         await buildView();
-        const frame = await worstFrame(page);
+        const { info: frame, groups: byGroup } = await worstFrameByGroup(page);
+        if (frame.triangles > worldTriangles) worldGroups = byGroup;
         worldTriangles = Math.max(worldTriangles, frame.triangles);
         worldDraws = Math.max(worldDraws, frame.drawCalls);
       }
@@ -320,7 +385,7 @@ for (const tier of ['low', 'medium'] as const) {
       noon: frames[12],
       night: frames[21],
       groups: { noon: groups[12], night: groups[21] },
-      ...(tier === 'low' ? { worldDraws, worldTriangles, trafficWorst } : {}),
+      ...(tier === 'low' ? { worldDraws, worldTriangles, trafficWorst, worldGroups } : {}),
       textureMb: +(Math.max(frames[12]!.texturesSize, frames[21]!.texturesSize) / MB).toFixed(1),
       // Where the texture memory goes when it's over: the largest textures on the GPU (client/src/texture-ledger.ts).
       largestTextures: (await game<{ bytes: number; width: number; height: number; label: string; kind: string }[]>(page, 'return g.textures()'))
@@ -335,7 +400,8 @@ for (const tier of ['low', 'medium'] as const) {
     expect(Math.max(frames[12]!.triangles, frames[21]!.triangles), 'triangles').toBeLessThan(budget.triangles);
     if (tier === 'low') {
       expect(trafficWorst, 'Low caps traffic').toBeLessThan(Infinity);
-      expect(worldTriangles + trafficWorst, 'triangles: the world without traffic, plus the most capped traffic can add').toBeLessThan(budget.triangles);
+      const top = Object.entries(worldGroups).sort((a, b) => b[1].triangles - a[1].triangles).slice(0, 12).map(([k, v]) => `${k} ${v.triangles} (${v.draws})`).join(', ');
+      expect(worldTriangles + trafficWorst, `triangles: the world without traffic, plus the most capped traffic can add (heaviest world frame: ${top})`).toBeLessThan(budget.triangles);
     }
     expect(result.textureMb, 'texture memory (MB)').toBeLessThan(budget.textureMb);
   });
@@ -355,7 +421,7 @@ test("low views: triangles from the water, the air and Lantern Point's streets",
   // the air, Low draws cars only within `carRange` of the camera, so the world is the cost.
   await settle(page, bytes);
   await game(page, 'g.hideTraffic = true');
-  const views: Record<string, { triangles: number; drawCalls: number }> = {};
+  const views: Record<string, { triangles: number; drawCalls: number; heaviest: [string, number][] }> = {};
   // The whole bay is in view from the water and the air: every bed of plants, cleat and palm in it would count.
   await game(page, 'g.setTime(12)');
   for (const [name, view] of Object.entries(VIEWS)) {
@@ -374,12 +440,15 @@ test("low views: triangles from the water, the air and Lantern Point's streets",
       frame = again;
       if (settled) break;
     }
-    views[name] = { triangles: frame.triangles, drawCalls: frame.drawCalls };
+    // Where the triangles went (the heaviest scene groups), so a view over budget says what pushed it there.
+    const groups = await drawGroups(page);
+    const heaviest = Object.entries(groups).map(([k, c]): [string, number] => [k, c.triangles]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    views[name] = { triangles: frame.triangles, drawCalls: frame.drawCalls, heaviest };
   }
   await game(page, 'g.view = null');
   results.lowViews = views;
   expect(errors).toEqual([]);
-  for (const [name, view] of Object.entries(views)) expect(view.triangles, `triangles from ${name}`).toBeLessThan(budget.triangles);
+  for (const [name, view] of Object.entries(views)) expect(view.triangles, `triangles from ${name} (heaviest: ${view.heaviest.map(([k, n]) => `${k} ${n}`).join(', ')})`).toBeLessThan(budget.triangles);
 });
 
 test('low: unloading every streaming cell returns GPU resources to baseline, every cycle', async ({ page }) => {
@@ -395,6 +464,11 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // every car style (the police cruiser's used to arrive with the first patrol), and the street furniture.
   await game<void>(page, 'return g.warmSea()');
   await expect.poll(() => game<boolean>(page, 'return g.pedsWarm'), { timeout: 180_000 }).toBe(true);
+  // The cash truck's guards load when the first truck sets out, three minutes into the room: on a slow runner that fell
+  // inside the unload cycles (+5 geometries after unload 3). Club Lucero's bodies are outside the street cast too. Warm
+  // both up front, as the soak does; the truck's own box, hidden until a truck is near, is uploaded by drawAll.
+  await game<void>(page, 'return g.warmGuards()');
+  await game<void>(page, 'return g.warmClub()');
   await game(page, 'g.loadCarStyles()');
   await expect.poll(() => game<boolean>(page, 'return g.carRoofs.every((f) => f.onGpu)'), { timeout: 120_000 }).toBe(true);
   await expect.poll(() => game<boolean>(page, 'return g.props.furnitureReady'), { timeout: 120_000 }).toBe(true);
@@ -405,6 +479,15 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   // aren't owned by cells; the soak below covers them coming and going.
   await game(page, 'g.holdPeople = true');
   await expect.poll(() => game<number>(page, 'return g.peopleHeld'), { timeout: 60_000 }).toBe(0);
+  // The cells stream round the player, who can still be shunted off the spawn by traffic on the server (holdPeople only
+  // hides people here): a reload that came back with 37 cells to the first load's 38 was a step over a cell's edge, not
+  // a leak. Stream round a fixed view of where the player stands now instead, so every cycle loads the same cells.
+  // The player can be briefly absent here: a slow runner's page, stalled long enough in the warm-ups above for the server's
+  // grace to run out, rejoins as a new player, and has no predicted self until its first snapshot (CI: g.self was null).
+  const self = () => game<{ x: number; y: number; z: number } | null>(page, 'return g.self');
+  await expect.poll(async () => (await self()) !== null, { timeout: 60_000 }).toBe(true);
+  const at = (await self())!;
+  await game(page, `g.view = ${JSON.stringify([at.x, at.y + 4, at.z + 8, at.x, at.y + 1.5, at.z])}`);
   const memory = () => game<RenderInfo>(page, 'return g.renderInfo()');
   const cells = () => game<string[]>(page, 'return g.cells');
   const settle = async (radius: number) => {
@@ -449,6 +532,7 @@ test('low: unloading every streaming cell returns GPU resources to baseline, eve
   }
   // Every reload builds the same set.
   expect(new Set(cycles).size).toBe(1);
+  await game(page, 'g.view = null');
   results.streaming = { cells: full, geometriesLoaded: cycles[0], geometriesUnloaded: baseline.geometries, textures: baseline.textures };
   expect(errors).toEqual([]);
 });
@@ -462,8 +546,11 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   // and over 5 minutes on different runners. Frame time is reported, not gated (see the top of this
   // file), so the timeout only guards against a hang and leaves room for a slow runner.
   // Raised from 600 s on 2026-11-30: with the resort tower, raised bridges and car crumple in the Medium scene, CI runs hit
-  // 600 s in the last lap (a slow frame, not a hang). The job's own 20-minute limit still bounds it.
-  test.setTimeout(900_000);
+  // 600 s in the last lap (a slow frame, not a hang). Raised again to 1,200 s on 2026-12-07: GitHub's runners come in
+  // two speeds, and on the slow ones every step of the same commit takes about 1.8 times as long (loaded at 46-48 s
+  // against 29-31 s, lap 3 done at 832-857 s against 342-451 s), so the last lap ran past 900 s with nothing hung (main
+  // at 81990bf, #63, #65). The job's own limit (25 minutes, full-suite.yml) still bounds it.
+  test.setTimeout(1_200_000);
   // Seconds into the test at each step, printed and kept in the report: where the time went when a run runs long.
   const t0 = Date.now();
   const phases: Record<string, number> = {};
@@ -482,6 +569,11 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   // The cash truck's guards (and its driver) wear their own two bodies, loaded when the first truck sets out (three
   // minutes into the room, so during the laps): +2 geometries on CI when they weren't warmed before counting.
   await game<void>(page, 'return g.warmGuards()');
+  // Club Lucero's queue and staff wear bodies outside the street cast: one first walked past in lap 2 read as growth.
+  await game<void>(page, 'return g.warmClub()');
+  // Every gun view holds every weapon model (hidden but the one in hand), and the local player's view comes and goes
+  // (dropped in a seat, swimming, on a ledge): one present at the end of lap 3 but not lap 1 read as ten geometries.
+  await game<void>(page, 'return g.warmWeapons()');
   mark('people warm');
   // Car styles load on first sight, and the police cruiser's (10 geometries, 6 textures) arrives with the first patrol, which
   // the crash can bring in any lap. Load them all before counting so a late patrol isn't read as a leak.
@@ -553,6 +645,8 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
     },
     // Geometries and textures new in the scene since lap 1, by group: where to look when the counts grow.
     sceneGained,
+    // Geometries new on the GPU since lap 1 (the count the check below reads), labelled by the mesh drawing each.
+    gpuGained: gained({ gpu: before.geometryList }, { gpu: after.geometryList }).gpu ?? [],
   };
   expect(errors).toEqual([]);
   expect(destroyed, 'chunks destroyed seen by the client').toBeGreaterThan(0);

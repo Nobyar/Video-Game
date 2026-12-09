@@ -5,7 +5,7 @@ import { boatActive, boatExitPoint, boatSpec, createBoat, hullDistance, isBoat, 
 import { SUB_KEEL, SUB_TOP, subRise, subSubmerged } from './sub';
 import { aircraftActive, aircraftDistance, aircraftExit, aircraftSpec, aircraftSubmerged, airborne, attitudeQuat, createAircraft, flyInput, isAircraft, NO_PILOT, stepAircraft } from './aircraft';
 import { isJumping, stepJump, tryJump, vaultAhead } from './jump';
-import { endLedge, onLedge, stepLedge, tryLedge } from './ledge';
+import { endLedge, onLedge, stepLedge, tryLadder, tryLedge } from './ledge';
 import { canDeploy, deployChute, isChute } from './chute';
 import { chargeScooter } from './scooter';
 import { canIgnite, cutToFall, ignite, isJetting, refillJet, stepJet } from './jetpack';
@@ -14,10 +14,11 @@ import { foldWing, isWing, spreadWing, wantsWing, WING, WING_MIN_CLEARANCE } fro
 import { lightJetWing, wantsJetWing } from './jet-wing';
 import { breathe, inWater, isSwimming, resetSwim, startSwimming, SWIM_REST_Y, stepClimb, stepSwim, stepVault, stick, tryVault, wadeIntoSwim, wadeSpeed, type Hull, type SwimWorld } from './swim';
 import { nearestShore, onLandOrWall, WATER_LEVEL } from './water';
-import { tunnelDryAt } from './world/mudshark-tunnel';
+import { dryAt } from './world/dry';
 import { poolSurfaceAt } from './pools';
 import { onLand } from './world/block';
 import { dockLadders } from './world/dock-ladders';
+import { buildingLadders, type BuildingLadder } from './world/building-ladders';
 import { snapPlayerToWire } from './net/codec';
 import { KNOCKBACK_DECEL } from './combat';
 import type { InputCommand } from './input';
@@ -33,7 +34,12 @@ import { dismountRide, isRiding, mountRide, resetRide, rideInReach, stepRide, ty
 import { skateParkFloor } from './leisure/skate-park';
 import { SHOWROOM_CARS, TURNTABLE, turnOnTable, turntableAt } from './casino/terrace';
 import { PALMA_QUAY } from './world/resort';
-import { isArmor, isTank } from './armor';
+import { hasAirport } from './world/airport-hangars';
+import { AIRPORT_BUSES, AIRPORT_PARKED_CARS } from './world/airport-car-park';
+import { AIRPORT_BAGGAGE_TRUCKS } from './world/airport-ground-vehicles';
+import { BAGGAGE_LOAD, isBaggageTruck } from './baggage-truck';
+import { isTank } from './armor';
+import { isLandModel } from './bus';
 import { himarsElevation, isHimars, podUp, stepPod } from './himars';
 import { stepTank } from './tank';
 import type { SlamHandler } from './tumble';
@@ -93,10 +99,12 @@ export function tankPush(kind: PropKind, cvx: number, cvz: number, nx: number, n
 /** The least push (m/s) the tank gives a loose prop (a bin, a bench, a chair). */
 const TANK_SHOVE = 3;
 
-/** A land vehicle parked at a pose: a car, or the Humvee or tank its pose names. */
+/** A land vehicle parked at a pose: a car, or the Humvee, tank, HIMARS or bus its pose names. */
 function createLand(id: number, pose: Pose & { model?: number }): VehicleState {
   const v = createVehicle(id, pose.x, pose.z, pose.yaw);
-  if (pose.model && isArmor(pose)) v.model = pose.model;
+  if (pose.model && isLandModel(pose)) v.model = pose.model;
+  // A baggage truck comes loaded.
+  if (isBaggageTruck(v)) v.bags = BAGGAGE_LOAD;
   if (isTank(v) || isHimars(v)) {
     v.turret = 0;
     v.gun = 0;
@@ -189,6 +197,11 @@ export class Simulation {
   readonly physics: PhysicsWorld;
   readonly players = new Map<number, SimPlayer>();
   readonly vehicles = new Map<number, VehicleState>();
+  /**
+   * Counts vehicles added to or removed from `vehicles` (not moves). A system that copies the map into a list for a
+   * hot loop keeps the list while this is unchanged. Anything that edits the map directly must bump it too.
+   */
+  vehiclesVersion = 0;
   /** Vehicles nobody can get into (the cash truck on its run). The client fills it from the truck's state, so prediction agrees. */
   readonly locked = new Set<number>();
   readonly destruction: Destruction;
@@ -252,6 +265,8 @@ export class Simulation {
 
   /** Where each spawned vehicle belongs (wrecks go back there), and what it is. */
   readonly spawns = new Map<number, Pose & { model?: number; runway?: boolean }>();
+  /** The ladders up buildings' walls (world/building-ladders.ts). */
+  private buildingLadders: readonly BuildingLadder[] = [];
   /** What a swimmer meets: the seawalls (through physics) and the hulls of boats afloat. */
   private water: SwimWorld = {
     physics: undefined as unknown as PhysicsWorld,
@@ -286,6 +301,7 @@ export class Simulation {
     this.walls = new WallField(houseWalls(housesIn(layout.buildings)));
     for (const p of this.walls.panels) this.physics.addWallPanel(p.id, p);
     this.water = { physics: this.physics, lands: layout.lands, ladders: dockLadders(layout.lands), hulls: () => this.hulls() };
+    this.buildingLadders = buildingLadders(layout.lands);
   }
 
   /** The props people knock over on foot (PropKindSpec.foot): their collider boxes, and their ids by 8 m cell. */
@@ -582,6 +598,19 @@ export class Simulation {
       this.spawns.set(id, { ...pose, model: pose.model ?? 0 });
       this.setVehicle(createAircraft(id, pose.x, pose.z, pose.yaw, pose.model ?? 0, this.physics.carGround(pose.x, pose.z).y, pose.runway));
     });
+    // The airport car park's cars, where the layout has the airport (ids of their own: world/airport-car-park.ts).
+    if (hasAirport(this.layout.lands)) {
+      for (const c of AIRPORT_PARKED_CARS) {
+        const pose = { x: c.x, z: c.z, yaw: c.yaw };
+        this.spawns.set(c.id, pose);
+        this.setVehicle(createLand(c.id, pose));
+      }
+      for (const b of [...AIRPORT_BUSES, ...AIRPORT_BAGGAGE_TRUCKS]) {
+        const pose = { x: b.x, z: b.z, yaw: b.yaw, model: b.model };
+        this.spawns.set(b.id, pose);
+        this.setVehicle(createLand(b.id, pose));
+      }
+    }
     // The casino terrace's turntable supercars, where the layout has the resort quay.
     if (this.layout.lands.some((l) => l.name === PALMA_QUAY.name)) {
       for (const c of SHOWROOM_CARS) {
@@ -607,7 +636,7 @@ export class Simulation {
     const at = this.spawns.get(id);
     if (!at) return undefined;
     if (at.model && isAircraft(at)) return createAircraft(id, at.x, at.z, at.yaw, at.model, this.physics.carGround(at.x, at.z).y, at.runway);
-    return at.model && !isArmor(at) ? createBoat(id, at.x, at.z, at.yaw, at.model) : createLand(id, at);
+    return at.model && !isLandModel(at) ? createBoat(id, at.x, at.z, at.yaw, at.model) : createLand(id, at);
   }
 
   /** Adds or overwrites a vehicle (spawn, or a snapshot on the client). */
@@ -620,6 +649,7 @@ export class Simulation {
     }
     else {
       this.vehicles.set(v.id, shaped(VEHICLE_FIELDS, v));
+      this.vehiclesVersion++;
       if (isAircraft(v)) {
         const spec = aircraftSpec(v);
         this.physics.addBox(v.id, spec, v.x, v.z, v.yaw, spec.centre, spec.hull);
@@ -680,6 +710,7 @@ export class Simulation {
     if (v.driver) this.exitVehicle(v.driver);
     for (const pid of this.passengers(id)) this.exitVehicle(pid);
     this.vehicles.delete(id);
+    this.vehiclesVersion++;
     this.physics.removeBox(id);
   }
 
@@ -906,6 +937,8 @@ export class Simulation {
     // Crouch and prone (C and Z): a jump or sprint from a crouch stands them up instead, and low bodies go slower.
     const low = stepStance(p, input);
     const walk = low.buttons === input.buttons ? input : { ...input, buttons: low.buttons };
+    // Walking into a building's ladder (or Use at it) climbs it; at its top on the roof, out over the edge climbs down.
+    if (tryLadder(p, walk, this.buildingLadders)) return stepLedge(id, p, this.physics, dt);
     // Jump facing a ledge in reach grabs it instead (not a seawall over the water: that's the vault in).
     if (!vaultAhead(p, walk, this.layout.lands) && tryLedge(p, walk, this.physics)) return stepLedge(id, p, this.physics, dt);
     // At a raised leaf's tip pushing for the gap: the walk's edge has held them still, but the jump carries them over it.
@@ -925,8 +958,10 @@ export class Simulation {
     breathe(p, dt);
     refillJet(p);
     chargeScooter(p, true);
-    // Wading on a beach or in the Beach Club's pool: slower the deeper the water.
-    const next = stepPlayer(p, walk, dt, wadeSpeed(p.y, poolSurfaceAt(p.x, p.z) ?? WATER_LEVEL), low.speed);
+    // Wading on a beach or in the Beach Club's pool: slower the deeper the water (none in a dry volume under the sea's
+    // level, the Mudshark Tunnel's or Isla Larga's storm drain).
+    const sea = p.y < WATER_LEVEL && this.physics.dryAt(p.x, p.y + 0.1, p.z) ? -Infinity : WATER_LEVEL;
+    const next = stepPlayer(p, walk, dt, wadeSpeed(p.y, poolSurfaceAt(p.x, p.z) ?? sea), low.speed);
     // Standing on a casino turntable: carried round with it (the walk is on top of the turn).
     const table = Math.abs(p.y - TURNTABLE.height) < 0.05 ? turntableAt(p.x, p.z) : undefined;
     const carried = table ? turnOnTable(table, p.x, p.z, dt) : undefined;
@@ -1106,7 +1141,7 @@ export class Simulation {
           // Out onto the street, a bridge's deck, or the sand (or into the shallows) where the car stands on a beach.
           p.y = Math.fround(this.physics.carGround(out.x, out.z, v.y).y);
           // Out of a car in deep water: swimming (not in the Mudshark Tunnel's dry bores).
-          if (p.y < SWIM_REST_Y && !tunnelDryAt(out.x, p.y + 0.1, out.z)) startSwimming(p, out.x, out.z);
+          if (p.y < SWIM_REST_Y && !dryAt(out.x, p.y + 0.1, out.z)) startSwimming(p, out.x, out.z);
         }
         // Out of a moving car onto the ground: thrown down with part of its momentum, tumbling along the road.
         const bail = !isBoat(v) && !isAircraft(v) && !inWater(p) ? bailVelocity(v) : null;

@@ -6,7 +6,7 @@ import { toFloat } from './heli-view';
 import { JetExhaust, type Exhaust } from './jet-exhaust';
 import { launchPiece, newFlight, stepPiece, sunk, flatAttitude, type PieceFlight, type StepEvent } from './aircraft-breakup';
 import { DoorGunKit, type DoorGunAim, type DoorGunParts } from './door-gun-view';
-import { buildPrivateJet, MAIN_BAY, NOSE_BAY } from './private-jet-model';
+import { buildPrivateJet, MAIN_BAY, NOSE_BAY, privateJetLivery } from './private-jet-model';
 
 /** How to cut and animate one airframe. Positions are the built model's metres: nose on -Z, wheels at y = 0. */
 interface Airframe {
@@ -292,6 +292,12 @@ export class AircraftView {
   water: (x: number, z: number) => boolean = () => false;
   /** Whether an aircraft at (x, z) is near enough to download its model (they stay far from most players' first view). */
   near: (x: number, z: number) => boolean = () => true;
+  /**
+   * Whether an aircraft on the ground at (x, z) is close enough to draw: one parked past the tier's draw distance is
+   * hidden like the buildings round it (seen from Lantern Point, the base's parked jets and helicopters cost Low tens of
+   * thousands of triangles at full model detail). One in the air always draws.
+   */
+  inRange: (x: number, z: number) => boolean = () => true;
   /** An aircraft just went up (seen whole, now a wreck): for the blast. */
   onBreakup?: (e: AircraftBlast) => void;
   /** A wreck falling out of the sky just hit the ground (or the water): for the second blast where it lands. */
@@ -382,6 +388,7 @@ export class AircraftView {
       const spec = aircraftSpec({ model });
       // Turned about the body box's centre, as the physics turns it.
       d.root.position.set(p.x, p.y + spec.centre, p.z);
+      d.root.visible = p.vy !== undefined || this.inRange(p.x, p.z);
       if (d.last && dt > 0) {
         // Smoothed a little: interpolated snapshots step unevenly frame to frame.
         this.v3.subVectors(d.root.position, d.last).divideScalar(dt);

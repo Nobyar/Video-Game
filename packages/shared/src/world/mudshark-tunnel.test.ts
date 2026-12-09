@@ -7,10 +7,13 @@ import { viaductPose } from '../viaduct';
 import { seabedY, WATER_LEVEL } from '../water';
 import { onLand, shoreEdges, type BlockLayout } from './block';
 import { CITY } from './city';
+import { CITY_WITH_BASE } from './military';
+import { lawnRects } from './ground-zones';
+import { palmTrees } from './trees';
 import { AIRPORT_ISLAND, AIRPORT_RUNWAY } from './isla-larga';
 import {
-  hasTunnel, TUNNEL_BORE_OFFSET, TUNNEL_BORES, TUNNEL_CURVE, TUNNEL_LENGTH, tunnelRoadHeight, TUNNEL_COVER, TUNNEL_CUTS, TUNNEL_GRADE, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PORTAL_LANDS, TUNNEL_RUN_X, TUNNEL_SHORE_END,
-  TUNNEL_SHORE_Z, TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND, tunnelDryAt, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics, tunnelUnder,
+  hasTunnel, nearTunnelTaper, TUNNEL_BORE_WIDTH, TUNNEL_SPEED, TUNNEL_TAPER, TUNNEL_WALL, TUNNEL_BORE_OFFSET, TUNNEL_BORES, TUNNEL_CURVE, TUNNEL_LENGTH, tunnelRoadHeight, TUNNEL_COVER, TUNNEL_CUTS, TUNNEL_GRADE, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_LOW, TUNNEL_PORTAL_LANDS, TUNNEL_RUN_X, TUNNEL_SHORE_END,
+  TUNNEL_SHORE_Z, TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND, tunnelCutAt, tunnelDryAt, tunnelRoadAt, tunnelSeawallGaps, tunnelStatics, tunnelUnder,
 } from './mudshark-tunnel';
 
 beforeAll(() => initPhysics());
@@ -35,7 +38,8 @@ describe('the Mudshark Tunnel route', () => {
   });
 
   it('climbs and falls at 7 % at most with no step, and is 15 m under the water along the seabed', () => {
-    for (const v of TUNNEL_BORES) {
+    // (The Mudshark Tunnel's own bores: TUNNEL_BORES also holds the apron road's underpass, apron-underpass.test.ts.)
+    for (const v of [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND]) {
       let low = Infinity;
       for (let i = 1; i < v.points.length; i++) {
         const [a, b] = [v.points[i - 1]!, v.points[i]!];
@@ -207,5 +211,123 @@ describe('driving the Mudshark Tunnel', () => {
         expect(r.dry).toBe(true);
       }
     });
+  }
+});
+
+describe('the Mudshark Tunnel\'s joints and ends', () => {
+  /** A bore's right at point k, mitred between its two segments (as tunnel-view.ts draws the road). */
+  const mitre = (v: typeof TUNNEL_TO_AIRPORT, k: number): [number, number] => {
+    const seg = (j: number): [number, number] => {
+      const [a, b] = [v.points[j]!, v.points[j + 1]!];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      return [-(b.z - a.z) / len, (b.x - a.x) / len];
+    };
+    const last = v.points.length - 2;
+    const [r0, r1] = [seg(Math.max(0, Math.min(last, k - 1))), seg(Math.max(0, Math.min(last, k)))];
+    const m = Math.hypot(r0[0] + r1[0], r0[1] + r1[1]);
+    const cos = ((r0[0] + r1[0]) * r1[0] + (r0[1] + r1[1]) * r1[1]) / m;
+    return [(r0[0] + r1[0]) / m / cos, (r0[1] + r1[1]) / m / cos];
+  };
+  const inside = (b: ReturnType<typeof tunnelStatics>[number], x: number, y: number, z: number): boolean => {
+    // Into the box's frame: the inverse of its turn applied to the offset from its centre.
+    const [qx, qy, qz, qw] = [-b.q.x, -b.q.y, -b.q.z, b.q.w];
+    const [vx, vy, vz] = [x - b.x, y - b.y, z - b.z];
+    const [tx, ty, tz] = [2 * (qy * vz - qz * vy), 2 * (qz * vx - qx * vz), 2 * (qx * vy - qy * vx)];
+    const [lx, ly, lz] = [vx + qw * tx + (qy * tz - qz * ty), vy + qw * ty + (qz * tx - qx * tz), vz + qw * tz + (qx * ty - qy * tx)];
+    return Math.abs(lx) <= b.hx + 1e-6 && Math.abs(ly) <= b.hy + 1e-6 && Math.abs(lz) <= b.hz + 1e-6;
+  };
+
+  // Regression: round the curves the wall, median and roof pieces met at a wedge open on the outside of the bend, and
+  // the sea (and the seabed) showed through the slits.
+  it('closes every joint of its walls, median and roof round the curves, out to their outer faces', () => {
+    const boxes = tunnelStatics();
+    for (const v of [TUNNEL_TO_AIRPORT, TUNNEL_TO_MAINLAND]) {
+      for (let k = 1; k + 1 < v.points.length; k++) {
+        const p = v.points[k]!;
+        if (tunnelCutAt(p.x, p.z) >= 0 || p.h > -1) continue;
+        const [rx, rz] = mitre(v, k);
+        // Just inside each piece's far face: the outer wall's outside, the median's middle, the roof over the centreline.
+        const probes: [number, number][] = [
+          [TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL - 0.05, TUNNEL_HEADROOM / 2],
+          [-TUNNEL_BORE_OFFSET + 0.05, TUNNEL_HEADROOM / 2],
+          [-TUNNEL_BORE_OFFSET + 0.05, TUNNEL_HEADROOM + 0.5],
+          [TUNNEL_BORE_WIDTH / 2 + TUNNEL_WALL - 0.05, TUNNEL_HEADROOM + 0.5],
+        ];
+        for (const [l, up] of probes) {
+          const [x, y, z] = [p.x + rx * l, p.h + up, p.z + rz * l];
+          expect(boxes.some((b) => inside(b, x, y, z)), `${v.id} point ${k}, ${l.toFixed(2)} across, ${up} up`).toBe(true);
+        }
+      }
+    }
+  });
+
+  // Regression: the street ran into a sidewalk and a strip of lawn before the mouth, and the bores came up onto the
+  // airport's kerb road half off it, into the kerb's lamp posts and palms.
+  it('leaves no lawn across its mouth, and no lamp or palm by the tapers onto the airport\'s kerb road', () => {
+    for (const [x0, z0, x1, z1] of lawnRects(CITY_WITH_BASE)) {
+      for (let x = x0 + 0.25; x < x1; x += 0.5) for (let z = z0 + 0.25; z < z1; z += 0.5) expect(tunnelUnder(x, z), `lawn at ${x}, ${z}`).toBeUndefined();
+    }
+    for (const l of CITY_WITH_BASE.lamps) expect(nearTunnelTaper(l.x, l.z), `lamp at ${l.x}, ${l.z}`).toBe(false);
+    for (const p of palmTrees(CITY_WITH_BASE)) expect(nearTunnelTaper(p.x, p.z), `palm at ${p.x}, ${p.z}`).toBe(false);
+    // The tapers run from the bores' outer edges at the cut's end into the kerb road's edges.
+    expect(nearTunnelTaper(TUNNEL_SHORE_END + 1, TUNNEL_SHORE_Z + TUNNEL_BORE_OFFSET + TUNNEL_BORE_WIDTH / 2 - 0.5)).toBe(true);
+    expect(nearTunnelTaper(TUNNEL_SHORE_END + TUNNEL_TAPER + 1, TUNNEL_SHORE_Z + 5.5)).toBe(false);
+  });
+
+  /**
+   * Drives from street 61's eastbound lane west of avenue 32, through the bore and out along the middle of it for a few
+   * metres past the cut, down the taper into the kerb road's lane, and on (or the same way back), at the tunnel's speed.
+   */
+  function drive(out: boolean) {
+    const v = out ? TUNNEL_TO_AIRPORT : TUNNEL_TO_MAINLAND;
+    const path: { x: number; z: number }[] = [];
+    if (out) {
+      for (let x = -20; x < 28; x += 4) path.push({ x, z: 63.5 });
+      path.push(...v.points, { x: TUNNEL_SHORE_END + 8, z: v.points.at(-1)!.z }, { x: TUNNEL_SHORE_END + 16, z: v.points.at(-1)!.z });
+      for (let x = TUNNEL_SHORE_END + TUNNEL_TAPER; x < TUNNEL_SHORE_END + 150; x += 4) path.push({ x, z: TUNNEL_SHORE_Z + 2.5 });
+    } else {
+      for (let x = TUNNEL_SHORE_END + 120; x > TUNNEL_SHORE_END + 10; x -= 4) path.push({ x, z: TUNNEL_SHORE_Z - 2.5 });
+      path.push(...v.points);
+      for (let x = 24; x > -40; x -= 4) path.push({ x, z: 58.5 });
+    }
+    const s = new Simulation(CITY_WITH_BASE);
+    const [a, b] = [path[0]!, path[1]!];
+    const yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z));
+    s.setVehicle({ ...createVehicle(1, a.x, a.z, yaw), y: 0.02, driver: 1 });
+    s.setPlayer(1, { x: a.x, y: 0.02, z: a.z, vx: 0, vz: 0, yaw, vehicle: 1 });
+    let k = 0;
+    let prev = { ...s.vehicles.get(1)! };
+    const knocks: string[] = [];
+    for (let i = 0; i < 30 * 120 && k < path.length - 3; i++) {
+      const car = s.vehicles.get(1)!;
+      while (k < path.length - 1 && Math.hypot(path[k]!.x - car.x, path[k]!.z - car.z) < 8) k++;
+      const aim = path[Math.min(path.length - 1, k + 1)]!;
+      let turn = Math.atan2(-(aim.x - car.x), -(aim.z - car.z)) - car.yaw;
+      while (turn > Math.PI) turn -= 2 * Math.PI;
+      while (turn < -Math.PI) turn += 2 * Math.PI;
+      const moveZ = car.speed < TUNNEL_SPEED ? -1 : car.speed > TUNNEL_SPEED + 2 ? 0.5 : 0;
+      s.applyInput(1, { seq: i + 1, moveX: Math.max(-1, Math.min(1, -turn * 3)), moveZ, yaw: car.yaw, buttons: 0 }, TICK_DT);
+      const c = s.vehicles.get(1)!;
+      const at = `${c.x.toFixed(1)}, ${c.y.toFixed(2)}, ${c.z.toFixed(1)}`;
+      // A knock against anything (a wall, a kerb's lamp) takes speed in one tick; a step in the road jolts it up or down.
+      if (c.speed - prev.speed < -1.5) knocks.push(`lost ${(prev.speed - c.speed).toFixed(1)} m/s at ${at}`);
+      if (Math.abs(c.y - prev.y) > 0.25) knocks.push(`jolted ${(c.y - prev.y).toFixed(2)} m at ${at}`);
+      if (Math.abs(c.pitchRate) > 1.5 || Math.abs(c.rollRate) > 1.5) knocks.push(`pitched or rolled at ${at}`);
+      if (carSubmerged(c)) knocks.push(`under water at ${at}`);
+      prev = { ...c };
+    }
+    const end = { ...s.vehicles.get(1)! };
+    const inCar = s.players.get(1)!.vehicle === 1;
+    s.dispose();
+    return { reached: k >= path.length - 3, end, knocks, inCar };
+  }
+
+  for (const out of [true, false]) {
+    it(`drives ${out ? 'from street 61 to the airport\'s kerb road' : 'from the airport\'s kerb road to street 61'} at its speed without a knock or a jolt`, () => {
+      const { reached, end, knocks, inCar } = drive(out);
+      expect(knocks).toEqual([]);
+      expect(inCar).toBe(true);
+      expect(reached, `stopped at ${end.x.toFixed(1)}, ${end.z.toFixed(1)}`).toBe(true);
+    }, 60_000);
   }
 });

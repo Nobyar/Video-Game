@@ -1,5 +1,5 @@
-import { beachProfile, BEACH_REACH, distanceOut } from './water';
-import type { Land } from './world/block';
+import { beachProfile, BEACH_REACH, distanceOut, LAND_REACH } from './water';
+import { basinGround, type Land } from './world/block';
 import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductRuns, type Viaduct } from './viaduct';
 
 export { ViaductIndex };
@@ -71,6 +71,16 @@ export function viaductColliders(viaducts: readonly Viaduct[]): ViaductCollider[
           out.push({ kind: 'barrier', x: cx + ux * bh, y: ch + uy * bh, z: cz + uz * bh, hx: ((f1 - f0) * len * slope) / 2 + 0.1, hy: bh, hz: VIADUCT_BARRIER_WIDTH / 2, q });
         }
       }
+      // The low barriers on the deck, over the part of this run each one covers.
+      for (const d of v.dividers ?? []) {
+        const [c0, c1] = [Math.max(s0, d.s0), Math.min(s1, d.s1)];
+        if (c1 - c0 < 0.05) continue;
+        const fm = ((c0 + c1) / 2 - s0) / (s1 - s0);
+        const [cx, cz] = [a.x + (b.x - a.x) * fm - dz * d.offset, a.z + (b.z - a.z) * fm + dx * d.offset];
+        const ch = a.h + (b.h - a.h) * fm;
+        const bh = d.height / 2;
+        out.push({ kind: 'barrier', x: cx + ux * bh, y: ch + uy * bh, z: cz + uz * bh, hx: ((c1 - c0) * slope) / 2 + 0.1, hy: bh, hz: d.width / 2, q });
+      }
     }
   }
   return out;
@@ -78,6 +88,8 @@ export function viaductColliders(viaducts: readonly Viaduct[]): ViaductCollider[
 
 /** Grid spacing of an isle's ground heightfield (m). */
 export const ISLE_FIELD_STEP = 2;
+/** ...and of one with a moat cut into it. */
+export const BASIN_FIELD_STEP = 1;
 
 /**
  * An isle's ground as a heightfield: street level inside its coast, the beach's profile outside it (water.ts
@@ -111,13 +123,98 @@ const ISLE_FIELDS = new WeakMap<Land, IsleField>();
 
 function buildIsleField(l: Land): IsleField {
   const pad = BEACH_REACH + 2;
+  // An isle with a moat is sampled finer, so the banks' lips and toes stand where they're drawn (within 0.2 m).
+  const step = l.basin ? BASIN_FIELD_STEP : ISLE_FIELD_STEP;
   const [x0, z0] = [l.west - pad, l.north - pad];
-  const rows = Math.ceil((l.east - l.west + 2 * pad) / ISLE_FIELD_STEP) + 1;
-  const cols = Math.ceil((l.south - l.north + 2 * pad) / ISLE_FIELD_STEP) + 1;
+  const rows = Math.ceil((l.east - l.west + 2 * pad) / step) + 1;
+  const cols = Math.ceil((l.south - l.north + 2 * pad) / step) + 1;
   const heights = new Float32Array(rows * cols);
-  for (let i = 0; i < rows; i++)
-    for (let j = 0; j < cols; j++) heights[i * cols + j] = beachProfile(distanceOut(l, x0 + i * ISLE_FIELD_STEP, z0 + j * ISLE_FIELD_STEP));
-  const sizeX = (rows - 1) * ISLE_FIELD_STEP;
-  const sizeZ = (cols - 1) * ISLE_FIELD_STEP;
+  const out = l.outline ? coastDistances(l.outline, x0, z0, rows, cols, step) : undefined;
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const [x, z] = [x0 + i * step, z0 + j * step];
+      const o = out?.[i * cols + j];
+      heights[i * cols + j] = (l.basin && basinGround(l.basin, x, z)) ?? beachProfile(o === undefined || Number.isNaN(o) ? distanceOut(l, x, z) : o);
+    }
+  }
+  const sizeX = (rows - 1) * step;
+  const sizeZ = (cols - 1) * step;
   return { rows, cols, heights, sizeX, sizeZ, cx: x0 + sizeX / 2, cz: z0 + sizeZ / 2 };
+}
+
+/**
+ * distanceOut for every point of the field's grid at once, the same numbers it gives (polygonDistance's own crossing
+ * and edge arithmetic), without walking the whole coast for each point: inside the coast is 0 (crossings found once a
+ * grid line), and outside only the edges bucketed in rings round the point, out to the nearest (or, past FLAT_FLOOR, any
+ * distance past it: the same ground). NaN where no edge is
+ * found at all, for distanceOut itself to answer.
+ */
+const NONE: readonly number[] = [];
+/**
+ * How far out (m) beachProfile still changes: past both the shelf's reach and the beach's, it is the flat sea floor, so
+ * a grid point with no coast this near needs no nearer edge (Cayo Pilar's bays left points 150 m from any, 1.2 s cold).
+ */
+const FLAT_FLOOR = Math.max(LAND_REACH, BEACH_REACH) + 1;
+function coastDistances(poly: readonly (readonly [number, number])[], x0: number, z0: number, rows: number, cols: number, step: number): Float64Array {
+  const cell = 8;
+  const [ncx, ncz] = [Math.ceil((rows * step) / cell) + 1, Math.ceil((cols * step) / cell) + 1];
+  const buckets: number[][] = Array.from({ length: ncx * ncz }, () => []);
+  const bucket = (cx: number, cz: number): readonly number[] => (cx < 0 || cz < 0 || cx >= ncx || cz >= ncz ? NONE : buckets[cx * ncz + cz]!);
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i]!;
+    const [xj, zj] = poly[j]!;
+    for (let cx = Math.floor((Math.min(xi, xj) - x0) / cell); cx <= Math.floor((Math.max(xi, xj) - x0) / cell); cx++)
+      for (let cz = Math.floor((Math.min(zi, zj) - z0) / cell); cz <= Math.floor((Math.max(zi, zj) - z0) / cell); cz++) {
+        if (cx >= 0 && cz >= 0 && cx < ncx && cz < ncz) buckets[cx * ncz + cz]!.push(i);
+      }
+  }
+  const maxRing = Math.max(ncx, ncz);
+  const out = new Float64Array(rows * cols);
+  for (let jz = 0; jz < cols; jz++) {
+    const z = z0 + jz * step;
+    // Where this grid line crosses the coast, by polygonDistance's own test.
+    const xs: number[] = [];
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, zi] = poly[i]!;
+      const [xj, zj] = poly[j]!;
+      if (zi > z !== zj > z) xs.push(((xj - xi) * (z - zi)) / (zj - zi) + xi);
+    }
+    for (let ix = 0; ix < rows; ix++) {
+      const x = x0 + ix * step;
+      let crossings = 0;
+      for (const c of xs) if (x < c) crossings++;
+      if (crossings % 2 === 1) {
+        out[ix * cols + jz] = 0;
+        continue;
+      }
+      // Square rings of buckets outward until the nearest edge found is nearer than the rings searched reach.
+      const [cx, cz] = [Math.floor((x - x0) / cell), Math.floor((z - z0) / cell)];
+      let best = Infinity;
+      for (let r = 0; r <= maxRing; r++) {
+        for (let a = cx - r; a <= cx + r; a++)
+          for (let b = cz - r; b <= cz + r; b++) {
+            if (Math.max(Math.abs(a - cx), Math.abs(b - cz)) !== r) continue;
+            for (const i of bucket(a, b)) {
+              const j = i === 0 ? poly.length - 1 : i - 1;
+              const [xi, zi] = poly[i]!;
+              const [xj, zj] = poly[j]!;
+              const [ex, ez] = [xi - xj, zi - zj];
+              const len2 = ex * ex + ez * ez;
+              const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / len2)) : 0;
+              const d = Math.hypot(x - (xj + ex * t), z - (zj + ez * t));
+              if (d < best) best = d;
+            }
+          }
+        // Every edge within r cells of the point's own cell has been measured: anything nearer than r * cell is found.
+        if (best <= r * cell) break;
+        // Nothing within FLAT_FLOOR: the ground there is the flat sea floor whatever the distance, so stop looking.
+        if (r * cell >= FLAT_FLOOR) {
+          best = FLAT_FLOOR + cell;
+          break;
+        }
+      }
+      out[ix * cols + jz] = best <= maxRing * cell ? best : NaN;
+    }
+  }
+  return out;
 }

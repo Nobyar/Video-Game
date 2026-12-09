@@ -348,9 +348,14 @@ describe('Zombie Survival in a Room', () => {
     expect(zombieBody(seen().look)).toBe(ZOMBIE_POLICE_BODY + (uniform - POLICE_LOOK));
     expect(seen().down).toBe(false);
     // A replacement is sent (others may have been bitten meanwhile: the risen officer goes for them too).
+    // Watched tick by tick: the replacement can be bitten in turn before the wait is up.
     const first = new Set(room.zombies.allies.keys());
-    run(ZOMBIE_ALLY_RESPAWN_TICKS);
-    expect([...room.zombies.allies.keys()].some((id) => !first.has(id))).toBe(true);
+    let sent = false;
+    for (let i = 0; i < ZOMBIE_ALLY_RESPAWN_TICKS && !sent; i++) {
+      room.step();
+      sent = [...room.zombies.allies.keys()].some((id) => !first.has(id));
+    }
+    expect(sent).toBe(true);
     const other = [...room.zombies.allies.values()].find((a) => a.health > 0)!;
     room.combat.hurt(other.id, 10, room.tick);
     expect(other.health).toBe(ZOMBIE_ALLY_HEALTH - 10);
@@ -651,5 +656,20 @@ describe('Zombie Survival difficulty', () => {
     // Never past full.
     for (let i = 0; i < 50; i++) room.combat.scavenge(player.id);
     expect(arms().reserve![Weapon.Sidearm]!).toBe(reserveFull(Weapon.Sidearm));
+  });
+});
+
+describe('Zombie Survival and Cayo Pilar', () => {
+  it('draws the infected from the city\'s corners, never from the island under the highway', async () => {
+    const { CAYO_PILAR, insideLand, PILAR_MIDDLE, PILAR_ST_SOUTH } = await import('@game/shared');
+    const { room, put, run } = setup();
+    // Mid-island, where only the island's own corners are near enough to spawn at.
+    put(PILAR_MIDDLE - 30, PILAR_ST_SOUTH - 20);
+    run(ZOMBIE_COUNTDOWN_TICKS + 30 * 10);
+    for (const z of room.zombies.zombies.values()) expect(insideLand(CAYO_PILAR, z.x, z.z)).toBe(false);
+    // On the mainland the waves come as they always did.
+    const city = setup();
+    city.run(ZOMBIE_COUNTDOWN_TICKS + 5);
+    expect(city.room.zombies.zombies.size).toBeGreaterThan(0);
   });
 });

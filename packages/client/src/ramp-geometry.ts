@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Viaduct } from '@game/shared';
+import { hasBarrier, RAMP_COLUMN, rampColumns, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Viaduct } from '@game/shared';
 
 /**
- * The airport interchange's ramps (shared/world/airport-interchange.ts) as meshes: any viaduct's centreline swept into
- * its road, a trapezoid box girder, F-less barriers where it has them, and single columns down to the sea bed. A
+ * Highway ramps (Cayo Pilar's diamond, shared/world/pilar-ramps.ts) as meshes: any viaduct's centreline swept into its
+ * road, a trapezoid box girder, F-less barriers where it has them, and single columns down to the ground. A
  * section's points are (u, y): u metres right of the direction of travel, y over the road.
  */
 
@@ -104,11 +104,6 @@ function runsIn(st: readonly Station[], x0: number, x1: number, keep: (a: Statio
   return runs;
 }
 
-/** Column spacing under a ramp (m). */
-const PIER_SPACING = 36;
-/** The column and its cap (m). */
-const COLUMN = 1.8;
-
 /**
  * A ramp's meshes over x0..x1: the road (asphalt) and its structure (concrete). `under(x, z, h)` says whether another
  * road runs below this one there (no column may stand through it); `seabed` where a column stands.
@@ -130,21 +125,14 @@ export function rampParts(v: Viaduct, x0: number, x1: number, seabed: (x: number
     const section: [number, number][] = side < 0 ? [[-w, 0], [-w, VIADUCT_BARRIER], [-w + bw, VIADUCT_BARRIER], [-w + bw, 0]] : [[w - bw, 0], [w - bw, VIADUCT_BARRIER], [w, VIADUCT_BARRIER], [w, 0]];
     for (const run of runsIn(st, x0, x1, has)) structure.push(...sweepSection(run, section));
   }
-  // Columns: under the girder's middle, wherever it's well clear of the water and no road runs underneath.
-  const length = v.s.at(-1)!;
-  for (let s = PIER_SPACING / 2; s < length; s += PIER_SPACING) {
-    const i = v.s.findIndex((q) => q >= s);
-    const p = v.points[Math.max(0, i)]!;
-    if (p.x < x0 || p.x >= x1) continue;
-    const soffit = p.h - d;
-    if (soffit < WATER_LEVEL + 1.5 || under(p.x, p.z, p.h)) continue;
-    const foot = Math.min(seabed(p.x, p.z), WATER_LEVEL - 1);
-    const column = new THREE.BoxGeometry(COLUMN, soffit - foot, COLUMN * 1.6).translate(0, (soffit + foot) / 2, 0);
-    const cap = new THREE.BoxGeometry(COLUMN + 0.6, 0.8, w * 2 - 3).translate(0, soffit - 0.4, 0);
-    // Turned to the road's heading: the cap across it, the column's long side across it too.
-    const next = v.points[Math.min(v.points.length - 1, Math.max(0, i) + 1)]!;
-    const yaw = Math.atan2(next.x - p.x, next.z - p.z) + Math.PI / 2;
-    for (const g of [column, cap]) structure.push(g.rotateY(yaw).translate(p.x, 0, p.z));
+  // Columns: under the girder's middle (shared rampColumns, which the physics stands colliders in), down into the
+  // seabed off the shore; none where a road runs underneath.
+  for (const c of rampColumns(v, (x, z) => Math.min(seabed(x, z), 0))) {
+    if (c.x < x0 || c.x >= x1 || under(c.x, c.z, c.top + v.depth)) continue;
+    const foot = c.foot < 0 ? Math.min(c.foot, WATER_LEVEL - 1) : c.foot - 0.5;
+    const column = new THREE.BoxGeometry(RAMP_COLUMN, c.top - foot, RAMP_COLUMN * 1.6).translate(0, (c.top + foot) / 2, 0);
+    const cap = new THREE.BoxGeometry(RAMP_COLUMN + 0.6, 0.8, w * 2 - 3).translate(0, c.top - 0.4, 0);
+    for (const g of [column, cap]) structure.push(g.rotateY(c.yaw).translate(c.x, 0, c.z));
   }
   return { road, structure };
 }

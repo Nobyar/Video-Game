@@ -1,4 +1,4 @@
-import { edgeOf, insideLand, polygonDistance, shoreEdges, type Bounds, type Land } from './world/block';
+import { basinGround, edgeOf, insideLand, polygonDistance, shoreEdges, type Bounds, type Land } from './world/block';
 
 /**
  * The bay: one flat water level (the swell is a few centimetres and stays visual), a seawall along
@@ -32,8 +32,9 @@ export const SHELF_BOUNDS: Bounds = { west: -320, east: 270, north: -580, south:
  */
 // Pulled in from { west: -850, east: 700, north: -1110, south: 690 } so the far land stands half as far off; the north
 // wall still leaves the deep wreck (DEEP_WRECK_SITE) 50 m of open water beyond its rim. Since the Isla Larga crossing
-// the sea runs east past Isla Larga, and south past the airport island (docs/PLAN.md).
-export const BAY_BOUNDS: Bounds = { west: -536, east: 5165, north: -810, south: 520 };
+// the sea runs east past Isla Larga (its east shore x 1434, 1,140 m off the mainland since the bridge was cut to a
+// quarter), and south past the airport island (docs/PLAN.md).
+export const BAY_BOUNDS: Bounds = { west: -536, east: 1755, north: -810, south: 520 };
 
 /**
  * The bay the far land (regions.ts) is drawn round: the sea's walls before it ran east to Isla Larga. The core of the
@@ -535,7 +536,8 @@ export function carGround(lands: readonly Land[], x: number, z: number): CarGrou
   const slope = beachGround(lands, x, z);
   if (slope !== undefined) return { y: slope, sand: true };
   for (const l of nearLands(lands, x, z)) {
-    if (insideLand(l, x, z)) return { y: 0, sand: l.kind === 'sand' };
+    // (In a moat cut into an isle, its banks and floor.)
+    if (insideLand(l, x, z)) return { y: (l.basin && basinGround(l.basin, x, z)) ?? 0, sand: l.kind === 'sand' };
   }
   // Out in the bay (driven off a beach): the seabed.
   return { y: seabedY(lands, x, z), sand: true };

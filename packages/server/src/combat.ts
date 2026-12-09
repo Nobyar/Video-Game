@@ -149,7 +149,7 @@ import {
   RocketKind,
   armorFactor,
   isTank,
-  isArmor,
+  isLandModel,
   TANK,
   stampCrush,
   crushedTyres,
@@ -183,7 +183,6 @@ import {
   HIMARS_RELOAD_TICKS,
   type PlayerState,
   WATER_LEVEL,
-  tunnelDryAt,
   closestApproach,
   HELI_TARGET,
   FLYER_TARGET,
@@ -422,7 +421,7 @@ const RIDER_REACH = 4;
 /** At most this many cars a round passes through before it's spent. */
 const MAX_CARS_THROUGH = 3;
 /** Cars (not boats, nor the armour), which are met by their glass and cabin (car-glass.ts) rather than a physics box. */
-const hasGlass = (v: VehicleState): boolean => !isBoat(v) && !isArmor(v) && !isAircraft(v);
+const hasGlass = (v: VehicleState): boolean => !isBoat(v) && !isLandModel(v) && !isAircraft(v);
 
 /** A car's pose at a tick, for rewinding shots at it. */
 interface CarPose {
@@ -444,6 +443,8 @@ interface HistorySlot {
   people: Target[];
   cars: Map<number, CarPose>;
   poses: CarPose[];
+  /** The Simulation's vehiclesVersion when `cars` was last filled: unchanged, it still maps every id to the same pose. */
+  carsVersion: number;
 }
 
 /** What a round meets on its way through cars: a pane it cracks, the person at a wheel, or a car body that stops it. */
@@ -532,6 +533,8 @@ export class Combat {
   private lyingNow: Target[] = [];
   /** Scratch: who cars can run down besides players (runOver). */
   private runOverTargets: Target[] = [];
+  /** runOverTargets' x, z pairs, read once rather than off a mix of object shapes for every moving car. */
+  private runOverXZ = new Float64Array(256);
   /** Who last damaged each vehicle: blowing it up, and what its blast kills, are theirs. */
   private vehicleAttacker = new Map<number, number>();
   /** Police officers, once the room has them: shootable, and their hits come through here. */
@@ -1841,6 +1844,17 @@ export class Combat {
     arms.salvoClock = arms.clock + wait;
   }
 
+  /**
+   * A cannonball from one of Fort Boomer's guns (shared world/fort-guns.ts), fired by `shooter` from the muzzle along
+   * `m`'s direction: it flies the shells' arc and bursts where it lands. Scares people and birds as a big gun does.
+   */
+  fireCannonball(shooter: number, m: { x: number; y: number; z: number; dx: number; dy: number; dz: number }, tick: number): void {
+    this.addRocket({ id: 0, shooter, x: m.x, y: m.y, z: m.z, dx: m.dx, dy: m.dy, dz: m.dz, tick, kind: RocketKind.Cannonball }, tick);
+    this.peds?.alarm(m.x, m.z, GUNFIRE_SCARE * 2, tick);
+    if (!this.zombies?.isPlaying(shooter)) this.peds?.witness(shooter, m.x, m.z, tick);
+    this.birds?.alarm(m.x, m.z, tick);
+  }
+
   /** Puts a rocket (or shell) in the air with the next id; the oldest goes off early when the room is full. */
   private addRocket(rocket: Rocket, tick: number): void {
     if (this.rockets.length >= MAX_ROCKETS) {
@@ -1941,7 +1955,7 @@ export class Combat {
       // The sea: it doesn't go off at the surface. It plunges in and runs on (the blast near the seabed, a swimmer, a
       // hull or an animal sets it off first), going off underwater once it has run PLUNGE_RUN metres below the surface.
       // (Not inside the Mudshark Tunnel's dry bores, under the water but out of it.)
-      const wet = this.sim.physics.tunnel && tunnelDryAt(from.x, from.y, from.z) ? 0 : this.wetLength(from.y, seg.dy, reach);
+      const wet = this.sim.physics.dryAt(from.x, from.y, from.z) ? 0 : this.wetLength(from.y, seg.dy, reach);
       if (wet > 0 && from.y + seg.dy * reach < WATER_LEVEL) {
         const left = PLUNGE_RUN - (r.wet ?? 0);
         if (wet > left) reach = Math.max(0, reach - (wet - left));
@@ -2007,7 +2021,7 @@ export class Combat {
 
   private burst(r: Rocket, tick: number, at: { x: number; y: number; z: number }): void {
     if (isHimarsRocket(r.kind)) this.himarsBurst(at, tick, this.sim.players.has(r.shooter) ? r.shooter : 0);
-    else this.blast(at.x, at.y, at.z, tick, 0, this.sim.players.has(r.shooter) ? r.shooter : 0, r.kind === RocketKind.Shell ? SHELL_POWER : isMortar(r.kind) ? MORTAR_POWER : 1);
+    else this.blast(at.x, at.y, at.z, tick, 0, this.sim.players.has(r.shooter) ? r.shooter : 0, r.kind === RocketKind.Shell ? SHELL_POWER : isMortar(r.kind) || r.kind === RocketKind.Cannonball ? MORTAR_POWER : 1);
   }
 
   /**
@@ -2098,7 +2112,7 @@ export class Combat {
    * (armour, a boat, or crushed already). The tank keeps crushing it as it rolls on (crushUnderTanks).
    */
   crush(v: VehicleState, tick: number, attacker = 0, tank?: VehicleState): boolean {
-    if (v.crushed || isArmor(v) || isBoat(v) || isAircraft(v)) return false;
+    if (v.crushed || isLandModel(v) || isBoat(v) || isAircraft(v)) return false;
     const whole = !v.wrecked;
     v.crushed = true;
     v.crush = 0;
@@ -2129,7 +2143,7 @@ export class Combat {
   shootTyre(id: number, at: readonly [number, number, number]): number {
     const v = this.sim.vehicles.get(id);
     // Run-flat inserts on the Humvee; the tank has none.
-    if (v && isArmor(v)) return 0;
+    if (v && isLandModel(v)) return 0;
     if (!v || v.wrecked || isBoat(v) || isAircraft(v)) return 0;
     const dx = at[0] - v.x;
     const dz = at[2] - v.z;
@@ -2583,15 +2597,35 @@ export class Combat {
         for (const t of this.police?.targets() ?? []) others.push(t);
         for (const t of this.zombies?.targets() ?? []) others.push(t);
         for (const t of this.dogs?.targets() ?? []) others.push(t);
+        this.readRunOverXZ();
         stale = false;
       }
+      // Nobody further than this on either axis can be under the car's box (its half length plus half width, and a
+      // metre for rounding), so they're passed over before the turned test, which is left exactly as it was.
+      const far = reachAlong + reachSide + 1;
+      const xz = this.runOverXZ;
       for (let i = 0; i < others.length; i++) {
-        const p = others[i]!;
-        const dx = p.x - v.x;
-        const dz = p.z - v.z;
+        const dx = xz[2 * i]! - v.x;
+        if (dx > far || dx < -far) continue;
+        const dz = xz[2 * i + 1]! - v.z;
+        if (dz > far || dz < -far) continue;
         if (Math.abs(dx * fx + dz * fz) > reachAlong || Math.abs(dx * -fz + dz * fx) > reachSide) continue;
-        if (this.runOverHit(v, p.id, pace, fx, fz, tick)) stale = true;
+        if (this.runOverHit(v, others[i]!.id, pace, fx, fz, tick)) {
+          stale = true;
+          // The hit can move people (a knock, a death): the rest of this car's sweep reads them where they are now.
+          this.readRunOverXZ();
+        }
       }
+    }
+  }
+
+  private readRunOverXZ(): void {
+    const others = this.runOverTargets;
+    if (this.runOverXZ.length < others.length * 2) this.runOverXZ = new Float64Array(others.length * 4);
+    const xz = this.runOverXZ;
+    for (let i = 0; i < others.length; i++) {
+      xz[2 * i] = others[i]!.x;
+      xz[2 * i + 1] = others[i]!.z;
     }
   }
 
@@ -2891,7 +2925,7 @@ export class Combat {
    * thousands of survivors to copy, and its pauses landed mid-tick.
    */
   private record(tick: number): void {
-    const slot = this.history.length >= HISTORY ? this.history.shift()! : { tick, players: [], people: [], cars: new Map<number, CarPose>(), poses: [] };
+    const slot = this.history.length >= HISTORY ? this.history.shift()! : { tick, players: [], people: [], cars: new Map<number, CarPose>(), poses: [], carsVersion: -1 };
     slot.tick = tick;
     slot.players.length = 0;
     for (const [id, p] of this.sim.players) if (!isDead(p) && !p.vehicle) slot.players.push(keep(slot, id, p.x, p.y, p.z, p.stance || undefined, p.yaw));
@@ -2899,7 +2933,10 @@ export class Combat {
     for (const t of this.peds?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
     for (const t of this.police?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
     for (const t of this.zombies?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
-    slot.cars.clear();
+    // With no vehicle added or removed since this slot was last filled, its map already holds each id against the pose
+    // at the same place in the pool: only the poses need writing (clearing and refilling the map was most of this).
+    const same = slot.carsVersion === this.sim.vehiclesVersion;
+    if (!same) slot.cars.clear();
     let n = 0;
     for (const v of this.sim.vehicles.values()) {
       const pose = slot.poses[n] ?? (slot.poses[n] = { id: 0, x: 0, y: 0, z: 0, yaw: 0 });
@@ -2909,8 +2946,9 @@ export class Combat {
       pose.y = v.y;
       pose.z = v.z;
       pose.yaw = v.yaw;
-      slot.cars.set(v.id, pose);
+      if (!same) slot.cars.set(v.id, pose);
     }
+    slot.carsVersion = this.sim.vehiclesVersion;
     this.history.push(slot);
   }
 

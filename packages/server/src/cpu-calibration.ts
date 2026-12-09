@@ -22,21 +22,21 @@ export function calibrationWork(): number {
 }
 
 /**
- * Runs `step` `blocks * perBlock` times, alternating each block with as many calibration runs, and returns the median
- * over blocks of (time per step) / (time per calibration run). The median ignores the blocks a GC pause or a
- * neighbouring process hit.
+ * Runs `step` `blocks * perBlock` times, alternating each block with as many runs of `work` (calibrationWork unless
+ * given), and returns the median over blocks of (time per step) / (time per work run). The median ignores the blocks a
+ * GC pause or a neighbouring process hit.
  */
-export function relativeCost(step: (i: number) => void, blocks = 30, perBlock = 10): number {
+export function relativeCost(step: (i: number) => void, blocks = 30, perBlock = 10, work: () => number = calibrationWork): number {
   const now = () => performance.now();
   let sink = 0;
-  for (let i = 0; i < 20; i++) sink += calibrationWork(); // warm up the JIT
+  for (let i = 0; i < 20; i++) sink += work(); // warm up the JIT
   const ratios: number[] = [];
   let i = 0;
   for (let b = 0; b < blocks; b++) {
     const t0 = now();
     for (let k = 0; k < perBlock; k++) step(i++);
     const t1 = now();
-    for (let k = 0; k < perBlock; k++) sink += calibrationWork();
+    for (let k = 0; k < perBlock; k++) sink += work();
     const t2 = now();
     ratios.push((t1 - t0) / Math.max(t2 - t1, 1e-3));
   }

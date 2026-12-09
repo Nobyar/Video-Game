@@ -6,9 +6,11 @@ import { rampSurface } from './world/stunts';
 import { dentPull, dentSpeedScale } from './dents';
 import { axleGrip, FLAT_DRAG, FLAT_PULL, FLAT_DRAG_PACE, FLAT_TOP_SPEED, flatCount, sideFlats } from './tyres';
 import { carTilt, WATER_LEVEL } from './water';
-import { tunnelDryAt } from './world/mudshark-tunnel';
+import { dryAt } from './world/dry';
 import { isShowroomCar } from './casino/terrace';
 import { HUMVEE, HUMVEE_SPEC, isHumvee, isTank, TANK, TANK_SPEC, type LandShape } from './armor';
+import { BUS, BUS_SPEC, isBus } from './bus';
+import { BAGGAGE_TRUCK, BAGGAGE_TRUCK_SPEC, isBaggageTruck } from './baggage-truck';
 import { HIMARS, HIMARS_SPEC, isHimars } from './himars';
 import { offWheels, stepTumble, tumbleResting, tumbling, type SlamHandler, type TumbleBody } from './tumble';
 
@@ -149,6 +151,8 @@ export interface VehicleState {
   wheelspin?: number;
   /** Tyres shot out, a bitmask of Wheel (tyres.ts). Missing means none. The server owns it. */
   flats?: number;
+  /** The baggage truck's suitcases still aboard (baggage-truck.ts); the server sheds them, the snapshot carries them. */
+  bags?: number;
   /** Tank, 0..100 (see fuel.ts). Missing means full. Empty: the car rolls and brakes but won't drive. */
   fuel?: number;
   /** Afloat over deep water, sinking to the seabed (not sent: the height is, and the client's own car works it out again). */
@@ -184,7 +188,7 @@ export interface VehicleState {
 }
 
 /** Every VehicleState field, in one order: the simulation's vehicles start from this so they share one shape (shape.ts). */
-export const VEHICLE_FIELDS: Fields<VehicleState> = { id: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, lateral: 0, spin: 0, steer: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, driver: 0, shift: 0, health: undefined, wrecked: undefined, crushed: undefined, crush: undefined, dents: undefined, wheelspin: undefined, flats: undefined, fuel: undefined, sinking: undefined, vy: undefined, ai: undefined, model: undefined, occupant: undefined, police: undefined, siren: undefined, horn: undefined, glass: undefined, slumped: undefined, corpse: undefined, turret: undefined, gun: undefined, flares: undefined };
+export const VEHICLE_FIELDS: Fields<VehicleState> = { id: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, lateral: 0, spin: 0, steer: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, driver: 0, shift: 0, health: undefined, wrecked: undefined, crushed: undefined, crush: undefined, dents: undefined, wheelspin: undefined, flats: undefined, bags: undefined, fuel: undefined, sinking: undefined, vy: undefined, ai: undefined, model: undefined, occupant: undefined, police: undefined, siren: undefined, horn: undefined, glass: undefined, slumped: undefined, corpse: undefined, turret: undefined, gun: undefined, flares: undefined };
 
 export const VEHICLE_HEALTH = 250;
 /** Below this the engine smokes (client only). */
@@ -256,8 +260,8 @@ export const CHEETAH = {
   power: 430000,
   brakeForce: 43500,
   /**
-   * 200 mph (322 km/h): far beyond the family cars. In town the avenues end long before it; the Isla Larga highway's
-   * high bridge is where it's held (the owner's call, docs/PLAN.md).
+   * 200 mph (322 km/h): far beyond the family cars, and the owner's call (docs/PLAN.md). In town the avenues end long
+   * before it, and the Isla Larga bridge is only 455 m since it was cut to a tenth: the airport's runway is the long run.
    */
   maxSpeed: 89.4,
   reverseSpeed: 5.8,
@@ -433,14 +437,16 @@ export function carSpec(v: Pick<VehicleState, 'id' | 'police'> & { model?: numbe
     if (isHumvee(v)) return HUMVEE_SPEC;
     if (isTank(v)) return TANK_SPEC;
     if (isHimars(v)) return HIMARS_SPEC;
+    if (isBus(v)) return BUS_SPEC;
+    if (isBaggageTruck(v)) return BAGGAGE_TRUCK_SPEC;
   }
   return v.police ? POLICE_CAR : CAR_CLASSES[carClassIndex(v.id)]!;
 }
 
-/** A land vehicle's box and doors: the Humvee's, the tank's, the HIMARS's or the cash truck's, otherwise the Cheetah footprint every car shares. */
+/** A land vehicle's box and doors: the Humvee's, the tank's, the HIMARS's, the bus's, the baggage truck's or the cash truck's, otherwise the Cheetah footprint every car shares. */
 export function landShape(v: { model?: number; id?: number }): LandShape {
   if (v.id !== undefined && isArmoredTruckId(v.id)) return ARMORED_TRUCK_SHAPE;
-  return isTank(v) ? TANK : isHumvee(v) ? HUMVEE : isHimars(v) ? HIMARS : CHEETAH;
+  return isTank(v) ? TANK : isHumvee(v) ? HUMVEE : isHimars(v) ? HIMARS : isBus(v) ? BUS : isBaggageTruck(v) ? BAGGAGE_TRUCK : CHEETAH;
 }
 
 const G = 9.81;
@@ -750,7 +756,7 @@ export function settle(v: VehicleState, physics: PhysicsWorld, dt: number, x0: n
   const level = v.y;
   let g = physics.carGround(v.x, v.z, level).y;
   // Inside the Mudshark Tunnel the sea is kept out: no floating, no sinking, however far under the water the road is.
-  const sea = physics.tunnel && tunnelDryAt(v.x, g + 0.1, v.z) ? -Infinity : WATER_LEVEL;
+  const sea = physics.dryAt(v.x, g + 0.1, v.z) ? -Infinity : WATER_LEVEL;
   const air = v.vy !== undefined;
   // Climbing as the deck does where the car was (bridges); elsewhere it simply follows the ground.
   const climb = air ? undefined : climbRate(physics, v.y, x0, z0, v.x - x0, v.z - z0, dt);
@@ -801,7 +807,7 @@ export function settle(v: VehicleState, physics: PhysicsWorld, dt: number, x0: n
 }
 
 /** Whether a car's roof is under the water: nobody stays at the wheel (not in the Mudshark Tunnel, which is dry). */
-export const carSubmerged = (v: VehicleState): boolean => v.y + CAR_ROOF < WATER_LEVEL && !tunnelDryAt(v.x, v.y + 0.1, v.z);
+export const carSubmerged = (v: VehicleState): boolean => v.y + CAR_ROOF < WATER_LEVEL && !dryAt(v.x, v.y + 0.1, v.z);
 
 /** One dynamics substep: tyre forces, the friction circles, assists, then the chassis moves. Returns the wheelspin, 0..1. */
 function integrate(

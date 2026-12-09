@@ -33,6 +33,8 @@ import {
   CROSSING_Z,
   HIGHWAY_EAST,
   HIGHWAY_WEST,
+  viaductPose,
+  tunnelSigns,
 } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
 import { POLICE_LOOKS } from './police';
@@ -56,6 +58,27 @@ export const TRAFFIC_MAX = 48;
 
 /** Not the city's: a far island's streets, or the highway's network (its carriageways, ramps and the airport island). */
 const farLane = (layout: BlockLayout, l: Lane): boolean => l.highway === true || onFarIsland(layout, (l.ax + l.bx) / 2, (l.az + l.bz) / 2);
+
+/**
+ * Each tunnel bore's first lane piece under the roof (its road below the sea), and the mouth of the portal where its
+ * cars come out. A layout without the tunnel has none.
+ */
+function tunnelStarts(layout: BlockLayout, lanes: readonly Lane[]): { lane: Lane; x: number; z: number }[] {
+  const out: { lane: Lane; x: number; z: number }[] = [];
+  for (const ramp of layout.ramps ?? []) {
+    if (!ramp.viaduct.tunnel) continue;
+    const a = viaductPose(ramp.viaduct, ramp.laneFrom);
+    const head = lanes.find((l) => l.highway && Math.abs(l.ax - a.x) < 1e-6 && Math.abs(l.az - a.z) < 1e-6);
+    if (!head) continue;
+    let lane: Lane | undefined = head;
+    while (lane && (lane.ya ?? 0) > -8) lane = lane.turns.length === 1 ? lanes[lane.turns[0]!.to] : undefined;
+    // The portal it comes out at: that portal's mouth (where the other bore goes in under its sign).
+    const end = viaductPose(ramp.viaduct, ramp.laneTo);
+    const mouth = tunnelSigns().reduce((m, s) => (Math.hypot(s.x - end.x, s.z - end.z) < Math.hypot(m.x - end.x, m.z - end.z) ? s : m));
+    if (lane) out.push({ lane, x: mouth.x, z: mouth.z });
+  }
+  return out;
+}
 
 /** Traffic cars for a layout: one per TRAFFIC_SPACING metres of lane a driver can keep going on, up to TRAFFIC_MAX. */
 export function trafficFor(layout: BlockLayout): number {
@@ -132,10 +155,24 @@ export const HIGHWAY_CARS = 6;
 const HIGHWAY_NEAR = 450;
 /** Only players out on the crossing (this far from either end of it, m) bring its cars: round the towns at its ends they'd
  * only drive off it into the streets, to be retired and made again (churn the 0.5 CPU tick can't afford). */
-const HIGHWAY_SHORE = 150;
+const HIGHWAY_SHORE = 60;
 const HIGHWAY_FORGET = 700;
+/** How far from every player the highway's cars appear (m): out of sight round the hump of the 455 m bridge, or at its far end. */
+const HIGHWAY_SPAWN_AWAY = 170;
 /** A highway car that has driven off the highway into a town is retired once no player is this close (m): out of sight. */
 const HIGHWAY_OFF_FORGET = 120;
+/** Cars spawnLocal put on a far street are cleared once this far from every player (m). */
+const LOCAL_FORGET = 300;
+/**
+ * The Mudshark Tunnel's cars (tunnelTraffic): a player at a portal (within TUNNEL_NEAR of its mouth, down in its cut or
+ * by it, which is well out of the city's streets) brings them, made under the roof in the bore heading out towards them, at least
+ * TUNNEL_HIDDEN from every player, with a chance each check so they come out spaced, not in a train. Round the streets
+ * further off they would only drive into the city to be retired (churn the 0.5 CPU tick can't afford). They are the
+ * highway's own cars and count towards HIGHWAY_CARS.
+ */
+const TUNNEL_NEAR = 60;
+const TUNNEL_HIDDEN = 150;
+const TUNNEL_CHANCE = 0.3;
 /** Police patrol cars among the traffic when the police are on. */
 export const PATROL_COUNT = 2;
 /** A siren closing in within this range makes drivers pull over to the kerb and stop. */
@@ -234,6 +271,11 @@ export class Traffic {
    * while the traffic moves, so they are gathered once a tick rather than walked (and filtered) for every car.
    */
   private people: number[] = [];
+  /** `people` bucketed into strips of x, refilled with it each tick, so ahead() looks only near its corridor. */
+  private peopleByX = new StripIndex();
+  /** Every vehicle in the map's order, for ahead() (walking the map itself for each car was most of its cost). */
+  private allVehicles: VehicleState[] = [];
+  private allVehiclesVersion = -1;
   /** Scratch: the cars someone is pulling their driver out of this tick. */
   private jacked = new Set<number>();
   /** Scratch: this tick's police cars with sirens on, for sirenNear. */
@@ -244,6 +286,8 @@ export class Traffic {
   private spawnLanes: Lane[];
   /** The highway's long lanes, where its own cars appear round players (highwayTraffic). */
   private highwayLanes: Lane[];
+  /** Each tunnel bore's first lane piece under its roof, and the portal its traffic comes out of (tunnelTraffic). */
+  private tunnelStarts: { lane: Lane; x: number; z: number }[];
   private rng: Rng;
   /** The highway's own picks (where its cars appear), apart from the city's: its checks round players out of reach of the
    * crossing must leave the city's traffic exactly as it is without the highway. */
@@ -275,6 +319,7 @@ export class Traffic {
     // out of the gate, which traffic never drives in by) isn't a place for a car to appear.
     const reached = new Set(this.lanes.flatMap((l) => (this.routable[l.id] ? l.turns.map((t) => t.to) : [])));
     this.highwayLanes = this.lanes.filter((l) => l.highway && this.routable[l.id] && l.length > 400 && l.ya === undefined);
+    this.tunnelStarts = tunnelStarts(sim.layout, this.lanes);
     this.spawnLanes = this.lanes.filter((l) => this.routable[l.id] && reached.has(l.id) && !l.entry && l.length >= 10 && !farLane(sim.layout, l));
     this.rng = createRng(seed);
     this.highwayRng = createRng(seed ^ 0x5bd1e995);
@@ -305,6 +350,7 @@ export class Traffic {
     }
     this.highwayCars = count;
     if (count >= HIGHWAY_CARS) return;
+    if (this.tunnelTraffic()) return;
     for (const p of this.sim.players.values()) {
       // Out on the crossing: past its ends (the towns there) and within reach of it.
       if (isDead(p) || p.x < HIGHWAY_WEST + HIGHWAY_SHORE || p.x > HIGHWAY_EAST - HIGHWAY_SHORE || Math.abs(p.z - CROSSING_Z) > HIGHWAY_NEAR) continue;
@@ -313,16 +359,30 @@ export class Traffic {
       const along = (p.x - lane.ax) * lane.dx + (p.z - lane.az) * lane.dz;
       const off = Math.abs((p.x - lane.ax) * -lane.dz + (p.z - lane.az) * lane.dx);
       if (off > HIGHWAY_NEAR || along < -HIGHWAY_NEAR || along > lane.length + HIGHWAY_NEAR) continue;
-      const s = along + (this.highwayRng.next() < 0.5 ? -1 : 1) * (350 + this.highwayRng.next() * 200);
+      const s = along + (this.highwayRng.next() < 0.5 ? -1 : 1) * (HIGHWAY_SPAWN_AWAY + this.highwayRng.next() * 100);
       if (s < 20 || s > lane.length - 20) continue;
       const x = lane.ax + lane.dx * s;
       const z = lane.az + lane.dz * s;
-      if (this.nearestPlayer(x, z) < 300) continue;
-      if (this.spawn(lane, s, false, 300)) {
+      if (this.nearestPlayer(x, z) < HIGHWAY_SPAWN_AWAY) continue;
+      if (this.spawn(lane, s, false, HIGHWAY_SPAWN_AWAY)) {
         this.highwayCars++;
         return;
       }
     }
+  }
+
+  /** One car into the Mudshark Tunnel for a player near a portal, heading out of it towards them. Whether one was made. */
+  private tunnelTraffic(): boolean {
+    for (const t of this.tunnelStarts) {
+      if (this.nearestPlayer(t.x, t.z) > TUNNEL_NEAR || this.highwayRng.next() > TUNNEL_CHANCE) continue;
+      const s = 1;
+      if (this.nearestPlayer(t.lane.ax + t.lane.dx * s, t.lane.az + t.lane.dz * s) < TUNNEL_HIDDEN) continue;
+      if (this.spawn(t.lane, s, false, TUNNEL_HIDDEN)) {
+        this.highwayCars++;
+        return true;
+      }
+    }
+    return false;
   }
 
   private nearestPlayer(x: number, z: number): number {
@@ -537,7 +597,73 @@ export class Traffic {
     if (v) v.horn = false;
   }
 
+  /**
+   * Cars put on streets the city's traffic never drives (Cayo Pilar's march: spawnLocal), counted apart from the city's
+   * so its own count isn't eaten, and cleared once more than LOCAL_FORGET from every player.
+   */
+  private readonly localCars = new Set<number>();
+
+  /**
+   * A car on the street lane through (x, z) heading about `yaw`, out of every player's sight (SPAWN_OUT_OF_VIEW). It
+   * drives on like any traffic car from there. Returns its id, or 0 when there's no such lane or the spot isn't clear.
+   */
+  spawnLocal(x: number, z: number, yaw: number, follow?: { x: number; z: number; yaw: number }): number {
+    if (this.count <= 0) return 0;
+    const at = this.streetLane(x, z, yaw);
+    if (!at) return 0;
+    const id = this.spawn(at.lane, at.along, false, SPAWN_OUT_OF_VIEW);
+    if (!id) return 0;
+    this.localCars.add(id);
+    if (follow) this.followLocal(id, follow.x, follow.z, follow.yaw);
+    return id;
+  }
+
+  /** Sends a car from spawnLocal on toward the street lane through (x, z) heading about `yaw` (it turns that way at junctions). */
+  followLocal(id: number, x: number, z: number, yaw: number): void {
+    if (!this.localCars.has(id)) return;
+    const at = this.streetLane(x, z, yaw);
+    if (at) this.setGoal(id, at.lane.id);
+  }
+
+  /** The routable street lane (not the highway's) through (x, z), within 4 m, heading within 0.4 rad of `yaw`, and how far along it the spot is. */
+  private streetLane(x: number, z: number, yaw: number): { lane: Lane; along: number } | null {
+    let best: Lane | null = null;
+    let bestOff = 4;
+    let bestAlong = 0;
+    for (const lane of this.lanes) {
+      if (lane.highway || !this.routable[lane.id]) continue;
+      let turn = lane.yaw - yaw;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      if (Math.abs(turn) > 0.4) continue;
+      const along = (x - lane.ax) * lane.dx + (z - lane.az) * lane.dz;
+      if (along < 4 || along > lane.length - 4) continue;
+      const off = Math.abs((x - lane.ax) * -lane.dz + (z - lane.az) * lane.dx);
+      if (off < bestOff) {
+        best = lane;
+        bestOff = off;
+        bestAlong = along;
+      }
+    }
+    return best ? { lane: best, along: bestAlong } : null;
+  }
+
+  /** Whether a car from spawnLocal is still driven by traffic. */
+  isLocalCar(id: number): boolean {
+    return this.localCars.has(id) && this.drivers.has(id);
+  }
+
+  /** Forgets local cars traffic no longer drives, and clears those far from everyone. */
+  private localTraffic(tick: number): void {
+    if (tick % 15 !== 0 || !this.localCars.size) return;
+    for (const id of [...this.localCars]) {
+      const v = this.sim.vehicles.get(id);
+      if (!v || !this.drivers.has(id)) this.localCars.delete(id);
+      else if (this.nearestPlayer(v.x, v.z) > LOCAL_FORGET) this.remove(id);
+    }
+  }
+
   private remove(id: number): void {
+    this.localCars.delete(id);
     this.drivers.delete(id);
     this.blocked.delete(id);
     this.heldUp.delete(id);
@@ -565,6 +691,7 @@ export class Traffic {
       if (!p.vehicle && !isDead(p)) people.push(p.x, p.z);
     }
     for (const p of this.peds?.targets() ?? []) people.push(p.x, p.z);
+    this.peopleByX.fill(people);
     for (const [id, d] of this.drivers) {
       const v = this.sim.vehicles.get(id);
       // Taken by a player, burning or blown up: no longer traffic's to drive.
@@ -581,8 +708,9 @@ export class Traffic {
     }
     this.clearUp(tick);
     this.highwayTraffic(tick);
+    this.localTraffic(tick);
     // Keep the grid topped up, out of everyone's sight: mid-block and well away from every player.
-    if (this.drivers.size - this.highwayCars < this.count && this.spawnLanes.length && tick % 15 === 0) {
+    if (this.drivers.size - this.highwayCars - this.localCars.size < this.count && this.spawnLanes.length && tick % 15 === 0) {
       const lane = this.spawnLanes[this.rng.int(0, this.spawnLanes.length)]!;
       this.spawn(lane, 4 + this.rng.next() * (lane.length - 8), false, SPAWN_OUT_OF_VIEW);
     }
@@ -613,7 +741,7 @@ export class Traffic {
    */
   private untangle(v: VehicleState, d: Driver): void {
     const by = this.blocked.get(v.id) ?? this.heldUp.get(v.id);
-    if (d.markX === undefined || Math.hypot(v.x - d.markX, v.z - (d.markZ ?? 0)) > STALL_HEADWAY) {
+    if (d.markX === undefined || farther(v.x - d.markX, v.z - (d.markZ ?? 0), STALL_HEADWAY)) {
       d.markX = v.x;
       d.markZ = v.z;
       d.stalled = 0;
@@ -996,7 +1124,15 @@ export class Traffic {
     // limit), so it is passed over before the projections; a metre's margin keeps rounding from cutting anything.
     const carFar = range + CHEETAH.halfLength + CHEETAH.halfWidth * 2 + 1.3;
     const carSide = CHEETAH.halfWidth * 2 + 0.3;
-    for (const o of this.sim.vehicles.values()) {
+    // The same vehicles in the same order as the map: rebuilt whenever one is added or removed.
+    if (this.allVehiclesVersion !== this.sim.vehiclesVersion) {
+      this.allVehicles.length = 0;
+      for (const o of this.sim.vehicles.values()) this.allVehicles.push(o);
+      this.allVehiclesVersion = this.sim.vehiclesVersion;
+    }
+    const all = this.allVehicles;
+    for (let i = 0; i < all.length; i++) {
+      const o = all[i]!;
       const dx = o.x - x;
       const dz = o.z - z;
       if (dx > carFar || dx < -carFar || dz > carFar || dz < -carFar) continue;
@@ -1012,10 +1148,14 @@ export class Traffic {
       }
     }
     // People are 0.4 m long and 0.5 m wide.
-    const people = this.people;
+    // Only the people in the strips of x round the corridor, from peopleByX (a metre wider than personFar each way, so
+    // rounding never leaves anyone out): the test on each is the same, and the nearest gap doesn't depend on the order.
     const personFar = range + 0.4 + CHEETAH.halfWidth + 0.5 + 1.3;
     const personSide = CHEETAH.halfWidth + 0.5 + 0.3;
-    for (let i = 0; i < people.length; i += 2) {
+    const byX = this.peopleByX;
+    const people = byX.xz;
+    byX.span(x - personFar - 1, x + personFar + 1);
+    for (let i = byX.from, to = byX.to; i < to; i += 2) {
       const dx = people[i]! - x;
       const dz = people[i + 1]! - z;
       if (dx > personFar || dx < -personFar || dz > personFar || dz < -personFar) continue;
@@ -1056,3 +1196,74 @@ export class Traffic {
     }
   }
 }
+
+/** Math.hypot(dx, dz) > r, without the (slow) hypot when a leg alone is past r: hypot is never below either leg. */
+function farther(dx: number, dz: number, r: number): boolean {
+  return dx > r || dx < -r || dz > r || dz < -r || Math.hypot(dx, dz) > r;
+}
+
+/**
+ * Points (x, z pairs) sorted into strips STRIP m wide by x, with a counting sort: span(x0, x1) gives the run of `xz`
+ * holding every point whose strip overlaps [x0, x1] (and perhaps a few beside it). Allocation-free once grown.
+ */
+export class StripIndex {
+  xz = new Float64Array(0);
+  private start = new Int32Array(0);
+  private west = 0;
+  private strips = 0;
+
+  fill(points: readonly number[]): void {
+    const n = points.length;
+    if (this.xz.length < n) this.xz = new Float64Array(n * 2);
+    let west = Infinity;
+    let east = -Infinity;
+    for (let i = 0; i < n; i += 2) {
+      const x = points[i]!;
+      // (Not finite: it goes in the first strip, and the caller's own test passes over it as before.)
+      if (!Number.isFinite(x)) continue;
+      if (x < west) west = x;
+      if (x > east) east = x;
+    }
+    if (west > east) [west, east] = [0, 0];
+    // A spread too wide for MAX_STRIPS puts the far ones in the last strip, which still holds them.
+    const strips = n === 0 ? 0 : Math.min(MAX_STRIPS, Math.floor((east - west) / STRIP) + 1);
+    this.west = west;
+    this.strips = strips;
+    if (this.start.length < strips + 1) this.start = new Int32Array(strips * 2 + 1);
+    const start = this.start;
+    start.fill(0, 0, strips + 1);
+    for (let i = 0; i < n; i += 2) start[this.strip(points[i]!) + 1]! += 2;
+    for (let k = 0; k < strips; k++) start[k + 1]! += start[k]!;
+    // Place each point at its strip's next slot (start[k] moves along, then is put back).
+    for (let i = 0; i < n; i += 2) {
+      const k = this.strip(points[i]!);
+      const at = start[k]!;
+      this.xz[at] = points[i]!;
+      this.xz[at + 1] = points[i + 1]!;
+      start[k] = at + 2;
+    }
+    for (let k = strips; k > 0; k--) start[k] = start[k - 1]!;
+    start[0] = 0;
+  }
+
+  /** The run of `xz` covering x0..x1: [from, to) as `from` and `to`. */
+  from = 0;
+  to = 0;
+  span(x0: number, x1: number): void {
+    if (this.strips === 0) {
+      this.from = this.to = 0;
+      return;
+    }
+    this.from = this.start[this.strip(x0)]!;
+    this.to = this.start[this.strip(x1) + 1]!;
+  }
+
+  private strip(x: number): number {
+    const k = Math.floor((x - this.west) / STRIP);
+    // !(k >= 0) also catches NaN.
+    return !(k >= 0) ? 0 : k >= this.strips ? this.strips - 1 : k;
+  }
+}
+
+const STRIP = 16;
+const MAX_STRIPS = 4096;
