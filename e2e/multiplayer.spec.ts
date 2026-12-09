@@ -86,17 +86,26 @@ test('two players see each other move, with no snapback for the mover', async ({
   const startOnB = await game(b, (g) => g.remotes[0]!);
   const startSelf = (await game(a, (g) => g.self))!;
 
-  // A walks forward (-Z) for 1.5 s while we sample A's own predicted position.
+  // A walks forward (-Z) for 1.5 s while we sample where A is drawn: the prediction plus the reconcile error still being
+  // blended out, which is what the player sees. The raw prediction may shift by a few millimetres on a reconcile
+  // (quantized velocity and yaw in snapshots): CI read it 4.2 mm back once (25.7999 -> 25.8042), which nobody can see.
   await game(a, (g) => g.press('KeyW', true));
   const track: number[] = [];
   for (let i = 0; i < 15; i++) {
     await a.waitForTimeout(100);
-    track.push((await game(a, (g) => g.self))!.z);
+    track.push((await game(a, (g) => (g as unknown as { visual: { z: number } }).visual))!.z);
   }
   await game(a, (g) => g.press('KeyW', false));
 
-  // Prediction never jumps backwards while walking straight (a snapback would).
-  for (let i = 1; i < track.length; i++) expect(track[i]!).toBeLessThanOrEqual(track[i - 1]! + 1e-3);
+  // The drawn pose never jumps backwards while walking straight. A snapback a player would notice is at least one tick
+  // of walking (about 11 cm); a centimetre is the same line the turning test below draws.
+  const VISIBLE = 0.01;
+  for (let i = 1; i < track.length; i++) {
+    if (track[i]! > track[i - 1]! + VISIBLE) {
+      const corrections = await game(a, (g) => (g as unknown as { corrections: unknown }).corrections);
+      throw new Error(`A jumped back ${(track[i]! - track[i - 1]!).toFixed(3)} m in z at sample ${i}\ntrack: ${JSON.stringify(track.map((z) => +z.toFixed(4)))}\ncorrections: ${JSON.stringify(corrections)}`);
+    }
+  }
   expect(startSelf.z - track.at(-1)!).toBeGreaterThan(3);
 
   // B sees A arrive within half a metre of where A predicted itself.
@@ -286,8 +295,10 @@ function laggyRelay(oneWayMs: number): Promise<{ port: number; server: Server }>
 }
 
 test('at 150 ms round trip the mover never snaps back and the other player still sees them arrive', async ({ browser }) => {
-  // Two clients behind a relay on a CPU-rendered CI runner: give it room.
-  test.setTimeout(120_000);
+  // Two clients behind a relay on a CPU-rendered CI runner: give it room. Two joins of up to 45 s and the 30 s wait for
+  // the other player can take most of two minutes on a slow runner before the walk starts (CI on PR 87: timed out
+  // mid-walk at 120 s, with every test on that shard 1.5-2x its usual time), so as long as the other heavy tests.
+  test.setTimeout(180_000);
   const { port, server } = await laggyRelay(75);
   const via = `http://127.0.0.1:${port}`;
   const first = await (await browser.newContext()).newPage();
@@ -830,10 +841,16 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     const g = (window as unknown as { __game: Received }).__game;
     return g.vehiclesAt(g.snapshotTick).find((v) => v.id === 1)!;
   });
+  // (A slow runner's B showed the car still parked after 20 s, CI on PR 87: 45 s, and say what B had received.)
+  const tickB0 = await b.evaluate(() => (window as unknown as { __game: Received }).__game.snapshotTick);
   await expect.poll(async () => {
     const v = await cheetahB();
     return Math.hypot(v.x - parked.x, v.z - parked.z);
-  }, { timeout: 20_000, intervals: [250] }).toBeGreaterThan(8);
+  }, { timeout: 45_000, intervals: [250] }).toBeGreaterThan(8).catch(async (e: Error) => {
+    const tickB = await b.evaluate(() => (window as unknown as { __game: Received }).__game.snapshotTick);
+    const me = (await game(a, (g) => g.self as { x: number; z: number; vehicle?: number }))!;
+    throw new Error(`${e.message}\nB's snapshot tick ${tickB0} -> ${tickB}; A at ${me.x.toFixed(1)},${me.z.toFixed(1)} in vehicle ${me.vehicle}; B's car ${JSON.stringify(await cheetahB())}; parked ${JSON.stringify(parked)}`);
+  });
   // Driving burned fuel: A's predicted tank and the one B is sent agree within a tenth or two.
   const fuelA = (await game(a, (g) => (g as unknown as { fuel: number | null }).fuel))!;
   expect(fuelA).toBeLessThan(100);

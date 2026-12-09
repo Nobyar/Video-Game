@@ -135,7 +135,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A slow runner (every test 1.5-2x its usual time, CI 2026-12-07) took shard 2 past 20 minutes: setup plus its
+    # fifteen multiplayer and lobby tests at about a minute each. A healthy shard finishes in 8 to 13.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

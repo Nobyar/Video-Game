@@ -17,6 +17,7 @@ import {
   VEHICLE_HEALTH,
   WRECK_RESPAWN_TICKS,
   type Lane,
+  type Road,
   type Rng,
   type Simulation,
   type VehicleState,
@@ -124,6 +125,20 @@ interface Cruiser {
   lastZ?: number;
   /** Roadblocks: the tick the suspect was last near enough to matter. */
   held: number;
+}
+
+/**
+ * The road of `axis` under a point. Roads on other islands can share a line with this one (the same `at`, another stretch),
+ * so a road counts only where the point is along its own length.
+ */
+export function roadUnder(roads: readonly Road[], x: number, z: number, axis: Road['axis']): Road | undefined {
+  const [across, along] = axis === 'ew' ? [z, x] : [x, z];
+  return roads.find((r) => r.axis === axis && Math.abs(across - r.at) < r.width / 2 + 1 && along >= r.from - 1 && along <= r.to + 1);
+}
+
+/** Whether `along` on `road` is inside a junction: a crossing road that really reaches it (not one on the same line elsewhere). */
+export function inJunctionOf(roads: readonly Road[], road: Road, along: number): boolean {
+  return roads.some((o) => o.axis !== road.axis && Math.abs(along - o.at) < o.width / 2 + 4 && road.at >= o.from - road.width / 2 && road.at <= o.to + road.width / 2);
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -736,7 +751,7 @@ export class Pursuit {
     // Which way they're going on the grid: snap to the nearest axis.
     const ax = Math.abs(fx) > Math.abs(fz) ? Math.sign(fx) : 0;
     const az = ax === 0 ? Math.sign(fz) : 0;
-    const road = this.sim.layout.roads.find((r) => (ax !== 0 ? r.axis === 'ew' && Math.abs(car.z - r.at) < r.width / 2 + 1 : r.axis === 'ns' && Math.abs(car.x - r.at) < r.width / 2 + 1));
+    const road = roadUnder(this.sim.layout.roads, car.x, car.z, ax !== 0 ? 'ew' : 'ns');
     if (!road) return;
     for (let ahead = ROADBLOCK_AHEAD; ahead <= ROADBLOCK_MAX_AHEAD; ahead += 7) {
       const along = (ax !== 0 ? car.x : car.z) + (ax || az) * ahead;
@@ -744,7 +759,7 @@ export class Pursuit {
       const cx = ax !== 0 ? along : road.at;
       const cz = ax !== 0 ? road.at : along;
       // Not inside a junction, clear of other cars, and not right under anyone's nose.
-      const inJunction = this.sim.layout.roads.some((o) => o.axis !== road.axis && Math.abs(along - o.at) < o.width / 2 + 4);
+      const inJunction = inJunctionOf(this.sim.layout.roads, road, along);
       if (inJunction || !this.clearOfPlayers(cx, cz, 45)) continue;
       const spots = [-1, 1].map((k) => ({ x: cx + (ax !== 0 ? 0 : k * 2.6), z: cz + (ax !== 0 ? k * 2.6 : 0) }));
       if (!spots.every((sp) => this.spotFree(sp.x, sp.z))) continue;

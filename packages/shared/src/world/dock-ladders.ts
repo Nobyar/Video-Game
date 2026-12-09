@@ -1,5 +1,6 @@
-import { shoreEdges, type Land, type ShoreEdge } from './block';
+import { insideLand, shoreEdges, type Land, type ShoreEdge } from './block';
 import { DOCK_LANDS } from './city';
+import { ISLA_MARINA_LANDS } from './isla-marina';
 
 /**
  * The boarding ladders on the timber docks: one at each open end and tip of a dock (the client hangs the sourced
@@ -31,18 +32,27 @@ export function isDockEdge(e: ShoreEdge, dock: readonly Land[]): boolean {
   return dock.some((l) => inside(l, x, z));
 }
 
-export const dockEdges = (all: readonly Land[], dock: readonly Land[]): ShoreEdge[] => shoreEdges(all).filter((e) => isDockEdge(e, dock));
+/** True when the ground just outside the edge is an isle's (a dock run up onto a beach): no water there to fit. */
+export function onIsle(e: ShoreEdge, all: readonly Land[]): boolean {
+  const mid = (e.from + e.to) / 2;
+  const [x, z] = e.axis === 'x' ? [mid, e.at + e.out * 0.3] : [e.at + e.out * 0.3, mid];
+  return all.some((l) => l.outline && insideLand(l, x, z));
+}
+
+export const dockEdges = (all: readonly Land[], dock: readonly Land[]): ShoreEdge[] => shoreEdges(all).filter((e) => isDockEdge(e, dock) && !onIsle(e, all));
 
 /** A dock edge that gets a ladder rather than cleats: a short open end or tip. */
 export const isLadderEdge = (e: ShoreEdge): boolean => {
   const len = e.to - e.from;
-  return len <= 6 && ((e.axis === 'z' && e.out === 1) || (e.axis === 'x' && e.out === -1 && len >= 3.5));
+  // East-facing ends (the East Quay fingers' tips), north-facing ends 3.5 m or more across, and narrow west-facing tips
+  // (Isla Larga's marina fingers, which run west from their spine).
+  return len <= 6 && ((e.axis === 'z' && e.out === 1) || (e.axis === 'x' && e.out === -1 && len >= 3.5) || (e.axis === 'z' && e.out === -1 && len >= 1.8 && len <= 3));
 };
 
 export const fixtureAt = (e: ShoreEdge, t: number): DockFixture => (e.axis === 'x' ? { x: t, z: e.at, axis: 'x', out: e.out } : { x: e.at, z: t, axis: 'z', out: e.out });
 
 /** Every dock ladder in a layout with these lands (none when it has no docks). */
-export function dockLadders(all: readonly Land[], dock: readonly Land[] = DOCK_LANDS): DockLadder[] {
+export function dockLadders(all: readonly Land[], dock: readonly Land[] = [...DOCK_LANDS, ...ISLA_MARINA_LANDS]): DockLadder[] {
   const present = dock.filter((d) => all.some((l) => l.name === d.name));
   if (!present.length) return [];
   return dockEdges(all, present)

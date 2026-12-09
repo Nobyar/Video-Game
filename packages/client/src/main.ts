@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { releaseClone } from './release';
 import { SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, BANK_SITES, bankPersonOf, bankRoomAt, bankSitesIn, type BankSite, type BankStateMessage, nearestBankSite, protesterOf, BLACKJACK_DEALER, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, subSubmerged, subDepth, type MannedGun, buildingLadders, LedgeKind, type BuildingLadder } from '@game/shared';
 import { isSwimming, swimDepth, UNDERWATER, type CritterKind, type JellyKind, type RayKind, cellOf, toppleBlock, toppleLandTicks, toppleObstacles, toppleStop, TOPPLE_SOFT, towerWalkIn, climbingLadder, climbProgress, DivePhase, dockLadders, type DockLadder, LADDER_STEP_IN } from '@game/shared';
+import { islaSewerFloor, SEWER_CEILING, SEWER_INSIDE, sewerSection } from '@game/shared';
 import { CAYO_PILAR_NAME, DEFAULT_LOOK, hasAirport, hasTunnel, lookToHex, normalizeLook, TUNNEL_CUTS, TUNNEL_HEADROOM, tunnelCutAt, tunnelRoadAt, type Look, hasIsla } from '@game/shared';
 import { BUYER_LEVEL, BUYER_PED_ID, BUYER_REACH, SmugglePhase, ZONE_RADIUS, type SmuggleStateMessage } from '@game/shared';
 import { MARE_MAIN, MARE_WING, FireCells } from '@game/shared';
@@ -73,6 +74,8 @@ import { Signs, signPoses } from './signs';
 import { ResortLights } from './resort-lights';
 import { ResortTower } from './resort-tower';
 import { CellStreamer } from './streaming';
+import { drawAll as drawEverything } from './draw-all';
+import { trackGeometries } from './geometry-ledger';
 import { trackTextures } from './texture-ledger';
 import { deferShaderBuilds } from './deferred-builds';
 import { PointLightPool } from './light-pool';
@@ -92,6 +95,8 @@ import { IslaRestaurantsView } from './isla-restaurants-view';
 import { IslaCourtyardView } from './isla-courtyard-view';
 import { IslaStageView } from './isla-stage-view';
 import { IslaBarsView } from './isla-bars-view';
+import { IslaSewerView } from './isla-sewer-view';
+import { IslaYachtsView } from './isla-yachts-view';
 import { AirportTowerView } from './airport-tower-view';
 import { FortView } from './fort-view';
 import { AirportGroundVehiclesView } from './airport-ground-vehicles-view';
@@ -181,7 +186,7 @@ import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
-import { CLUB_CAST, GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
+import { CLUB_CAST, framesDrawn, GUARD_CAST, PED_CAST, POLICE_CAST, PedestrianView, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
 import { HeliView } from './heli-view';
 import { AircraftPanel, type AircraftKind } from './aircraft-controls';
@@ -542,6 +547,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const shaderBuilds = deferShaderBuilds(renderer);
   /** Which textures the memory count is made of, for budget reports (texture-ledger.ts). */
   const textureLedger = trackTextures(renderer);
+  /** Which geometries the memory count is made of, for the soak's report of what grew (geometry-ledger.ts). */
+  const geometryLedger = trackGeometries(renderer);
   loading.step('download');
   const assets = new AssetLibrary(renderer);
   assets.ormSize = profile.ormTextureSize;
@@ -816,7 +823,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // The bay (with the kit's streets, as before; the dev grey box has none) and the causeway out of it.
     const { lands, shelves } = bayLands(layout.lands, SEAWALL_THICKNESS, causewayFootprints(spans));
     // No water drawn over the Mudshark Tunnel's open cuts, whose road is below it.
-    const dry = hasTunnel(layout.lands) ? TUNNEL_CUTS.map((c) => ({ x0: c.west, x1: c.east, z0: c.north, z1: c.south })) : [];
+    // Nor over Isla Larga's storm drain, whose floor is below it too.
+    const dryAreas = [...(hasTunnel(layout.lands) ? TUNNEL_CUTS : []), ...(hasIsla(layout.lands) ? SEWER_INSIDE : [])];
+    const dry = dryAreas.map((c) => ({ x0: c.west, x1: c.east, z0: c.north, z1: c.south }));
     bay = new BayWater({ level: WATER_LEVEL, lands, shelves, quality: profile.water, dry });
     world.scene.add(bay.group);
     disposers.push(() => bay?.dispose());
@@ -951,6 +960,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     world.scene.add(islaBars.group);
     disposers.push(() => islaBars.dispose());
   }
+  const islaSewer = hasIsla(layout.lands) ? new IslaSewerView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaSewer) {
+    world.scene.add(islaSewer.group);
+    disposers.push(() => islaSewer.dispose());
+  }
+  // The yachts moored at Puerto Isla, the marina off the west shore (shared world/isla-yachts.ts).
+  const islaYachts = hasIsla(layout.lands) ? new IslaYachtsView(profile.tier !== 'low', profile.drawDistance) : null;
+  if (islaYachts) {
+    world.scene.add(islaYachts.group);
+    disposers.push(() => islaYachts.dispose());
+  }
   // The East Quay rental shack on the jetty head (shared world/rental-shack.ts), where the layout has the head.
   const rentalShack = layout.lands.some((l) => l.name === 'East Quay jetty head') ? new RentalShackView(profile.tier !== 'low') : null;
   if (rentalShack) {
@@ -999,7 +1019,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     disposers.push(() => airfieldView.dispose());
   }
   // Fort Boomer on Boomer Key (shared world/fort-boomer.ts), where the layout has the island.
-  const fortView = layout.lands.some((l) => l.basin === FORT_MOAT) ? new FortView(profile.tier !== 'low', profile.drawDistance) : null;
+  const fortView = layout.lands.some((l) => l.basin === FORT_MOAT) ? new FortView(profile.tier !== 'low', profile.drawDistance, profile.furnitureRange) : null;
   if (fortView) {
     world.scene.add(fortView.group);
     disposers.push(() => fortView.dispose());
@@ -1464,40 +1484,46 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const underwater = new Underwater(layout.lands, underwaterQuality(profile.tier, profile.water.refraction), haveAssets ? assets : null);
   world.scene.add(underwater.group);
   world.scene.fog = underwater.fog;
+  // Everything growing or living on the seabed, under one group: hidden while the camera is inside the Mudshark Tunnel,
+  // whose roof lies on the seabed (sea grass and critters planted round it would show through the ceiling).
+  const seabedGroup = new THREE.Group();
+  seabedGroup.name = 'seabed life';
+  disposers.push(() => seabedGroup.removeFromParent());
+  world.scene.add(seabedGroup);
   // The reefs (coral heads, sea fans, sponges, the wreck) and the sea grass meadows: drawn only under water or low over it.
   const reefs = new ReefView(haveAssets ? assets : null, layout.lands, reefQuality(profile.tier, profile.water.refraction));
-  world.scene.add(reefs.group);
+  seabedGroup.add(reefs.group);
   const seagrass = new Seagrass(layout.lands, grassQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seagrass.group);
+  seabedGroup.add(seagrass.group);
   // Sea fans, rods and sponges on the rock outcrops across the open floor between the reefs, and along the reef wall's ledges.
   const outcropLife = new SeabedGrowth([...seabedOutcrops(layout.lands).growth, ...wallGrowth(), ...archGrowth(), ...debrisGrowth(layout.lands)], growthQuality(profile.tier, profile.water.refraction));
-  world.scene.add(outcropLife.group);
+  seabedGroup.add(outcropLife.group);
   // The anemone and sponge gardens along the swims out to the dive sites.
   const gardens = new GardensView(layout.lands, haveAssets ? assets : null, gardensQuality(profile.tier));
-  world.scene.add(gardens.group);
+  seabedGroup.add(gardens.group);
   // The big shipwreck on the deep floor north of Lantern Point (built and loaded only once the camera nears it).
   const shipwreck = new ShipwreckView(haveAssets ? assets : null, wreckQuality(profile.tier, profile.water.refraction), profile.tier);
-  world.scene.add(shipwreck.group);
+  seabedGroup.add(shipwreck.group);
   const reefLife = new AmbientFish(layout.lands, profile.tier === 'low' ? 0.5 : 1, profile.tier === 'low' ? 30 : 45, wreckSchools());
-  world.scene.add(reefLife.group);
+  seabedGroup.add(reefLife.group);
   // Crabs, lobsters, hermit crabs, stars, urchins, sea cucumbers and loggerhead turtles on and round the wreck and the reefs.
   const seabedLife = new SeabedLife(haveAssets ? assets : null, layout.lands, critterQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seabedLife.group);
+  seabedGroup.add(seabedLife.group);
   const morays = new MorayView(layout.lands, morayQuality(profile.tier, profile.water.refraction));
-  world.scene.add(morays.group);
+  seabedGroup.add(morays.group);
   const octos = new OctopusView(layout.lands, octoQuality(profile.tier, profile.water.refraction));
-  world.scene.add(octos.group);
+  seabedGroup.add(octos.group);
   const groupers = new GoliathView(layout.lands, goliathQuality(profile.tier, profile.water.refraction));
-  world.scene.add(groupers.group);
+  seabedGroup.add(groupers.group);
   // Giant mantas, spotted eagle rays and southern stingrays (built in code, nothing to download).
   const seaRays = new SeaRays(layout.lands, rayQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seaRays.group);
+  seabedGroup.add(seaRays.group);
   // Moon jelly blooms and sea nettles (built in code, nothing to download).
   const seaJellies = new SeaJellies(layout.lands, jellyQuality(profile.tier, profile.water.refraction));
-  world.scene.add(seaJellies.group);
+  seabedGroup.add(seaJellies.group);
   // The whale shark on its long circuit through the deep (drawn only when a diver is near it; the sculpted body downloads then).
   const whaleShark = new WhaleSharkView(whaleSharkRange(profile.tier), assets);
-  world.scene.add(whaleShark.group);
+  seabedGroup.add(whaleShark.group);
   const wetness = new Wetness();
   const boatPoses: VehicleSnapshot[] = [];
   /** The boats as drawn: the snapshot's, with any screenshot override (debug.boatPose) on top. */
@@ -3809,6 +3835,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     warmSea: () => warmSea(),
     /** Loads the cash truck guards' bodies onto the GPU (done when the first truck sets out; the soak does it up front). */
     warmGuards: () => warmGuards(),
+    /** Draws every weapon model once far under the world, so the first gun view drawn adds nothing to the GPU (the soak). */
+    async warmWeapons(): Promise<void> {
+      const g = weapons.warmGroup();
+      g.position.y = -1000;
+      g.traverse((o) => { o.frustumCulled = false; });
+      world.scene.add(g);
+      try {
+        await shaderBuilds.hurry(() => framesDrawn(renderer, 2));
+      } finally {
+        world.scene.remove(g);
+        releaseClone(g);
+      }
+    },
     /**
      * Loads Club Lucero's bodies onto the GPU. Its queue and staff stand on the street in bodies outside the street cast
      * (and outside a lower tier's cast), so a walker who first passed the club in a later soak lap read as 3 geometries
@@ -3920,6 +3959,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     renderInfo: () => ({ ...renderer.info.render, ...renderer.info.memory }),
     /** Debug: every texture on the GPU with the bytes the memory count gives it, largest first. */
     textures: () => textureLedger.list(world.scene),
+    /** Debug: every geometry on the GPU, labelled by the first mesh in the scene drawing it. */
+    gpuGeometries: () => geometryLedger.list(world.scene),
     /** Debug: each texture-set map's load time (download plus KTX2 transcode), in load order. */
     mapLoads: () => assets.mapLoads,
     /** Debug: KTX2 transcodes still queued, and how long the finished ones took (wait plus transcode, ms). */
@@ -3937,29 +3978,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      * faces. The renderer counts only what it has drawn, so without this a mesh at the edge of the view made counts differ.
      */
     async drawAll(): Promise<void> {
-      const culled: THREE.Object3D[] = [];
-      // Meshes hidden until the camera comes near (the pocket buoys, aircraft out of range) go on the GPU when first
-      // shown: show them for this frame too, or one first seen in a later lap read as growth in the soak.
-      const hidden: THREE.Object3D[] = [];
-      world.scene.traverse((o) => {
-        if (o.frustumCulled) {
-          o.frustumCulled = false;
-          culled.push(o);
-        }
-        if (!o.visible) {
-          o.visible = true;
-          hidden.push(o);
-        }
-      });
-      try {
-        // A shader met mid-game builds in the background and its mesh skips drawing (and isn't counted) until it's done
-        // (deferred-builds.ts): build everything this frame meets at once, so every loaded mesh is on the GPU when this
-        // returns. Counting while builds waited read a late first draw as a leak.
-        await shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera));
-      } finally {
-        for (const o of culled) o.frustumCulled = true;
-        for (const o of hidden) o.visible = false;
-      }
+      // A shader met mid-game builds in the background and its mesh skips drawing (and isn't counted) until it's done
+      // (deferred-builds.ts): build everything this frame meets at once, so every loaded mesh is on the GPU when this
+      // returns. Counting while builds waited read a late first draw as a leak.
+      await drawEverything(world.scene, camera, () => shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera)));
     },
     /** Debug: draws the view once with every shader in it built at once (deferred-builds.ts), so counts taken next see it whole. */
     buildView: () => shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera)),
@@ -5020,10 +5042,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // In the Mudshark Tunnel the camera stays between its road and its ceiling (in a cut, over the road with the sky above).
     const tunnelRoad = tunnelRoadAt(target.x, target.z, target.y);
     const tunnelCam = tunnelRoad !== undefined && hasTunnel(layout.lands);
-    const lowest = tunnelCam ? tunnelRoad + 0.3 : caveCam || subCave ? -Infinity : swimmer || subUnder ? (inPool ? poolFloorAt(target.x, target.z) : swimFloor(layout.lands, target.x, target.z)) + 0.4 : 0.3;
+    // Down in Isla Larga's storm drain: over its floor, and under its roof along the covered runs.
+    const sewerFloor = hasIsla(layout.lands) ? islaSewerFloor(target.x, target.z, target.y) : undefined;
+    const lowest = sewerFloor !== undefined ? sewerFloor + 0.3 : tunnelCam ? tunnelRoad + 0.3 : caveCam || subCave ? -Infinity : swimmer || subUnder ? (inPool ? poolFloorAt(target.x, target.z) : swimFloor(layout.lands, target.x, target.z)) + 0.4 : 0.3;
     // Indoors the camera stays under the ceiling; it pulls in along the view (as it does over the ground) so the aim stays true.
     // Under the water in a sub the camera stays under the surface with it (looking up at the waves from below).
-    const ceiling = casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
+    const ceiling = casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : sewerFloor !== undefined && sewerSection(target.x, target.z) === 'covered' ? SEWER_CEILING - 0.35 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
     // At the helm the camera rides a few metres higher, looking down over the stern so the wake shows.
     // Shooting out of the window the helm camera drops its lift, so the crosshair is on the shot's line.
     const aimingOut = drivingBy();
@@ -5276,6 +5300,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       lit.sort((a, b) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - Math.hypot(b.x - camera.position.x, b.z - camera.position.z));
       diveLights.update(mine, lit);
     }
+    seabedGroup.visible = !underwater.inTunnel;
     reefs.update(camera);
     shipwreck.update(camera);
     seagrass.update(camera);
@@ -5308,7 +5333,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // over from the plain one the water refracts; that one drops just under ours to fill in beyond the bay's bounds.
     const refracted = bay?.group.getObjectByName('seabed');
     if (refracted) {
-      refracted.visible = !underwater.submerged;
+      refracted.visible = !underwater.submerged && !underwater.inTunnel;
       refracted.position.y = underwater.group.visible ? -0.6 : 0;
     }
     // The screenshot camera stands in for a player where it looks: the sun's shadow box follows that, as the cells do.
@@ -6366,6 +6391,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaCourtyard?.update(camera.position);
     islaStage?.update(camera.position);
     islaBars?.update(camera.position);
+    islaSewer?.update(camera.position);
+    islaYachts?.update(camera.position);
     hangarsView?.update(camera.position);
     campView?.update(camera.position);
     laddersView?.update(camera.position);

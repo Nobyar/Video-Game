@@ -39,6 +39,7 @@ import {
   createRng,
   FORT_ISLAND_LANDS,
   CAYO_PILAR_LANDS,
+  ISLA_MARINA_LANDS,
   PRIVATE_ISLAND_LANDS,
 } from '@game/shared';
 
@@ -330,7 +331,7 @@ export class Marine {
     /** Damage to a player (the shark reads their health after), and keeping a bitten swimmer's wounds open (no regeneration while the shark is still on them). */
     private hooks: { hurt(id: number, amount: number, tick: number): void; wound(id: number, tick: number): void } = { hurt: () => {}, wound: () => {} },
   ) {
-    this.seedLands = this.lands.filter((l) => !FORT_ISLAND_LANDS.includes(l) && !TUNNEL_PORTAL_LANDS.includes(l) && !CAYO_PILAR_LANDS.includes(l) && !PRIVATE_ISLAND_LANDS.includes(l));
+    this.seedLands = this.lands.filter((l) => !FORT_ISLAND_LANDS.includes(l) && !TUNNEL_PORTAL_LANDS.includes(l) && !CAYO_PILAR_LANDS.includes(l) && !PRIVATE_ISLAND_LANDS.includes(l) && !ISLA_MARINA_LANDS.includes(l));
     this.reroll = createRng(0xf0_57);
     let id = 1;
     for (let i = 0; i < (counts.sharks ?? SHARK_COUNT); i++) {

@@ -300,13 +300,15 @@ async function heapWithoutPeople(page: Page, cdp: CDPSession): Promise<number> {
  * to be in view at a reading moved the counts by a body or two (3 geometries and 3 textures each); people come and go
  * all through the laps, so a body that isn't freed still shows.
  */
-async function gpuWithoutPeople(page: Page): Promise<RenderInfo> {
+async function gpuWithoutPeople(page: Page): Promise<RenderInfo & { geometryList: string[] }> {
   await game(page, 'g.holdPeople = true');
   await expect.poll(() => game<number>(page, 'return g.peopleHeld'), { timeout: 60_000 }).toBe(0);
   await game(page, 'return g.drawAll()');
   const info = await worstFrame(page, 300);
+  // Which geometries make up the count (geometry-ledger.ts): what the report names when the count grows.
+  const geometryList = await game<string[]>(page, 'return g.gpuGeometries()');
   await game(page, 'g.holdPeople = false');
-  return info;
+  return { ...info, geometryList };
 }
 
 async function heapMb(cdp: CDPSession): Promise<number> {
@@ -569,6 +571,9 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   await game<void>(page, 'return g.warmGuards()');
   // Club Lucero's queue and staff wear bodies outside the street cast: one first walked past in lap 2 read as growth.
   await game<void>(page, 'return g.warmClub()');
+  // Every gun view holds every weapon model (hidden but the one in hand), and the local player's view comes and goes
+  // (dropped in a seat, swimming, on a ledge): one present at the end of lap 3 but not lap 1 read as ten geometries.
+  await game<void>(page, 'return g.warmWeapons()');
   mark('people warm');
   // Car styles load on first sight, and the police cruiser's (10 geometries, 6 textures) arrives with the first patrol, which
   // the crash can bring in any lap. Load them all before counting so a late patrol isn't read as a leak.
@@ -640,6 +645,8 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
     },
     // Geometries and textures new in the scene since lap 1, by group: where to look when the counts grow.
     sceneGained,
+    // Geometries new on the GPU since lap 1 (the count the check below reads), labelled by the mesh drawing each.
+    gpuGained: gained({ gpu: before.geometryList }, { gpu: after.geometryList }).gpu ?? [],
   };
   expect(errors).toEqual([]);
   expect(destroyed, 'chunks destroyed seen by the client').toBeGreaterThan(0);

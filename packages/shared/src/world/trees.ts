@@ -10,6 +10,7 @@ import { MARE_PALMS } from '../estates/palazzo-mare';
 import { groundPalmPoses } from './ground-zones';
 import { onBase } from './military';
 import { FORT_ISLAND_ROADS } from './fort-island';
+import { hasTunnel, nearTunnelTaper } from './mudshark-tunnel';
 import { CASA_PALMS } from '../estates/casa-luma';
 import { CAYO_PILAR_ROADS } from './cayo-pilar';
 import { PILAR_RAMP_ROADS } from './pilar-ramps';
@@ -82,6 +83,7 @@ export function palmPoses(layout: BlockLayout, spacing = 20): (StandPose & { sca
   const out: (StandPose & { scale: number })[] = [];
   const rng = createRng(0x9a1e);
   const bridges = bridgesOf(layout.lands);
+  const tunnel = hasTunnel(layout.lands);
   // (Not along the road out to Boomer Key, which came after every knockable prop had its id: the fort dresses its own.)
   for (const road of layout.roads.filter((r) => !FORT_ISLAND_ROADS.includes(r))) {
     // Every road across this one's line counts, wherever it runs (the city's palms were spaced so, and moving them would
@@ -101,7 +103,8 @@ export function palmPoses(layout: BlockLayout, spacing = 20): (StandPose & { sca
         const scale = 1.1 + rng.next() * 0.45;
         // No palms on a bridge's deck (drawn after the dice, so every other palm keeps its looks).
         // Nor on the military island, which base-view.ts dresses.
-        if (bridges.some((b) => overBridge(b, x, z)) || onBase(x, z)) continue;
+        // Nor where the Mudshark Tunnel's bores taper into the airport's kerb road (cars come out of it there).
+        if (bridges.some((b) => overBridge(b, x, z)) || onBase(x, z) || (tunnel && nearTunnelTaper(x, z))) continue;
         // Nor in the airport car park's way out onto the spur road, where its buses drive out west (Cayo Pilar's longer
         // spur spaced one onto that sidewalk, and the bus stopped against it).
         if (inCarParkExit(x, z)) continue;

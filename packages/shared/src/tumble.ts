@@ -1,7 +1,7 @@
 import { unset } from './shape';
 import type { VehicleState } from './vehicle';
 import { WATER_LEVEL } from './water';
-import { tunnelDryAt } from './world/mudshark-tunnel';
+import { dryAt } from './world/dry';
 
 /**
  * A car off its wheels: thrown by a blast, it flies as a rigid box, lands on a corner, rolls, slides and comes to rest
@@ -304,7 +304,7 @@ export function stepTumble(
   let rr = v.rollRate;
   const g = ground(v.x, v.z);
   // Over deep water it comes down onto the surface, then sinks slowly to the bed, the way it lay.
-  const deep = g < WATER_LEVEL - FLOAT_DEPTH && !tunnelDryAt(v.x, g + 0.1, v.z);
+  const deep = g < WATER_LEVEL - FLOAT_DEPTH && !dryAt(v.x, g + 0.1, v.z);
   let dx = 0;
   let dz = 0;
   let contact = false;
