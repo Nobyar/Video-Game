@@ -83,6 +83,7 @@ import { FuelView } from './fuel-view';
 import { RentalShackView } from './rental-shack-view';
 import { AirportHangarsView } from './airport-hangars-view';
 import { PilarCampView } from './pilar-camp-view';
+import { PilarParkView } from './pilar-park-view';
 import { BuildingLaddersView } from './building-ladders-view';
 import { IslaHomesView } from './isla-homes-view';
 import { IslaBusinessesView } from './isla-businesses-view';
@@ -999,6 +1000,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     campView.onNear = () => {
       if (haveAssets) void campView.addCars(assets, stylesFor(profile.carStyles), profile.carLod).catch((e: unknown) => console.warn('camp cars failed to load', e));
     };
+  }
+  // Parque Pilar on the island's north shore (shared world/pilar-park.ts); its bed plants download on the first approach.
+  const pilarPark = layout.lands.some((l) => l.name === CAYO_PILAR_NAME)
+    ? new PilarParkView(profile.tier !== 'low', profile.drawDistance, haveAssets ? assets : null, profile.tier === 'high' ? 0 : 1, profile.tier === 'low')
+    : null;
+  if (pilarPark) {
+    world.scene.add(pilarPark.group);
+    smallCull.addRange(pilarPark.group, DETAIL.plants, isPlanting);
+    disposers.push(() => pilarPark.dispose());
   }
   // ...and its control tower (shared world/airport-tower.ts).
   const towerView = hasAirport(layout.lands) ? new AirportTowerView(profile.tier !== 'low', profile.drawDistance) : null;
@@ -6395,6 +6405,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     islaYachts?.update(camera.position);
     hangarsView?.update(camera.position);
     campView?.update(camera.position);
+    pilarPark?.update(camera.position);
     laddersView?.update(camera.position);
     towerView?.update(camera.position);
     fortView?.update(camera.position, frameDt);
