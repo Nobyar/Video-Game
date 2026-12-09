@@ -3768,6 +3768,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     releaseSnapshots: () => buffer.release(),
     vehiclesAt: (tick: number): VehicleSnapshot[] => buffer.sampleVehicles(tick, TICK_DT),
+    /** The vehicles as the newest snapshot has them, even while the kill cam or photo mode holds what is drawn. */
+    get vehiclesReceived(): VehicleSnapshot[] { return buffer.latestVehicles; },
     peds: [] as PedSnapshot[],
     /** Pedestrians as received, sampled at any tick still buffered (see holdSnapshots). */
     pedsAt: (tick: number): PedSnapshot[] => buffer.samplePeds(tick, TICK_DT),
