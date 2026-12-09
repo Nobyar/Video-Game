@@ -92,10 +92,8 @@ test('orders drinks at the Beach Club bar, gets drunk, is seen swaying, passes o
   const id = await game(drinker, (g) => g.playerId);
   await expect.poll(async () => (await game(watcher, (g) => g.remotes)).find((p) => p.id === id)?.drunk ?? 0).toBeGreaterThan(10);
 
-  // A few more drinks, paced out, put them on the floor. Seven at 18 points make 126, but drunkenness fades 0.35 a
-  // second: a slow runner that takes 80 s over them sobers up past 26 and stays on its feet after the seventh (#114's
-  // run). Keep ordering until down, as a player would; the server still has to put them down at 100.
-  for (let i = 0; i < 12 && !(await game(drinker, (g) => g.self?.down)); i++) {
+  // A few more drinks, paced out, put them on the floor.
+  for (let i = 0; i < 6 && !(await game(drinker, (g) => g.self?.down)); i++) {
     await expect.poll(() => game(drinker, (g) => g.drink.drinking), { timeout: 20_000 }).toBe(false);
     await drinker.waitForTimeout(1_000);
     await order(drinker);
