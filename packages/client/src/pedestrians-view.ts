@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CAMP_LOOK, isCampLook, deepWater, isGuardLook, isMarchLook, MARCH_BODIES, MARCH_LOOK, MARCHER_LOOKS, OUTFIT_COLOURS, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
+import { CAMP_LOOK, isCampLook, deepWater, isGuardLook, isMarchLook, MARCH_BODIES, MARCH_LOOK, MARCHER_LOOKS, OUTFIT_COLOURS, HAIR_COLOURS, LUCERO_BODIES, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, type PedSnapshot } from '@game/shared';
 import { Placards, protesterCast, protesterLook, protesterScale } from './protest-placards';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
@@ -70,9 +70,22 @@ const clubCast = (look: number): { model: string; clips: 'rocketbox/female' | 'r
 };
 
 /** The march on Cayo Pilar (the server's `look` from MARCH_LOOK): its own bodies, and the clip set for each skeleton. */
-const marchCast = (look: number): { model: string; clips: 'rocketbox/female' | 'rocketbox/male' } => {
-  const b = MARCH_BODIES[MARCHER_LOOKS[look - MARCH_LOOK]!.body]!;
+/**
+ * A marcher's body: the one their look names, or (when the asset build lacks it) the next march body it has, so a
+ * marcher is never drawn as a dev capsule while any march body is there. `has` is the asset library's.
+ */
+export const marchCast = (look: number, has: (model: string) => boolean = () => true): { model: string; clips: 'rocketbox/female' | 'rocketbox/male' } => {
+  const first = MARCHER_LOOKS[look - MARCH_LOOK]!.body;
+  let b = MARCH_BODIES[first]!;
+  for (let k = 0; k < MARCH_BODIES.length && !has(b.model); k++) b = MARCH_BODIES[(first + k + 1) % MARCH_BODIES.length]!;
   return { model: b.model, clips: b.female ? 'rocketbox/female' : 'rocketbox/male' };
+};
+/** Hair colours (HAIR_COLOURS indices) some marchers dye their hair: pink and blue. */
+const MARCH_HAIR = [9, 10] as const;
+/** A marcher's hair: about one in five pink, one in five blue, the rest as scanned. */
+export const marchHair = (id: number): string | null => {
+  const k = personal(id, 83);
+  return k < 0.2 ? HAIR_COLOURS[MARCH_HAIR[0]]! : k < 0.4 ? HAIR_COLOURS[MARCH_HAIR[1]]! : null;
 };
 /** Everyday clothes colours a marcher's outfit is dyed in (OUTFIT_COLOURS indices): dark, white, greys, blues, greens, a red, a yellow. */
 const MARCH_DYES = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 15] as const;
@@ -271,7 +284,7 @@ export class PedestrianView {
     const body = isInfected(look) ? zombieBody(look) : -1;
     const cast = isInfected(look)
       ? body >= ZOMBIE_POLICE_BODY ? POLICE_CAST[(body - ZOMBIE_POLICE_BODY) % POLICE_CAST.length]! : PED_CAST[body % this.castSize]!
-      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isMarchLook(look) ? marchCast(look) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : PED_CAST[(isCampLook(look) ? look - CAMP_LOOK : look) % this.castSize]!;
+      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isMarchLook(look) ? marchCast(look, (m) => !!this.assets?.has(m)) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : PED_CAST[(isCampLook(look) ? look - CAMP_LOOK : look) % this.castSize]!;
     const view: View = { root, loco: null, look, loading: true, clips: cast.clips, casters: [] };
     const protester = protesterOf(look);
     if (protester >= 0) {
@@ -287,7 +300,7 @@ export class PedestrianView {
           if (this.views.get(id) !== view) return;
           castCharacterShadows(model, this.cardShadows);
           // Marchers in their own clothes, in colours of their own.
-          if (isMarchLook(look)) dyeOutfit(model, cast.model, marchDye(id, 31), marchDye(id, 57));
+          if (isMarchLook(look)) dyeOutfit(model, cast.model, marchDye(id, 31), marchDye(id, 57), marchHair(id));
           view.model = model;
           if (isInfected(look)) this.infectView(id, view, model);
           else if (protester >= 0) {
