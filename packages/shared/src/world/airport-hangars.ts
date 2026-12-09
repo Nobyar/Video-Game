@@ -1,5 +1,6 @@
 import type { StaticBox } from '../casino/geometry';
-import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN } from './isla-larga';
+import { AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY } from './isla-larga';
+import { AIRLINER_TYPES } from '../airliner';
 
 /**
  * The airport's airline hangars: four maintenance sheds in a row on the apron's west half, north of the apron road,
@@ -120,3 +121,42 @@ export const AIRLINE_HANGAR_ROW = {
 
 /** The apron's south edge (the apron road's north kerb), which the hangars stand back from. */
 export const AIRLINE_HANGAR_APRON_SOUTH = AIRPORT_APRON_Z - 5;
+
+/**
+ * The airliners waiting in the hangars to be stolen (airliner.ts AIRLINER_TYPES): in each its own airline's type, on
+ * the hangar's centre line, nose to the open door and just out of it (the shed is 35 m inside and the longest airliner
+ * 33.6 m), so a pilot climbs in and taxis straight out south over the apron to the runway.
+ */
+export const HANGAR_AIRLINER_NOSE_OUT = 0.6;
+/** The hangar (AIRPORT_HANGARS index) nearest x. */
+export const hangarAt = (x: number): number => {
+  let best = 0;
+  AIRPORT_HANGARS.forEach((h, i) => {
+    if (Math.abs(h.x - x) < Math.abs(AIRPORT_HANGARS[best]!.x - x)) best = i;
+  });
+  return best;
+};
+export const HANGAR_AIRLINERS: readonly { x: number; z: number; yaw: number; model: number }[] = AIRLINER_TYPES.map((t) => ({
+  x: AIRPORT_HANGARS[t.hangar]!.x,
+  // Turned to face south (yaw PI), its nose (model -z) points to +z: the nose's z is the centre's less noseZ.
+  z: AIRLINE_HANGAR.south + HANGAR_AIRLINER_NOSE_OUT + t.shape.noseZ,
+  yaw: Math.PI,
+  model: t.model,
+}));
+
+/**
+ * Each hangar's taxi lane: the strip, the door's width, from its door south across the apron road to the runway's
+ * edge, which an airliner's wings sweep on the way out. Nothing stands in it (no street lamps).
+ */
+export const hangarTaxiLanes = (): { west: number; east: number; north: number; south: number }[] =>
+  AIRPORT_HANGARS.map((h) => ({ west: h.x - AIRLINE_HANGAR.door / 2, east: h.x + AIRLINE_HANGAR.door / 2, north: AIRLINE_HANGAR.south, south: AIRPORT_RUNWAY.z - AIRPORT_RUNWAY.width / 2 }));
+
+const TAXI_LANES = hangarTaxiLanes();
+
+/** Whether (x, z) is in a hangar's taxi lane (or within a metre of its sides). */
+export const inTaxiLane = (x: number, z: number): boolean => TAXI_LANES.some((l) => x > l.west - 1 && x < l.east + 1 && z > l.north && z < l.south);
+
+/** Leave out whatever stands in a hangar's taxi lane (street lamps along the apron road). */
+export function clearOfTaxiLanes<T extends { x: number; z: number }>(items: readonly T[]): T[] {
+  return items.filter((p) => !inTaxiLane(p.x, p.z));
+}
