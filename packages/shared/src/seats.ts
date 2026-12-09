@@ -7,6 +7,7 @@ import { isHimars } from './himars';
 import { boatSpec, isBoat, VehicleModel } from './boat';
 import { carCabin, carSeatHip, fromCarFrame, type HullCover } from './car-glass';
 import { SUB_PILOT_HIP, SUB_ROW } from './sub';
+import { AIRLINER_TYPES, airlinerSeatName, airlinerSeats, isAirliner } from './airliner';
 import { WATER_LEVEL } from './water';
 import { CAR_CLASSES, carClassIndex, landShape, type VehicleState } from './vehicle';
 
@@ -106,9 +107,19 @@ if (BLACK_HAWK_SEAT_NAMES.length !== BLACK_HAWK_SEATS.length) throw new Error('a
  */
 export const seatKeys = (v: Pick<VehicleState, 'id' | 'model' | 'police'>): boolean => isAircraft(v) && seatCount(v) > 1;
 
+/** The airliners' seats (airliner.ts), by vehicle model: the two pilots on the flight deck, seven in the cabin's front rows. */
+const AIRLINER_SEAT_POINTS = new Map<number, readonly SeatPoint[]>(AIRLINER_TYPES.map((t) => [t.model, airlinerSeats(t.shape).map((at) => ({ kind: 'seat', at }))]));
+const airlinerSeatPoints = (model: number | undefined): readonly SeatPoint[] | undefined => AIRLINER_SEAT_POINTS.get(model ?? -1);
+
+/** An aircraft's seats, pilot first: the Black Hawk's and the airliners'; the others seat their pilot alone. */
+function aircraftSeats(v: Pick<VehicleState, 'model'>): readonly SeatPoint[] {
+  return airlinerSeatPoints(v.model) ?? BLACK_HAWK_SEATS;
+}
+
 /** A seat's name on the seat panel ('Pilot', 'Left gunner', 'Cabin'...). */
 export function seatName(v: Pick<VehicleState, 'id' | 'model' | 'police'>, seat: number): string {
   if (isAircraft(v) && v.model === VehicleModel.BlackHawk) return BLACK_HAWK_SEAT_NAMES[seat] ?? 'Cabin';
+  if (isAircraft(v) && isAirliner(v)) return airlinerSeatName(seat);
   if (seat === 0) return isAircraft(v) ? 'Pilot' : isBoat(v) ? 'Helm' : 'Driver';
   return 'Passenger';
 }
@@ -126,7 +137,7 @@ export const preferredSeat = (v: Pick<VehicleState, 'model'>, seat: number): boo
 /** How many seats a vehicle has, the driver's included. A police boat carries its crew only: just the helm. */
 export function seatCount(v: Pick<VehicleState, 'id' | 'model' | 'police'>): number {
   if (isBoat(v)) return v.police ? 1 : boatSeats(v).length;
-  if (isAircraft(v)) return v.model === VehicleModel.BlackHawk ? BLACK_HAWK_SEATS.length : 1;
+  if (isAircraft(v)) return v.model === VehicleModel.BlackHawk || isAirliner(v) ? aircraftSeats(v).length : 1;
   // The tank's crew is its commander in the hatch; the Humvee seats four.
   if (isTank(v)) return 1;
   if (isHumvee(v)) return 4;
@@ -145,7 +156,10 @@ export function seatPoint(v: Pick<VehicleState, 'id' | 'model' | 'police'>, seat
     const seats = boatSeats(v);
     return seats[Math.min(seat, seats.length - 1)]!;
   }
-  if (isAircraft(v)) return BLACK_HAWK_SEATS[Math.min(seat, BLACK_HAWK_SEATS.length - 1)]!;
+  if (isAircraft(v)) {
+    const seats = aircraftSeats(v);
+    return seats[Math.min(seat, seats.length - 1)]!;
+  }
   if (isHumvee(v)) return { kind: 'seat', at: carSeatHip(HUMVEE_DRIVER, seat, HUMVEE_REAR_ROW) };
   if (isHimars(v)) return { kind: 'seat', at: carSeatHip(HIMARS_DRIVER, Math.min(seat, 1), 0) };
   if (isBus(v)) return { kind: 'seat', at: BUS_SEATS[Math.min(seat, BUS_SEATS.length - 1)]! };

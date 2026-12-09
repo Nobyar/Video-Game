@@ -9,6 +9,7 @@ import type { Ray, WeaponDef } from './combat';
 import { RocketKind } from './rockets';
 import { flareLoad } from './flares';
 import { APACHE_HULL, BLACK_HAWK_HULL, F35B_HULL } from './aircraft-hulls';
+import { AIRLINER_TYPES, airlinerHull, type AirlinerType } from './airliner';
 
 /**
  * Military aircraft flown by players (the military rooms' base): an AH-64 Apache attack helicopter, a UH-60 Black
@@ -93,6 +94,24 @@ export interface AircraftSpec {
   eye: number;
   /** Landing faster than this (m/s down) breaks something. */
   safeLanding: number;
+  /** A jet's wings and engines (WINGS: the F-35B's): its stall, rotate and top speeds come from here and maxSpeed. */
+  wing?: Wing;
+  /** A jet that hovers on a lift fan and a swivelling nozzle (the F-35B); without it the nozzle stays aft and Q does nothing. */
+  vtol?: boolean;
+}
+
+/** A jet's wing-borne numbers. */
+export interface Wing {
+  /** The wings carry its weight from this airspeed (m/s); below it, it sinks. */
+  stall: number;
+  /** It rotates off the runway at this airspeed (m/s). */
+  rotate: number;
+  /** The engines' push at full throttle (m/s²). */
+  thrust: number;
+  /** The most it pulls (g). */
+  maxG: number;
+  /** Roll rate at full aileron (rad/s). */
+  rollRate: number;
 }
 
 /** The AH-64D Apache: tandem two-seat gunship, 14.6 m rotor, about 293 km/h; here quick and agile, armoured. */
@@ -174,12 +193,52 @@ export const F35B: AircraftSpec = {
   exitSide: 1.2,
   eye: 3.6,
   safeLanding: 4.5,
+  vtol: true,
 };
+
+/**
+ * An airliner (airliner.ts): two pilots and seven aboard, no hover, no weapons, no flares. Heavy and slow to answer:
+ * the jets rotate at 56 to 58 m/s after about 250 m of runway (the airport's is 540 m), the turboprop at 42; they top
+ * out at 85 to 115 m/s (kept to the bay's size like the others), pull at most 2.5 to 2.8 g and roll gently. Each taxis
+ * out of its hangar and down the apron to the runway.
+ */
+function airlinerSpec(t: AirlinerType): AircraftSpec {
+  const s = t.shape;
+  return {
+    kind: 'jet',
+    name: t.name,
+    halfWidth: s.radius,
+    halfHeight: s.radius,
+    halfLength: -s.noseZ,
+    centre: s.axisY,
+    hull: airlinerHull(s),
+    mass: t.mass,
+    rotorRadius: 0,
+    rotorY: 0,
+    maxSpeed: t.maxSpeed,
+    climb: 5,
+    descend: 5,
+    maxPitch: 0.08,
+    maxRoll: 0.12,
+    tiltRate: 0.4,
+    yawRate: 0.4,
+    toughness: 1,
+    boardRange: 3,
+    exitSide: t.exitSide,
+    eye: t.eye,
+    safeLanding: 3.5,
+    wing: t.wing,
+  };
+}
+
+/** Each airliner's spec, by its vehicle model. */
+export const AIRLINER_SPECS: Record<number, AircraftSpec> = Object.fromEntries(AIRLINER_TYPES.map((t) => [t.model, airlinerSpec(t)]));
 
 const AIRCRAFT: Record<number, AircraftSpec> = {
   [VehicleModel.Apache]: APACHE,
   [VehicleModel.BlackHawk]: BLACK_HAWK,
   [VehicleModel.F35B]: F35B,
+  ...AIRLINER_SPECS,
 };
 
 export const isAircraft = (v: Pick<VehicleState, 'model'>): boolean => !!v.model && v.model in AIRCRAFT;
@@ -275,6 +334,8 @@ const LIFTOFF_PITCH = 0.09;
 const DEROTATE_RATE = 0.2;
 /** Jet wing-borne: A/D roll it this fast at full authority (rad/s). */
 const ROLL_RATE = 2.4;
+/** The F-35B's wing-borne numbers: any jet without its own `wing` flies on these. */
+export const WINGS: Wing = { stall: STALL_SPEED, rotate: ROTATE_SPEED, thrust: THRUST, maxG: MAX_G, rollRate: ROLL_RATE };
 /** Jet wing-borne: how much harder than the square of the airspeed the wings pull past the stall (per stall's worth). */
 const PULL_BOOST = 0.8;
 /** Jet wing-borne with nothing held: the wings ease level at this gain (1/s), never faster than LEVEL_RATE (rad/s). */
@@ -566,13 +627,14 @@ function flyJet(v: VehicleState, spec: AircraftSpec, input: FlyInput, dt: number
   const vel = airVelocity(v);
   const airspeed = Math.hypot(vel.x, vel.y, vel.z);
   const aloft = airborne(v);
+  const wing = spec.wing ?? WINGS;
   // Switches: the nozzle swings only slow enough; the gear only goes up off the ground.
   let hover = hoverSet(v);
   let n = nozzle(v);
-  if (input.nozzle && airspeed < TRANSITION_SPEED) hover = !hover;
+  if (input.nozzle && spec.vtol && airspeed < TRANSITION_SPEED) hover = !hover;
   if (input.gear && aloft) v.siren = !v.siren;
   // Swinging aft, the nozzle only goes as fast as the wings take the weight (they carry it all from the stall speed).
-  const wings = clamp((airspeed / STALL_SPEED) ** 2, 0, 1);
+  const wings = clamp((airspeed / wing.stall) ** 2, 0, 1);
   n = grid(toward(n, hover ? 1 : aloft ? Math.min(n, 1 - wings) : 0, dt / NOZZLE_TIME), 100);
   v.shift = n + (hover ? HOVER_FLAG : 0);
   // The throttle: W/S wing-borne (in hover the engine follows the stick on its own).
@@ -587,7 +649,7 @@ function flyJet(v: VehicleState, spec: AircraftSpec, input: FlyInput, dt: number
     let ground = v.speed;
     const rolling = Math.abs(ground);
     // Rolling down the runway: the nose comes up as the pilot pulls the stick (mouse up, or Space) near the rotate speed.
-    const rotate = ROTATE_SPEED * (1 - 0.65 * n);
+    const rotate = wing.rotate * (1 - 0.65 * n);
     const pull = piloted && n <= 0.9 && ((input.stick ?? 0) > 0.1 || input.lift > 0);
     const rotating = pull && ground > rotate * ROTATE_FROM;
     v.pitch = rotating ? toward(v.pitch, -ROTATE_PITCH, ROTATE_RATE * dt) : toward(v.pitch, 0, DEROTATE_RATE * dt);
@@ -600,7 +662,7 @@ function flyJet(v: VehicleState, spec: AircraftSpec, input: FlyInput, dt: number
     const wantSpin = piloted && (rolling > 0.05 || pivot) ? steer : 0;
     v.spin = clamp(toward(v.spin, wantSpin, NOSEWHEEL_EASE * dt), -reach, reach);
     v.yaw = wrap(v.yaw + v.spin * dt);
-    ground += (throttle * THRUST * (1 - n) - Math.sign(ground) * ROLL_DRAG - Math.sign(ground) * (piloted && input.forward < 0 && throttle === 0 ? BRAKES : 0)) * dt;
+    ground += (throttle * wing.thrust * (1 - n) - Math.sign(ground) * ROLL_DRAG - Math.sign(ground) * (piloted && input.forward < 0 && throttle === 0 ? BRAKES : 0)) * dt;
     if (Math.abs(ground) < 0.05 && throttle === 0) ground = 0;
     ground = Math.max(0, ground);
     // Off the runway: at the rotate speed with the nose up; or straight up in hover.
@@ -626,7 +688,7 @@ function flyJet(v: VehicleState, spec: AircraftSpec, input: FlyInput, dt: number
   // nose up or down, where "level" means less), a burning jet rolling as it goes down.
   const bank = Math.atan2(-r.y, u.y);
   const level = clamp(-bank * LEVEL_GAIN, -LEVEL_RATE, LEVEL_RATE) * (1 - Math.abs(f.y));
-  const rollRate = dying ? 1 : piloted && input.side !== 0 ? input.side * ROLL_RATE * authority : !piloted || Math.abs(stick) < 0.15 ? level : 0;
+  const rollRate = dying ? 1 : piloted && input.side !== 0 ? input.side * wing.rollRate * authority : !piloted || Math.abs(stick) < 0.15 ? level : 0;
   if (rollRate !== 0) {
     const c = Math.cos(rollRate * dt);
     const sn = Math.sin(rollRate * dt);
@@ -642,8 +704,8 @@ function flyJet(v: VehicleState, spec: AircraftSpec, input: FlyInput, dt: number
   // against gravity (fly-by-wire); pulled, up to all of it; pushed, down to half of it the other way.
   // (Up to the stall they carry their weight with the square of the airspeed; past it they pull harder, so a loop fits
   // under the ceiling.)
-  const q = (airspeed / STALL_SPEED) ** 2;
-  const reach = G * Math.min(MAX_G, q + Math.max(0, q - 1) * PULL_BOOST);
+  const q = (airspeed / wing.stall) ** 2;
+  const reach = G * Math.min(wing.maxG, q + Math.max(0, q - 1) * PULL_BOOST);
   // The lift's direction: square to the path, towards the wings' up.
   const d0 = airspeed > 1 ? { x: vel.x / airspeed, y: vel.y / airspeed, z: vel.z / airspeed } : f;
   const ud0 = u.x * d0.x + u.y * d0.y + u.z * d0.z;
@@ -654,7 +716,7 @@ function flyJet(v: VehicleState, spec: AircraftSpec, input: FlyInput, dt: number
   // Less what the thrust gives at this angle of attack.
   const flat = Math.max(1e-3, Math.hypot(d0.x, d0.z));
   const share = liftLength > 1e-6 ? lift0.y / liftLength / flat : 0;
-  const trim = (Math.abs(share) > 0.35 ? (G * flat) / share : (G * flat * share) / 0.35 ** 2) - throttle * THRUST * Math.sin(alpha);
+  const trim = (Math.abs(share) > 0.35 ? (G * flat) / share : (G * flat * share) / 0.35 ** 2) - throttle * wing.thrust * Math.sin(alpha);
   // Under the ceiling the fly-by-wire bends a climb level, rather than flying into it nose high and stalling there.
   const ceiling = clamp((v.y - (AIR_CEILING - CEILING_EASE)) / CEILING_EASE, 0, 1) * Math.max(0, vel.y);
   const under = liftLength > 1e-6 ? (-ceiling * CEILING_GAIN * lift0.y) / liftLength : 0;
@@ -664,10 +726,10 @@ function flyJet(v: VehicleState, spec: AircraftSpec, input: FlyInput, dt: number
   {
     // Thrust along the nose, drag against the motion (and from the lift), gravity down.
     const lift = clamp(alpha * airspeed * LIFT_GAIN, -reach, reach);
-    const drag = (THRUST / (spec.maxSpeed * spec.maxSpeed)) * airspeed + (Math.abs(lift) * INDUCED_DRAG) / sp0;
-    conv.x += (f.x * throttle * THRUST - drag * conv.x) * dt;
-    conv.y += (f.y * throttle * THRUST - drag * conv.y - G) * dt;
-    conv.z += (f.z * throttle * THRUST - drag * conv.z) * dt;
+    const drag = (wing.thrust / (spec.maxSpeed * spec.maxSpeed)) * airspeed + (Math.abs(lift) * INDUCED_DRAG) / sp0;
+    conv.x += (f.x * throttle * wing.thrust - drag * conv.x) * dt;
+    conv.y += (f.y * throttle * wing.thrust - drag * conv.y - G) * dt;
+    conv.z += (f.z * throttle * wing.thrust - drag * conv.z) * dt;
     // Lift turns the path towards the nose.
     if (airspeed > 1 && liftLength > 1e-6) {
       conv.x += (lift0.x / liftLength) * lift * dt;
