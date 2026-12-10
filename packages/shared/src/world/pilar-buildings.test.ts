@@ -4,9 +4,11 @@ import { CAYO_PILAR, PILAR_FRONTAGE_NORTH, PILAR_FRONTAGE_SOUTH, PILAR_LOBE_STRE
 import { CITY } from './city';
 import { sides } from './kit-plan';
 import { SIDEWALK } from './mainland';
-import { PILAR_BUILDINGS, PILAR_RESERVED } from './pilar-buildings';
+import { PILAR_BUILDINGS, PILAR_INFILL, PILAR_RESERVED } from './pilar-buildings';
 import { EPHUE_BANK_FOOTPRINT } from '../bank/sites';
 
+/** The town's street lots and the infill behind and beyond them. */
+const ALL = [...PILAR_BUILDINGS, ...PILAR_INFILL];
 const rect = (b: { x: number; z: number; w: number; d: number }) => ({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 });
 
 describe("Cayo Pilar's buildings", () => {
@@ -19,14 +21,24 @@ describe("Cayo Pilar's buildings", () => {
     expect(Math.max(...heights)).toBeGreaterThan(30);
   });
 
-  it('are in the game, after every other building, with ids of their own', () => {
+  it('fill the corners the streets left: flats, offices, bayfront cafés, shops and garages, each fronting the way its zone says', () => {
+    expect(PILAR_INFILL.length).toBeGreaterThan(50);
+    const kinds = new Set(PILAR_INFILL.map((b) => b.kind));
+    for (const k of ['apartments', 'cafe', 'storefront', 'garage'] as const) expect(kinds, k).toContain(k);
+    for (const b of PILAR_INFILL) expect(b.front, b.id).toBeDefined();
+    // The bayfront cafés on the north shore look out over the bay.
+    expect(PILAR_INFILL.filter((b) => b.kind === 'cafe' && b.z < -185).every((b) => b.front === 'n')).toBe(true);
+    expect(PILAR_INFILL.filter((b) => b.kind === 'cafe' && b.z < -185).length).toBeGreaterThan(8);
+  });
+
+  it('are in the game, after every other building (the infill after the street lots), with ids of their own', () => {
     const at = CITY.buildings.findIndex((b) => b.id === PILAR_BUILDINGS[0]!.id);
-    expect(CITY.buildings.slice(at)).toEqual(PILAR_BUILDINGS);
+    expect(CITY.buildings.slice(at)).toEqual(ALL);
     expect(new Set(CITY.buildings.map((b) => b.id)).size).toBe(CITY.buildings.length);
   });
 
   it("stand on the island's grass, clear of the shore", () => {
-    for (const b of PILAR_BUILDINGS) {
+    for (const b of ALL) {
       const r = rect(b);
       for (const [x, z] of [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]] as const) {
         expect(insideLand(CAYO_PILAR, x, z), b.id).toBe(true);
@@ -36,7 +48,7 @@ describe("Cayo Pilar's buildings", () => {
   });
 
   it('keep off every street and sidewalk, and off each other', () => {
-    for (const b of PILAR_BUILDINGS) {
+    for (const b of ALL) {
       const r = rect(b);
       for (const road of CITY.roads) {
         const h = road.width / 2 + SIDEWALK;
@@ -45,17 +57,17 @@ describe("Cayo Pilar's buildings", () => {
         expect(hit, `${b.id} on the road at ${road.at}`).toBe(false);
       }
     }
-    for (let i = 0; i < PILAR_BUILDINGS.length; i++) {
-      const a = rect(PILAR_BUILDINGS[i]!);
-      for (let j = i + 1; j < PILAR_BUILDINGS.length; j++) {
-        const b = rect(PILAR_BUILDINGS[j]!);
-        expect(a.x0 < b.x1 + 1.5 && a.x1 > b.x0 - 1.5 && a.z0 < b.z1 + 1.5 && a.z1 > b.z0 - 1.5, `${PILAR_BUILDINGS[i]!.id} and ${PILAR_BUILDINGS[j]!.id}`).toBe(false);
+    for (let i = 0; i < ALL.length; i++) {
+      const a = rect(ALL[i]!);
+      for (let j = i + 1; j < ALL.length; j++) {
+        const b = rect(ALL[j]!);
+        expect(a.x0 < b.x1 + 1.5 && a.x1 > b.x0 - 1.5 && a.z0 < b.z1 + 1.5 && a.z1 > b.z0 - 1.5, `${ALL[i]!.id} and ${ALL[j]!.id}`).toBe(false);
       }
     }
   });
 
   it('leave the highway, its ramps and the camps their strip, and the bank its lot', () => {
-    for (const b of PILAR_BUILDINGS) {
+    for (const b of ALL) {
       const r = rect(b);
       // Out past the frontage streets' far sidewalks (beyond the end streets, where the frontage streets don't run, a
       // house may come that close to the deck).
@@ -72,10 +84,10 @@ describe("Cayo Pilar's buildings", () => {
   });
 
   it('keep low under the airliners’ approach over the south-east lobe', () => {
-    for (const b of PILAR_BUILDINGS) if (b.x - b.w / 2 > 820 && b.z + b.d / 2 > PILAR_LOBE_STREETS[0]! - 30) expect(b.h, b.id).toBeLessThanOrEqual(8);
+    for (const b of ALL) if (b.x - b.w / 2 > 820 && b.z + b.d / 2 > PILAR_LOBE_STREETS[0]! - 30) expect(b.h, b.id).toBeLessThanOrEqual(8);
   });
 
-  it('each face a street, so the kit gives them a front door and shopfronts', () => {
+  it('each face a street (the street lots), so the kit gives them a front door and shopfronts', () => {
     for (const b of PILAR_BUILDINGS) expect(sides(b, CITY).some((s) => s.street), b.id).toBe(true);
   });
 });
