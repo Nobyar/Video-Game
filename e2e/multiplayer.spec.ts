@@ -68,12 +68,18 @@ test('two players in a room share one time of day from the room clock', async ({
 });
 
 test('two players see each other move, with no snapback for the mover', async ({ browser }) => {
+  // A fresh server's first joins take longer than the warm shared one's.
+  test.setTimeout(180_000);
   const first = await (await browser.newContext()).newPage();
   const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
   for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
 
-  const [idA, idB] = await Promise.all([join(first), join(second)]);
+  // On a server of its own with no traffic or people: this is the walk's own prediction. On the shared server the
+  // mover walked into a passer-by on the sidewalk 4 m up from the spawn (CI on PR 124: held at z 30.8, then put back
+  // 0.44 m and slid 0.68 m aside), whom the server has and the mover's prediction doesn't.
+  const server = await startOwnServer({ TRAFFIC: '0', PEDS: '0', DOGS: '0', MARINE: '0' });
+  const [idA, idB] = await Promise.all([join(first, server, 90_000), join(second, server, 90_000)]);
   expect(idA).not.toBe(idB);
   const [a, b] = await moverFirst(first, second);
 
@@ -759,7 +765,10 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     const s = (await game(a, (g) => g.self))!;
     const c = (await cheetah()) ?? car;
     const d = Math.hypot(s.x - c.x, s.z - c.z);
-    if (d < 4) break;
+    // Close enough is when Use would board the Cheetah. Within 4 m of it, a longer traffic car stopped alongside can be
+    // the nearer by boarding reach (bumper distance), and Use started a carjack on that car instead (CI on PR 125: a
+    // car 3 m off beside the Cheetah 2.5 m off, never boarded), so keep walking in until the Cheetah is the one.
+    if (d < 4 && (await game(a, (g) => (g as unknown as { boardable: number }).boardable)) === c.id) break;
     if (d < best - 1) [best, bestAt] = [d, Date.now()];
     if (Date.now() - bestAt > stall) throw new Error(`A never reached the Cheetah (no closer for ${stall / 1000} s)\n${JSON.stringify({ me: s, car: c })}`);
     // On-foot momentum (#230) carves a sprint's turns wide: sprinting to within 6 m left A circling the car at 4.6 m on
@@ -780,9 +789,26 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   // B stands at the spawn, and the Cheetah is wherever traffic shunted it: turned toward the spawn, it drove into B,
   // shoved B ahead of it at walking pace and lost its momentum to B every tick (CI: 2 m in 15 s, wheels spinning, B
   // 2.6 m ahead). If B is in the car's path, B steps out of it to the side B is already on before A drives.
+  //
+  // Traffic can also leave the Cheetah in a lane right behind a car waiting at the light (CI on PR 123: a stopped car 3 m
+  // ahead, A's wheels spinning, 0.25 m in 15 s). A drives off whichever way, forward or in reverse, has more road
+  // clear of other cars in its lane.
+  const room = async (dir: 1 | -1): Promise<number> => {
+    const cars = (await game(a, (g) => (g as unknown as { vehicles: Car[] }).vehicles))!;
+    const [ux, uz] = [-Math.sin(parked.yaw) * dir, -Math.cos(parked.yaw) * dir];
+    let clear = 40;
+    for (const v of cars) {
+      if (v.id === parked.id) continue;
+      const along = (v.x - parked.x) * ux + (v.z - parked.z) * uz;
+      const across = (v.x - parked.x) * -uz + (v.z - parked.z) * ux;
+      if (along > 0 && Math.abs(across) < 2.6) clear = Math.min(clear, along);
+    }
+    return clear;
+  };
+  const drive: 1 | -1 = (await room(1)) >= Math.min(20, await room(-1)) ? 1 : -1;
   const bSelf = (await game(b, (g) => g.self))!;
-  const fx = -Math.sin(parked.yaw);
-  const fz = -Math.cos(parked.yaw);
+  const fx = -Math.sin(parked.yaw) * drive;
+  const fz = -Math.cos(parked.yaw) * drive;
   const ahead = (bSelf.x - parked.x) * fx + (bSelf.z - parked.z) * fz;
   const side = (bSelf.x - parked.x) * -fz + (bSelf.z - parked.z) * fx;
   if (ahead > -3 && ahead < 30 && Math.abs(side) < 3) {
@@ -814,9 +840,11 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
   });
 
-  // Hold the throttle until A's own car has gone 12 m (a launch is traction-limited, about
+  // Hold the throttle (or reverse) until A's own car has gone 12 m (a launch is traction-limited, about
   // 8 m/s², and a slow headless runner steps fewer ticks per wall-clock second).
-  await game(a, (g) => g.press('KeyW', true));
+  const pedal = drive === 1 ? 'KeyW' : 'KeyS';
+  const press = (down: boolean) => a.evaluate(([key, d]) => (window as unknown as { __game: { press(code: string, down: boolean): void } }).__game.press(key as string, d as boolean), [pedal, down] as const);
+  await press(true);
   await expect.poll(async () => {
     const s = (await game(a, (g) => g.self))!;
     return Math.hypot(s.x - parked.x, s.z - parked.z);
@@ -831,7 +859,7 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     });
     throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
   });
-  await game(a, (g) => g.press('KeyW', false));
+  await press(false);
 
   // B sees the car well away from where it was parked, in the snapshots B has received rather than what B last drew: a
   // busy runner's page can draw nothing for seconds and take its snapshots seconds late, so A's predicted 12 m showed
