@@ -55,7 +55,7 @@ Each numbered line is one PR. The original's plan names the Isla Larga city, the
 7. Traffic through the tunnel. **Built:** each bore is a one-lane `Ramp` (`TUNNEL_RAMPS`) joined to street 61 (waiting for avenue 32's lights) and the airport's kerb road. Its cars are the highway's own, made under the roof for a player near a portal and driven out towards them (`tunnelTraffic` in `server/src/traffic.ts`); the city's cars stay in the city.
 8. Private jet centre (Bayside Jet Center) on the runway's south side: apron, five stands and a taxiway link onto the runway (`shared/world/private-aviation.ts`). Kept north of z 420, clear of the Mudshark Tunnel's south-shore cut.
 9. The jet centre's lounge and private hangar: a glass-fronted lounge with a desk and sofas, doors to the stands and (landside) to the jet centre's road, facing the runway tunnel's mouth so it is straight ahead as you drive up out of the tunnel, and a 56 m shed for a jet (`shared/world/private-aviation.ts`, `client/src/jet-center-view.ts`).
-10. Small private jets parked on the stands that players can fly: no hover and no weapons, slower than the F-35B, a pilot and passengers.
+10. Small private jets parked on the stands that players can fly: no hover and no weapons, slower than the F-35B, a pilot, a co-pilot and four passengers. **Built** (`VehicleModel.PrivateJet`, `shared/private-jet.ts`, client `private-jet-model.ts`): four of them on the jet centre's stands in black, red and white liveries (Raybon's colours, picked by vehicle id), ready to steal and fly from the runway.
 
 ### C. Private island (boat only)
 

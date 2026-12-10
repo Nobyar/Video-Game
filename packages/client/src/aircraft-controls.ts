@@ -1,4 +1,4 @@
-import { ROTATE_SPEED, TRANSITION_SPEED } from '@game/shared';
+import { PRIVATE_JET, ROTATE_SPEED, TRANSITION_SPEED } from '@game/shared';
 import { deskKey, HINTS } from './input-hints';
 
 /**
@@ -6,8 +6,8 @@ import { deskKey, HINTS } from './input-hints';
  * readout that stays up while flying. DOM only; one dispose().
  */
 
-/** The aircraft, or for a Black Hawk's passengers their seat: a door gun, or the cabin; an airliner, or a seat in one. */
-export type AircraftKind = 'apache' | 'blackhawk' | 'f35' | 'gunner' | 'cabin' | 'airliner' | 'airlinercabin';
+/** The aircraft, or for a Black Hawk's passengers their seat: a door gun, or the cabin; an airliner, or a seat in one; the private jet's pilot, or a seat in it. */
+export type AircraftKind = 'apache' | 'blackhawk' | 'f35' | 'gunner' | 'cabin' | 'airliner' | 'airlinercabin' | 'bizjet' | 'jetcabin';
 
 export interface AircraftWeapon {
   /** The button that fires it. */
@@ -65,6 +65,31 @@ export function controlsFor(kind: AircraftKind, hover = false): ControlsCard {
       ],
       weapons: [{ key: 'LMB', name: 'CANNON' }, { key: 'RMB', name: 'MISSILE' }, FLARES],
       note: `Runway take-off: full throttle, then move the mouse up (or hold ${deskKey('Space')}) at ${Math.round(ROTATE_SPEED * 3.6)} km/h. Let go and it flies straight on, wings easing level.`,
+    };
+  }
+  if (kind === 'bizjet') {
+    return {
+      title: 'PRIVATE JET',
+      rows: [
+        ['W / S', 'Throttle up / down (S at idle brakes on the ground)'],
+        ['A / D', 'Roll left / right (on the ground, steer the nose wheel)'],
+        ['Mouse ↑↓', 'Stick: pull the nose up / push it down. Bank with A/D, then pull to turn'],
+        ['Mouse ←→', 'Look around; it does not steer'],
+        ['Space / Shift', 'Pull / push the stick from the keyboard (C pushes too)'],
+        ['R', 'Landing gear up / down'],
+        ['1 – 6', 'Change seat: the co-pilot and four in the cabin can ride along'],
+        ['E', 'Leave'],
+      ],
+      weapons: [],
+      note: `Taxi out from the stand onto the runway, full throttle, then move the mouse up (or hold ${deskKey('Space')}) at ${Math.round(PRIVATE_JET.wing!.rotate * 3.6)} km/h.`,
+    };
+  }
+  if (kind === 'jetcabin') {
+    return {
+      title: 'PRIVATE JET · PASSENGER',
+      rows: [['1 – 6', 'Change seat (1 flies it, when free)'], ['Q', 'Move to the next free seat'], ['E', 'Leave (on the ground)']],
+      weapons: [],
+      note: 'Riding along. The pilot flies.',
     };
   }
   if (kind === 'airliner') {
