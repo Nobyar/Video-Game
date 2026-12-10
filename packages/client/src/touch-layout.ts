@@ -26,6 +26,8 @@ export interface LayoutState {
   driving: boolean;
   flying: boolean;
   jet: boolean;
+  /** A jet with no hover (an airliner): its nozzle button is left off. Optional, false when left out. */
+  noHover?: boolean;
   /** The aircraft has a gun or a launcher. */
   gun: boolean;
   driveBy: boolean;
@@ -176,7 +178,8 @@ export function visibleButtons(s: LayoutState): ButtonId[] {
     case 'fly':
       add('rise', 'dive', 'flare', 'use');
       if (s.gun) add('fire', 'sprint');
-      if (s.jet) add('swap', 'reload');
+      if (s.jet && !s.noHover) add('swap');
+      if (s.jet) add('reload');
       break;
     case 'drone':
       add('sprint', 'use');

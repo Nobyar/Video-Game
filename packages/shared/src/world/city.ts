@@ -5,6 +5,7 @@ import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
 import { PRIVATE_ISLAND_LANDS } from './private-island';
 import { AIRPORT_FORECOURT_ROADS } from './airport-roads';
 import { nearTunnelTaper, TUNNEL_BORES, TUNNEL_PORTAL_LANDS, TUNNEL_RAMPS } from './mudshark-tunnel';
+import { clearOfTaxiLanes } from './airport-hangars';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
 import { ISLA_MARINA_LANDS } from './isla-marina';
@@ -255,5 +256,5 @@ export const CITY: BlockLayout = {
   ],
   // The crossing's islands light their own streets, after the city's (whose lamps, and the street furniture rolled
   // beside them, keep their places).
-  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], []).filter((l) => !nearTunnelTaper(l.x, l.z)), ...curbLamps([...CAYO_PILAR_ROADS], [])],
+  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...clearOfTaxiLanes(curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], []).filter((l) => !nearTunnelTaper(l.x, l.z))), ...curbLamps([...CAYO_PILAR_ROADS], [])],
 };
