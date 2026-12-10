@@ -10,6 +10,7 @@ import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
 import { FORT_ISLAND_LANDS, FORT_ISLAND_ROADS } from './fort-island';
 import { ISLA_MARINA_LANDS } from './isla-marina';
 import { CAYO_PILAR_LANDS, CAYO_PILAR_ROADS } from './cayo-pilar';
+import { PILAR_BUILDINGS } from './pilar-buildings';
 import { EPHUE_BANK_FOOTPRINT } from '../bank/sites';
 import { PILAR_RAMP_ROADS, PILAR_RAMP_VIADUCTS, PILAR_RAMPS } from './pilar-ramps';
 import { curbLamps, landBounds, type BlockLayout, type Footprint, type Land, type Mooring, type Pose, type Road } from './block';
@@ -215,9 +216,9 @@ const AVENUE_0: Road = { axis: 'ns', at: 0, width: ROAD_WIDTH, from: LANTERN_TOP
 const CORE_ROADS: Road[] = [...MAINLAND_ROADS.filter((r) => !(r.axis === 'ns' && r.at === 0)), AVENUE_0, ...HARBOR_ROADS, ...LANTERN_ROADS];
 // The jet centre's road last, so no road before it moves its index.
 const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS, ...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS, ...JET_CENTER_ROADS];
-/** Cayo Pilar's buildings: Ephue Bank, a second walk-in branch of the bank heist (shared/bank/sites.ts). */
-const PILAR_BUILDINGS: Footprint[] = [EPHUE_BANK_FOOTPRINT];
-const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS, ...PILAR_BUILDINGS];
+/** Cayo Pilar's buildings: Ephue Bank first (a second walk-in branch of the bank heist, shared/bank/sites.ts), then the town (pilar-buildings.ts). */
+const PILAR: Footprint[] = [EPHUE_BANK_FOOTPRINT, ...PILAR_BUILDINGS];
+const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS, ...PILAR];
 const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...FORT_ISLAND_LANDS, ...TUNNEL_PORTAL_LANDS, ...PRIVATE_ISLAND_LANDS, ...CAYO_PILAR_LANDS, ...ISLA_MARINA_LANDS];
 
 /** The playable world: the mainland, the causeway, Harbor Key, the Lantern Bridge, Lantern Point and East Quay. */
