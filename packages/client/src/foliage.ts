@@ -23,10 +23,17 @@ export interface FoliageOptions {
    * bump and a lighter body, so the hedge reads as a crisp, fine-leaved surface rather than a loose shrub.
    */
   fine?: boolean;
+  /**
+   * Tree crowns (Parque Pilar's shade trees): far fewer, much larger leaf clumps standing well off the form, so a crown
+   * seen from the path reads as loose foliage without the hundreds of thousands of cards a hedge's density would take.
+   */
+  canopy?: boolean;
 }
 
 /** What `fine` does to the cards: their size, how many a square metre, and how far they tilt off the surface. */
 const FINE = { scale: 0.6, density: 1.6, tilt: 0.3, bump: 0.5 } as const;
+/** What `canopy` does: card size and density (as FINE), how far they tilt, and a rougher form. */
+const CANOPY = { scale: 3, density: 0.1, tilt: 1.1, bump: 3 } as const;
 
 /**
  * Leaf cards per square metre of hedge surface, by tier. Low has few, a bit larger (CARD_SCALE): at 26 a square metre,
@@ -169,10 +176,10 @@ export class FoliageView {
   constructor(name: string, private readonly o: FoliageOptions, seed = 1) {
     this.group.name = name;
     this.rng = mulberry32(seed);
-    this.density = (!o.shadows ? DENSITY.low : o.lod === 0 ? DENSITY.high : DENSITY.medium) * (o.fine ? FINE.density : 1);
-    this.cardScale = (!o.shadows ? CARD_SCALE.low : o.lod === 0 ? CARD_SCALE.high : CARD_SCALE.medium) * (o.fine ? FINE.scale : 1);
-    this.bump = o.fine ? FINE.bump : 1;
-    this.tilt = o.fine ? FINE.tilt : 0.7;
+    this.density = (!o.shadows ? DENSITY.low : o.lod === 0 ? DENSITY.high : DENSITY.medium) * (o.fine ? FINE.density : o.canopy ? CANOPY.density : 1);
+    this.cardScale = (!o.shadows ? CARD_SCALE.low : o.lod === 0 ? CARD_SCALE.high : CARD_SCALE.medium) * (o.fine ? FINE.scale : o.canopy ? CANOPY.scale : 1);
+    this.bump = o.fine ? FINE.bump : o.canopy ? CANOPY.bump : 1;
+    this.tilt = o.fine ? FINE.tilt : o.canopy ? CANOPY.tilt : 0.7;
     this.cell = !o.shadows ? 0.4 : o.lod === 0 ? 0.2 : 0.28;
   }
 
@@ -218,7 +225,8 @@ export class FoliageView {
   /** A clipped boxwood ball (an ellipsoid with radii rx, ry, rz) centred on x, y, z. */
   ball(x: number, y: number, z: number, rx: number, ry = rx, rz = rx): void {
     // Low's balls are coarser: a parterre has over a hundred of them, and at 24 by 16 they were most of its triangles.
-    const [w, h] = this.cell < 0.25 ? [36, 24] : !this.o.shadows ? [14, 9] : [24, 16];
+    // A tree crown is a lumpy mass seen from metres away, and a park has a hundred of them: coarser still.
+    const [w, h] = this.o.canopy ? (!this.o.shadows ? [10, 7] : [16, 11]) : this.cell < 0.25 ? [36, 24] : !this.o.shadows ? [14, 9] : [24, 16];
     const geo = new THREE.SphereGeometry(1, w, h);
     this.shape(geo, (px, py, pz) => [px * rx, py * ry, pz * rz, px / rx, py / ry, pz / rz], x, y, z, 0.04 * this.bump);
     const area = 4 * Math.PI * Math.pow((Math.pow(rx * ry, 1.6) + Math.pow(rx * rz, 1.6) + Math.pow(ry * rz, 1.6)) / 3, 1 / 1.6);
