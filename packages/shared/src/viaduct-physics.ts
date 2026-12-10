@@ -1,5 +1,5 @@
 import { beachProfile, BEACH_REACH, distanceOut, LAND_REACH } from './water';
-import { basinGround, type Land } from './world/block';
+import { cutGround, type Land } from './world/block';
 import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductRuns, type Viaduct } from './viaduct';
 
 export { ViaductIndex };
@@ -134,7 +134,7 @@ function buildIsleField(l: Land): IsleField {
     for (let j = 0; j < cols; j++) {
       const [x, z] = [x0 + i * step, z0 + j * step];
       const o = out?.[i * cols + j];
-      heights[i * cols + j] = (l.basin && basinGround(l.basin, x, z)) ?? beachProfile(o === undefined || Number.isNaN(o) ? distanceOut(l, x, z) : o);
+      heights[i * cols + j] = cutGround(l, x, z) ?? beachProfile(o === undefined || Number.isNaN(o) ? distanceOut(l, x, z) : o);
     }
   }
   const sizeX = (rows - 1) * step;

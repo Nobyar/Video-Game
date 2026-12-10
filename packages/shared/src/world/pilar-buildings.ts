@@ -16,6 +16,7 @@ import { AIRPORT_SPUR_X } from './isla-larga';
 import { SIDEWALK } from './mainland';
 import { PILAR_PARK } from './pilar-park';
 import { PILAR_POLICE_LOT } from './pilar-police';
+import { PILAR_CANAL_DISTRICT } from './pilar-canals';
 
 /**
  * Cayo Pilar's buildings (docs/FORK-ROADMAP.md, line F4): the island's town, lots cut along its streets' frontages so
@@ -32,12 +33,14 @@ import { PILAR_POLICE_LOT } from './pilar-police';
 
 /**
  * Room kept clear for other things on the island: Ephue Bank's lot on avenue 500 (its own thread's), with a margin, and
- * Parque Pilar on the north shore (pilar-park.ts), and the police station's block (pilar-police.ts).
+ * Parque Pilar on the north shore (pilar-park.ts), the police station's block (pilar-police.ts), and the canal quarter
+ * in the south-east lobe (pilar-canals.ts).
  */
 export const PILAR_RESERVED: readonly { west: number; east: number; north: number; south: number }[] = [
   { west: 465, east: 498, north: 38, south: 69 },
   PILAR_PARK,
   PILAR_POLICE_LOT,
+  PILAR_CANAL_DISTRICT,
 ];
 
 /** From a street's centre line to the face of a building on it: half the street, the sidewalk, and a little apron. */

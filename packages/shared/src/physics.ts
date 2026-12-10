@@ -19,6 +19,7 @@ import { PILAR_RAMP_VIADUCTS, RAMP_COLUMN, rampColumns } from './world/pilar-ram
 import { campStatics } from './world/pilar-camp';
 import { pilarParkStatics } from './world/pilar-park';
 import { pilarPoliceStatics } from './world/pilar-police';
+import { pilarCanalStatics } from './world/pilar-canals';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
@@ -47,7 +48,7 @@ import { PLACED_WRECK_BOXES } from './shipwreck';
 import { ARCH_COLLISION_CELL, archMesh, nearArches } from './sea-arches';
 import { CAVE_COLLISION_CELL, caveMesh, nearCaves } from './sea-caves';
 import { BASE_STATICS, FUEL_TANKS, RADOME_SHAPE, hasBase } from './world/military';
-import { basinGround, edgeOf, insideLand, shoreEdges, type Basin, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
+import { basinGround, canalGround, edgeOf, insideLand, shoreEdges, type Basin, type BlockLayout, type Canals, type Bounds, type Land, type ShoreEdge } from './world/block';
 import { buildViaductIndex, isleField, ISLE_FIELD_STEP, viaductColliders } from './viaduct-physics';
 import { ViaductIndex, type ViaductSurface } from './viaduct';
 import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
@@ -228,6 +229,8 @@ export class PhysicsWorld {
   private readonly pits: Pit[] = [];
   /** Moats cut into an isle's ground (Fort Boomer's): their banks and floors are ground too. */
   private readonly basins: Basin[] = [];
+  /** Canals cut into an isle's ground (Cayo Pilar's): their floors are ground too. */
+  private readonly canals: Canals[] = [];
   /** The Beach Club pool's floor and steps, by handle: swimmers pass over them. */
   private poolFloors = new Set<number>();
   /** Whether the layout has Palma de Sal's quay (the casino terrace's pool and turntables). */
@@ -301,6 +304,7 @@ export class PhysicsWorld {
     const quay = layout.lands.some((l) => l.name === PALMA_QUAY.name);
     if (quay) this.pits.push(TERRACE_PIT);
     for (const l of layout.lands) if (l.basin) this.basins.push(l.basin);
+    for (const l of layout.lands) if (l.canals) this.canals.push(l.canals);
     // The Mudshark Tunnel's open cuts: the ground taken away down to its road (its deck is the floor there).
     this.tunnel = hasTunnel(layout.lands);
     this.sewer = layout.lands.some((l) => l.name === ISLA_LARGA.name);
@@ -317,7 +321,7 @@ export class PhysicsWorld {
         this.ground.add(collider.handle);
         // A moat's banks are steeper than a beach: swimmers pass over them like a pool's floor (swim.ts holds them
         // above it and stands them up where it's shallow), or they'd stop against the slope short of their feet.
-        if (l.basin) this.poolFloors.add(collider.handle);
+        if (l.basin || l.canals) this.poolFloors.add(collider.handle);
         // Isla Larga's buildings stand on it (world/isla-*.ts).
         if (isla) {
           for (const b of islaStatics()) {
@@ -373,9 +377,9 @@ export class PhysicsWorld {
         this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: half, z: 0, w: Math.cos(b.yaw / 2) }));
       }
     }
-    // Cayo Pilar's town: Parque Pilar's fountain, monuments, trunks and benches (pilar-park.ts), the police station (pilar-police.ts).
+    // Cayo Pilar's town: Parque Pilar's fountain, monuments, trunks and benches (pilar-park.ts), the police station (pilar-police.ts), the canals' seawalls and footbridges (pilar-canals.ts).
     if (layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
-      for (const b of [...pilarParkStatics(), ...pilarPoliceStatics()]) {
+      for (const b of [...pilarParkStatics(), ...pilarPoliceStatics(), ...pilarCanalStatics()]) {
         const desc = RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z);
         if (b.ry) desc.setRotation({ x: 0, y: Math.sin(b.ry / 2), z: 0, w: Math.cos(b.ry / 2) });
         this.world.createCollider(desc);
@@ -712,6 +716,10 @@ export class PhysicsWorld {
     }
     for (const b of this.basins) {
       const g = basinGround(b, x, z);
+      if (g !== undefined) return g;
+    }
+    for (const c of this.canals) {
+      const g = canalGround(c, x, z);
       if (g !== undefined) return g;
     }
     // Inside the Mudshark Tunnel (under its roof, or down in a cut): its road.
