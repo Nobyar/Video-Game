@@ -1,6 +1,6 @@
 import type { Road } from './block';
 import { AIRPORT_ISLAND, AIRPORT_SPUR_X } from './isla-larga';
-import { TUNNEL_SHORE_END, TUNNEL_SHORE_Z } from './mudshark-tunnel';
+import { APRON_PRIVATE_END, APRON_PRIVATE_Z, TUNNEL_SHORE_END, TUNNEL_SHORE_Z, TUNNEL_TAPER } from './mudshark-tunnel';
 
 /**
  * The terminal forecourt: a road east from the spur north of the apron road, and down to the apron road's east end, so
@@ -17,4 +17,15 @@ export const AIRPORT_FORECOURT_ROADS: readonly Road[] = [
   { axis: 'ns', at: FORECOURT.east, width: 10, from: FORECOURT.north - 5, to: TUNNEL_SHORE_Z + 5, highway: true },
   // The south shore's kerb road: on from the Mudshark Tunnel's cut (mudshark-tunnel.ts) east to the perimeter road.
   { axis: 'ew', at: TUNNEL_SHORE_Z, width: 10, from: TUNNEL_SHORE_END, to: FORECOURT.east + 5, highway: true },
+];
+
+/**
+ * The jet centre's road (private-aviation.ts): on from where the apron road's underpass comes up on the private side,
+ * past the end of its merge tapers, then south at a bend to a T on the kerb road. The jet centre's lounge stands at its
+ * corner, facing the tunnel's mouth across it.
+ */
+export const JET_ROAD_X = APRON_PRIVATE_END + TUNNEL_TAPER + 5;
+export const JET_CENTER_ROADS: readonly Road[] = [
+  { axis: 'ew', at: APRON_PRIVATE_Z, width: 10, from: APRON_PRIVATE_END, to: JET_ROAD_X + 5, highway: true },
+  { axis: 'ns', at: JET_ROAD_X, width: 10, from: APRON_PRIVATE_Z - 5, to: TUNNEL_SHORE_Z + 5, highway: true },
 ];

@@ -24,6 +24,7 @@ import { pilarVillaStatics } from './world/pilar-villas';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
+import { jetCenterStatics } from './world/private-aviation';
 import { fishStallStatics } from './world/fish-stall';
 import { CASINO_STATICS, FORECOURT_STATICS, GARDEN_STATICS } from './casino/geometry';
 import { TERRACE_PIT, TERRACE_POOL_FLOORS, TERRACE_STATICS, terracePoolFloor, TURNTABLE, turntableAt, TURNTABLES } from './casino/terrace';
@@ -553,6 +554,8 @@ export class PhysicsWorld {
     }
     // ...and the ground service vehicles parked on its stand and apron (world/airport-ground-vehicles.ts).
     if (hasAirport(layout.lands)) for (const b of airportGroundVehicleStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
+    // ...and the jet centre's lounge and private hangar south of the runway (world/private-aviation.ts).
+    if (hasAirport(layout.lands)) for (const b of jetCenterStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z));
     this.probe = this.world.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS).setTranslation(PROBE_PARK.x, PROBE_PARK.y, PROBE_PARK.z));
     this.controller = this.world.createCharacterController(CONTROLLER_OFFSET);
     this.controller.setSlideEnabled(true);

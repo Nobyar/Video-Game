@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TUNNEL_BORE_OFFSET, TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_SHORE_Z, TUNNEL_TAPERS, TUNNEL_TO_AIRPORT, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
+import { TUNNEL_BORE_OFFSET, TUNNEL_BORE_WIDTH, TUNNEL_BORES, TUNNEL_TAPER_SETS, TUNNEL_HALF, TUNNEL_HEADROOM, TUNNEL_PARAPET, TUNNEL_WALL, TUNNEL_CUTS, TUNNEL_SITES, tunnelCutAt, tunnelSection, tunnelSigns, tunnelStatics, TUNNEL_NAME, type Viaduct } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /**
@@ -104,7 +104,7 @@ export function tunnelParts(bores: readonly Viaduct[] = TUNNEL_BORES, cuts: type
     }
   }
   // The edge lines carried down the merge tapers past the airport cut's end.
-  if (bores.includes(TUNNEL_TO_AIRPORT)) for (const t of TUNNEL_TAPERS) out.push(...taperLine(t));
+  for (const set of TUNNEL_TAPER_SETS) if (bores.includes(set.bore)) for (const t of set.tapers) out.push(...taperLine(t));
   const q = new THREE.Quaternion();
   for (const b of tunnelStatics(bores)) {
     const covered = tunnelCutAt(b.x, b.z) < 0;
@@ -161,10 +161,11 @@ export function tunnelRoad(bores: readonly Viaduct[] = TUNNEL_BORES, plain = fal
     }
   }
   // The merge tapers past the airport cut's end (mapped in metres on the plan).
-  if (bores.includes(TUNNEL_TO_AIRPORT)) {
-    for (const t of TUNNEL_TAPERS) {
+  for (const set of TUNNEL_TAPER_SETS) {
+    if (!bores.includes(set.bore)) continue;
+    for (const t of set.tapers) {
       // Mapped as the bores are: metres along the road, and across from the bore's line beside it.
-      const line = TUNNEL_SHORE_Z + Math.sign(t[0]![1] - TUNNEL_SHORE_Z) * TUNNEL_BORE_OFFSET;
+      const line = set.z + Math.sign(t[0]![1] - set.z) * TUNNEL_BORE_OFFSET;
       out.push(flatTriangle(t, 0.022, dim(plain ? ROAD : 0xffffff, 1), (x, z) => [x, z - line]));
     }
   }
