@@ -780,9 +780,26 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   // B stands at the spawn, and the Cheetah is wherever traffic shunted it: turned toward the spawn, it drove into B,
   // shoved B ahead of it at walking pace and lost its momentum to B every tick (CI: 2 m in 15 s, wheels spinning, B
   // 2.6 m ahead). If B is in the car's path, B steps out of it to the side B is already on before A drives.
+  //
+  // Traffic can also leave the Cheetah in a lane right behind a car waiting at the light (CI on PR 123: a stopped car 3 m
+  // ahead, A's wheels spinning, 0.25 m in 15 s). A drives off whichever way, forward or in reverse, has more road
+  // clear of other cars in its lane.
+  const room = async (dir: 1 | -1): Promise<number> => {
+    const cars = (await game(a, (g) => (g as unknown as { vehicles: Car[] }).vehicles))!;
+    const [ux, uz] = [-Math.sin(parked.yaw) * dir, -Math.cos(parked.yaw) * dir];
+    let clear = 40;
+    for (const v of cars) {
+      if (v.id === parked.id) continue;
+      const along = (v.x - parked.x) * ux + (v.z - parked.z) * uz;
+      const across = (v.x - parked.x) * -uz + (v.z - parked.z) * ux;
+      if (along > 0 && Math.abs(across) < 2.6) clear = Math.min(clear, along);
+    }
+    return clear;
+  };
+  const drive: 1 | -1 = (await room(1)) >= Math.min(20, await room(-1)) ? 1 : -1;
   const bSelf = (await game(b, (g) => g.self))!;
-  const fx = -Math.sin(parked.yaw);
-  const fz = -Math.cos(parked.yaw);
+  const fx = -Math.sin(parked.yaw) * drive;
+  const fz = -Math.cos(parked.yaw) * drive;
   const ahead = (bSelf.x - parked.x) * fx + (bSelf.z - parked.z) * fz;
   const side = (bSelf.x - parked.x) * -fz + (bSelf.z - parked.z) * fx;
   if (ahead > -3 && ahead < 30 && Math.abs(side) < 3) {
@@ -814,9 +831,11 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
   });
 
-  // Hold the throttle until A's own car has gone 12 m (a launch is traction-limited, about
+  // Hold the throttle (or reverse) until A's own car has gone 12 m (a launch is traction-limited, about
   // 8 m/s², and a slow headless runner steps fewer ticks per wall-clock second).
-  await game(a, (g) => g.press('KeyW', true));
+  const pedal = drive === 1 ? 'KeyW' : 'KeyS';
+  const press = (down: boolean) => a.evaluate(([key, d]) => (window as unknown as { __game: { press(code: string, down: boolean): void } }).__game.press(key as string, d as boolean), [pedal, down] as const);
+  await press(true);
   await expect.poll(async () => {
     const s = (await game(a, (g) => g.self))!;
     return Math.hypot(s.x - parked.x, s.z - parked.z);
@@ -831,7 +850,7 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     });
     throw new Error(`${e.message}\nparked ${JSON.stringify(parked)}\n${dbg}`);
   });
-  await game(a, (g) => g.press('KeyW', false));
+  await press(false);
 
   // B sees the car well away from where it was parked, in the snapshots B has received rather than what B last drew: a
   // busy runner's page can draw nothing for seconds and take its snapshots seconds late, so A's predicted 12 m showed
