@@ -3,7 +3,7 @@ import { CAFE } from './lantern-cafe';
 import { boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
 import { CROSSING_LANDS, CROSSING_ROADS } from './isla-larga';
 import { PRIVATE_ISLAND_LANDS } from './private-island';
-import { AIRPORT_FORECOURT_ROADS } from './airport-roads';
+import { AIRPORT_FORECOURT_ROADS, JET_CENTER_ROADS } from './airport-roads';
 import { nearTunnelTaper, TUNNEL_BORES, TUNNEL_PORTAL_LANDS, TUNNEL_RAMPS } from './mudshark-tunnel';
 import { clearOfTaxiLanes } from './airport-hangars';
 import { HIGHWAY_ROAD, HIGHWAY_VIADUCTS } from './isla-highway';
@@ -214,7 +214,8 @@ export const LANTERN_BUILDINGS: Footprint[] = [
 const AVENUE_0: Road = { axis: 'ns', at: 0, width: ROAD_WIDTH, from: LANTERN_TOP, to: MAINLAND_ROADS.find((r) => r.axis === 'ns' && r.at === 0)!.to };
 
 const CORE_ROADS: Road[] = [...MAINLAND_ROADS.filter((r) => !(r.axis === 'ns' && r.at === 0)), AVENUE_0, ...HARBOR_ROADS, ...LANTERN_ROADS];
-const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS, ...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS];
+// The jet centre's road last, so no road before it moves its index.
+const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...FORT_ISLAND_ROADS, ...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS, ...JET_CENTER_ROADS];
 /** Cayo Pilar's buildings: Ephue Bank first (a second walk-in branch of the bank heist, shared/bank/sites.ts), then the town (pilar-buildings.ts). */
 const PILAR: Footprint[] = [EPHUE_BANK_FOOTPRINT, ...PILAR_BUILDINGS];
 const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS, ...PILAR];
@@ -256,5 +257,5 @@ export const CITY: BlockLayout = {
   ],
   // The crossing's islands light their own streets, after the city's (whose lamps, and the street furniture rolled
   // beside them, keep their places).
-  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...clearOfTaxiLanes(curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], []).filter((l) => !nearTunnelTaper(l.x, l.z))), ...curbLamps([...CAYO_PILAR_ROADS], [])],
+  lamps: [...clearOfLuceroDoor(curbLamps(CORE_ROADS, BUILDINGS)), ...clearOfTaxiLanes(curbLamps([...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS], []).filter((l) => !nearTunnelTaper(l.x, l.z))), ...curbLamps([...CAYO_PILAR_ROADS], []), ...curbLamps([...JET_CENTER_ROADS], []).filter((l) => !nearTunnelTaper(l.x, l.z))],
 };
