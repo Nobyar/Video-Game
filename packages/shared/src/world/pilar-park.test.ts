@@ -4,6 +4,7 @@ import { SIDEWALK } from './mainland';
 import { PILAR_BUILDINGS } from './pilar-buildings';
 import { PILAR_COLONNADE_COLUMNS, inPilarPark, PILAR_PARK_BENCHES, PILAR_OBELISK, PILAR_PLAZA, PILAR_PARK_TREES, PILAR_PARK_WALKS, PILAR_PARK, pilarParkStatics, parkWalkDistance } from './pilar-park';
 import { palmTrees } from './trees';
+import { villaPalms } from './pilar-villas';
 
 describe('Parque Pilar', () => {
   it('is a park of trees: palms and shade trees, well spaced, on the lawn and off the walks', () => {
@@ -38,9 +39,10 @@ describe('Parque Pilar', () => {
     for (const b of PILAR_PARK_BENCHES) for (const w of PILAR_PARK_WALKS) expect(parkWalkDistance(w, b.x, b.z)).toBeGreaterThan(w.width / 2);
   });
 
-  it("plants its palms with the street palms, after all the others (so no earlier palm's prop id moves)", () => {
+  it("plants its palms with the street palms, after all the others but the canal villas' (so no earlier palm's prop id moves)", () => {
     const all = palmTrees(CITY);
     const palms = PILAR_PARK_TREES.filter((t) => t.kind === 'palm');
-    expect(all.slice(-palms.length).map((p) => [p.x, p.z])).toEqual(palms.map((p) => [p.x, p.z]));
+    const after = villaPalms().length;
+    expect(all.slice(-palms.length - after, -after).map((p) => [p.x, p.z])).toEqual(palms.map((p) => [p.x, p.z]));
   });
 });
