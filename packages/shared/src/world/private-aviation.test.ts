@@ -3,6 +3,7 @@ import { CITY_WITH_BASE } from '../index';
 import { AIRPORT_ISLAND, AIRPORT_RUNWAY } from './isla-larga';
 import { AIRLINE_HANGAR_ROW } from './airport-hangars';
 import { mapPois } from './map';
+import { APRON_PRIVATE_END, APRON_PRIVATE_Z, TUNNEL_CUTS } from './mudshark-tunnel';
 import { JET_CENTER, JET_HANGAR_PLOT, JET_LINK, JET_LOUNGE_PLOT, JET_STAND_HALF, JET_STANDS, jetCenterPavement, jetStandMarkings } from './private-aviation';
 
 const layout = CITY_WITH_BASE;
@@ -21,8 +22,8 @@ describe('the jet centre', () => {
     expect(JET_CENTER.north).toBeGreaterThan(AIRLINE_HANGAR_ROW.south);
   });
 
-  it('leaves the south shore strip to the Mudshark Tunnel (its road cut and kerb road from z 425)', () => {
-    expect(JET_CENTER.south).toBeLessThanOrEqual(422);
+  it("leaves the south strip to the apron road's underpass and the Mudshark Tunnel (their cuts and roads from z 406)", () => {
+    for (const c of TUNNEL_CUTS) expect(c.north > JET_CENTER.south || c.south < JET_CENTER.north || c.east < JET_CENTER.west || c.west > JET_CENTER.east).toBe(true);
   });
 
   it('is joined to the runway by its link, edge to edge, so taxiing never leaves the paving', () => {
@@ -46,8 +47,23 @@ describe('the jet centre', () => {
       for (const o of boxes.slice(i + 1)) expect(apart(b, o)).toBe(true);
       expect(JET_STANDS[i]!.yaw).toBe(0);
     }
-    expect(inside([JET_LOUNGE_PLOT.west, JET_LOUNGE_PLOT.east, JET_LOUNGE_PLOT.north, JET_LOUNGE_PLOT.south], apron)).toBe(true);
     expect(inside([JET_HANGAR_PLOT.west, JET_HANGAR_PLOT.east, JET_HANGAR_PLOT.north, JET_HANGAR_PLOT.south], apron)).toBe(true);
+  });
+
+  it("puts the lounge at the underpass's mouth: off the apron, across the jet centre's road from the tunnel, clear of every road and cut", () => {
+    const plot: Rect = [JET_LOUNGE_PLOT.west, JET_LOUNGE_PLOT.east, JET_LOUNGE_PLOT.north, JET_LOUNGE_PLOT.south];
+    expect(apart(plot, apron)).toBe(true);
+    expect(inside(plot, [AIRPORT_ISLAND.west, AIRPORT_ISLAND.east, AIRPORT_ISLAND.north, AIRPORT_ISLAND.south])).toBe(true);
+    // Straight ahead of a car coming up out of the underpass: its road's line crosses the plot, past the road's bend.
+    expect(JET_LOUNGE_PLOT.north).toBeLessThan(APRON_PRIVATE_Z);
+    expect(JET_LOUNGE_PLOT.south).toBeGreaterThan(APRON_PRIVATE_Z);
+    expect(JET_LOUNGE_PLOT.west).toBeGreaterThan(APRON_PRIVATE_END);
+    for (const r of layout.roads) {
+      const box: Rect = r.axis === 'ew' ? [r.from, r.to, r.at - r.width / 2 - 1, r.at + r.width / 2 + 1] : [r.at - r.width / 2 - 1, r.at + r.width / 2 + 1, r.from, r.to];
+      expect(apart(box, plot), `road at ${r.at}`).toBe(true);
+    }
+    for (const c of TUNNEL_CUTS) expect(apart([c.west, c.east, c.north, c.south], plot)).toBe(true);
+    for (const l of layout.lamps) expect(l.x > plot[0] - 1 && l.x < plot[1] + 1 && l.z > plot[2] - 1 && l.z < plot[3] + 1, `lamp ${l.x},${l.z}`).toBe(false);
   });
 
   it('paints only on its own paving', () => {

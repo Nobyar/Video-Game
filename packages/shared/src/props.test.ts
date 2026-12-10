@@ -757,7 +757,10 @@ describe('loose chairs and stools', () => {
   });
 
   it('a seat sent flying stops at its room\'s wall', () => {
-    const chair = knockableProps(CITY).find((p) => isSeatKind(p.kind) && p.seat?.model === 'props/casino/bar-stool-leather' && p.seat.h === 1.0)!;
+    // Its tumble's dice are seeded by its id: pinned, so props added elsewhere in the city (which renumber it) don't
+    // change this flight.
+    const found = knockableProps(CITY).find((p) => isSeatKind(p.kind) && p.seat?.model === 'props/casino/bar-stool-leather' && p.seat.h === 1.0)!;
+    const chair = { ...found, id: 0 };
     const room = chair.seat!.room!;
     // Knocked hard to the north, through the Fan Hall's north wall. (Hard enough that the open knock below clears the
     // wall whatever the stool's id: the id seeds the knock's jitter, and at 11 m/s it once fell 2 cm short when other

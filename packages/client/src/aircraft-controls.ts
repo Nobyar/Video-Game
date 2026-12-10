@@ -6,8 +6,8 @@ import { deskKey, HINTS } from './input-hints';
  * readout that stays up while flying. DOM only; one dispose().
  */
 
-/** The aircraft, or for a Black Hawk's passengers their seat: a door gun, or the cabin. */
-export type AircraftKind = 'apache' | 'blackhawk' | 'f35' | 'gunner' | 'cabin';
+/** The aircraft, or for a Black Hawk's passengers their seat: a door gun, or the cabin; an airliner, or a seat in one. */
+export type AircraftKind = 'apache' | 'blackhawk' | 'f35' | 'gunner' | 'cabin' | 'airliner' | 'airlinercabin';
 
 export interface AircraftWeapon {
   /** The button that fires it. */
@@ -65,6 +65,32 @@ export function controlsFor(kind: AircraftKind, hover = false): ControlsCard {
       ],
       weapons: [{ key: 'LMB', name: 'CANNON' }, { key: 'RMB', name: 'MISSILE' }, FLARES],
       note: `Runway take-off: full throttle, then move the mouse up (or hold ${deskKey('Space')}) at ${Math.round(ROTATE_SPEED * 3.6)} km/h. Let go and it flies straight on, wings easing level.`,
+    };
+  }
+  if (kind === 'airliner') {
+    return {
+      title: 'AIRLINER',
+      rows: [
+        ['W / S', 'Throttle up / down (S at idle brakes)'],
+        ['A / D', 'Roll left / right (on the ground, steer)'],
+        ['Mouse ↑↓', 'Yoke: pull the nose up / push it down. Bank with A/D, then pull to turn'],
+        ['Mouse ←→', 'Look around the plane; it does not steer'],
+        ['Space / Shift', 'Pull / push from the keyboard (C pushes too)'],
+        ['R', 'Landing gear up / down'],
+        FLARE_ROW,
+        ['1 – 9', 'Change seat'],
+        ['E', 'Leave'],
+      ],
+      weapons: [FLARES],
+      note: 'Taxi out of the hangar and down the lane to the runway, then full throttle and pull up once it is fast enough. It is heavy: no hovering, and it needs the whole runway.',
+    };
+  }
+  if (kind === 'airlinercabin') {
+    return {
+      title: 'AIRLINER · PASSENGER',
+      rows: [['1 – 9', 'Change seat: 1 is the captain, 2 the first officer'], ['E', 'Leave']],
+      weapons: [],
+      note: 'Riding in the cabin. Take the captain\'s seat with 1 when it is free to fly.',
     };
   }
   const base: [string, string][] = [
