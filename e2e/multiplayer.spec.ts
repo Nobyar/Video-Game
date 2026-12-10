@@ -716,7 +716,12 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   const b = await (await browser.newContext()).newPage();
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
-  await Promise.all([join(a), join(b)]);
+  // On a server of its own with no traffic, people or dogs: this is A's drive, not the shared server's streets. There
+  // the server's car launched, crept 0.25 m with its wheels spinning and stuck there at 1.92 m/s, twice (CI on PRs 115
+  // and 124), held by something A's prediction doesn't have (the server's traffic, people and dogs), while A's own copy
+  // of the car drove away.
+  const server = await startOwnServer({ TRAFFIC: '0', PEDS: '0', DOGS: '0', MARINE: '0' });
+  await Promise.all([join(a, server, 90_000), join(b, server, 90_000)]);
 
   // Walk A to the car, parked behind the spawn (back from its wreck by now; wait if not).
   type Car = { id: number; x: number; z: number; yaw: number; wrecked: boolean };
