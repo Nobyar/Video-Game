@@ -13,8 +13,9 @@ import { onBase } from './military';
 import { FORT_ISLAND_ROADS } from './fort-island';
 import { hasTunnel, nearTunnelTaper } from './mudshark-tunnel';
 import { CASA_PALMS } from '../estates/casa-luma';
-import { CAYO_PILAR_ROADS } from './cayo-pilar';
+import { CAYO_PILAR_NAME, CAYO_PILAR_ROADS } from './cayo-pilar';
 import { PILAR_RAMP_ROADS } from './pilar-ramps';
+import { parkPalms } from './pilar-park';
 import { CAR_PARK } from './airport-car-park';
 
 /** Cayo Pilar's streets, its ramps' among them: they came last, so they space only the palms they actually cross. */
@@ -149,10 +150,11 @@ export function palazzoPalmPoses(layout: BlockLayout): (StandPose & { scale: num
   return MARE_PALMS.map(([x, z, scale], i) => ({ x, z, yaw: (i * 2.39996) % (Math.PI * 2), scale }));
 }
 
-/** Every palm on the layout, in a fixed order (the prop ids follow it): curbs, the beach, the lawns and seawalls, Lantern Park, then Palazzo Mare and Casa Luma. */
+/** Every palm on the layout, in a fixed order (the prop ids follow it): curbs, the beach, the lawns and seawalls, Lantern Park, then Palazzo Mare and Casa Luma, then Parque Pilar. */
 export function palmTrees(layout: BlockLayout): (StandPose & { scale: number })[] {
   const park = layout.lands.some((l) => l.name === LANTERN_POINT.name) ? parkPalmPoses() : [];
-  return [...palmPoses(layout), ...beachPalmPoses(layout), ...groundPalmPoses(layout), ...park, ...palazzoPalmPoses(layout), ...casaPalmPoses(layout)];
+  const pilar = layout.lands.some((l) => l.name === CAYO_PILAR_NAME) ? parkPalms() : [];
+  return [...palmPoses(layout), ...beachPalmPoses(layout), ...groundPalmPoses(layout), ...park, ...palazzoPalmPoses(layout), ...casaPalmPoses(layout), ...pilar];
 }
 
 /** Casa Luma's palms round its lawns and pool terrace, where the layout has the house. */

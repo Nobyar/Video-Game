@@ -14,6 +14,7 @@ import {
 } from './cayo-pilar';
 import { AIRPORT_SPUR_X } from './isla-larga';
 import { SIDEWALK } from './mainland';
+import { PILAR_PARK } from './pilar-park';
 
 /**
  * Cayo Pilar's buildings (docs/FORK-ROADMAP.md, line F4): the island's town, lots cut along its streets' frontages so
@@ -28,9 +29,13 @@ import { SIDEWALK } from './mainland';
  * Seeded, so the server and every client lay out the same town.
  */
 
-/** Room kept clear for other things on the island: Ephue Bank's lot on avenue 500 (its own thread's), with a margin. */
+/**
+ * Room kept clear for other things on the island: Ephue Bank's lot on avenue 500 (its own thread's), with a margin, and
+ * Parque Pilar on the north shore (pilar-park.ts).
+ */
 export const PILAR_RESERVED: readonly { west: number; east: number; north: number; south: number }[] = [
   { west: 465, east: 498, north: 38, south: 69 },
+  PILAR_PARK,
 ];
 
 /** From a street's centre line to the face of a building on it: half the street, the sidewalk, and a little apron. */

@@ -17,6 +17,7 @@ import { HIGHWAY_DECK, landPierColumns, PIER_COLUMN } from './world/isla-highway
 import { CAYO_PILAR_NAME } from './world/cayo-pilar';
 import { PILAR_RAMP_VIADUCTS, RAMP_COLUMN, rampColumns } from './world/pilar-ramps';
 import { campStatics } from './world/pilar-camp';
+import { pilarParkStatics } from './world/pilar-park';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
@@ -370,6 +371,14 @@ export class PhysicsWorld {
       for (const b of campStatics()) {
         const half = Math.sin(b.yaw / 2);
         this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: half, z: 0, w: Math.cos(b.yaw / 2) }));
+      }
+    }
+    // Cayo Pilar's town furniture: Parque Pilar's fountain, monuments, trunks and benches (pilar-park.ts).
+    if (layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
+      for (const b of pilarParkStatics()) {
+        const desc = RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z);
+        if (b.ry) desc.setRotation({ x: 0, y: Math.sin(b.ry / 2), z: 0, w: Math.cos(b.ry / 2) });
+        this.world.createCollider(desc);
       }
     }
     // ...and its ramps' columns (pilar-ramps.ts), where they stand on the ground.
