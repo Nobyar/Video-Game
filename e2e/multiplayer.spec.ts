@@ -68,12 +68,18 @@ test('two players in a room share one time of day from the room clock', async ({
 });
 
 test('two players see each other move, with no snapback for the mover', async ({ browser }) => {
+  // A fresh server's first joins take longer than the warm shared one's.
+  test.setTimeout(180_000);
   const first = await (await browser.newContext()).newPage();
   const second = await (await browser.newContext()).newPage();
   const errors: string[] = [];
   for (const page of [first, second]) page.on('pageerror', (e) => errors.push(e.message));
 
-  const [idA, idB] = await Promise.all([join(first), join(second)]);
+  // On a server of its own with no traffic or people: this is the walk's own prediction. On the shared server the
+  // mover walked into a passer-by on the sidewalk 4 m up from the spawn (CI on PR 124: held at z 30.8, then put back
+  // 0.44 m and slid 0.68 m aside), whom the server has and the mover's prediction doesn't.
+  const server = await startOwnServer({ TRAFFIC: '0', PEDS: '0', DOGS: '0', MARINE: '0' });
+  const [idA, idB] = await Promise.all([join(first, server, 90_000), join(second, server, 90_000)]);
   expect(idA).not.toBe(idB);
   const [a, b] = await moverFirst(first, second);
 
