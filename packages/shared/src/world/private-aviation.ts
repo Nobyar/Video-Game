@@ -1,3 +1,4 @@
+import type { StaticBox } from '../casino/geometry';
 import { AIRPORT_RUNWAY } from './isla-larga';
 import { JET_ROAD_X } from './airport-roads';
 import { APRON_PRIVATE_Z, TUNNEL_HALF } from './mudshark-tunnel';
@@ -84,4 +85,95 @@ export function jetStandMarkings(): Rect[] {
   out.push([JET_LINK.x - t / 2, JET_LINK.x + t / 2, AIRPORT_RUNWAY.z + AIRPORT_RUNWAY.width / 2, JET_CENTER.north]);
   out.push([JET_LINK.x - t / 2, JET_LINK.x + t / 2, JET_CENTER.north, JET_CENTER.north + 8]);
   return out;
+}
+
+/**
+ * The lounge: the jet centre's own small terminal on its plot, one storey under a flat roof. Its airside face (north,
+ * to the stands) is glass with a door in the middle; its landside door (west) looks across the jet centre's road at the
+ * underpass's mouth, so a car coming up out of the tunnel drives straight at it. Inside, a reception desk by the east
+ * wall faces the landside door. Everything solid is a collider (jetCenterStatics); the client draws the same
+ * parts (client jet-center-view.ts).
+ */
+export const JET_LOUNGE = {
+  ...JET_LOUNGE_PLOT,
+  wall: 0.4,
+  /** The walls' top (the roof slab sits on it) and the slab's thickness. */
+  height: 5,
+  roof: 0.4,
+  /** Each door: its width (centred on the building) and head. */
+  door: 4,
+  doorHead: 2.6,
+  /** The reception desk: its half-width along z, its depth, height and the gap from the east wall. */
+  desk: { half: 5, depth: 1, height: 1.1, back: 5 },
+} as const;
+
+/** The private hangar on its plot: a shed for a jet, its door the whole middle of the north wall, always open. */
+export const JET_HANGAR = {
+  ...JET_HANGAR_PLOT,
+  wall: 0.5,
+  eave: 9,
+  ridge: 11,
+  door: 40,
+  doorHead: 7.5,
+  roof: 0.5,
+} as const;
+
+const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): { x: number; y: number; z: number; hx: number; hy: number; hz: number } => ({
+  x: (x0 + x1) / 2,
+  y: (y0 + y1) / 2,
+  z: (z0 + z1) / 2,
+  hx: (x1 - x0) / 2,
+  hy: (y1 - y0) / 2,
+  hz: (z1 - z0) / 2,
+});
+
+/**
+ * The lounge's solids, in a fixed order: the north (glass) wall's two piers and lintel, the south wall's two and its
+ * lintel, the west and east walls, the roof slab, the reception desk.
+ */
+export function jetLoungeBoxes(): StaticBox[] {
+  const L = JET_LOUNGE;
+  const { west: w, east: e, north: n, south: s, wall: t, height: h, door, doorHead } = L;
+  const mid = (w + e) / 2;
+  const midZ = (n + s) / 2;
+  const [dw, de] = [mid - door / 2, mid + door / 2];
+  const [dn, ds] = [midZ - door / 2, midZ + door / 2];
+  return [
+    // The airside front (north): glass either side of its door, and the lintel over it.
+    box(w, dw, 0, h, n, n + t),
+    box(de, e, 0, h, n, n + t),
+    box(dw, de, doorHead, h, n, n + t),
+    // The back (south), solid.
+    box(w, e, 0, h, s - t, s),
+    // The landside front (west), facing the underpass's mouth across the road: wall either side of its door, the lintel.
+    box(w, w + t, 0, h, n + t, dn),
+    box(w, w + t, 0, h, ds, s - t),
+    box(w, w + t, doorHead, h, dn, ds),
+    box(e - t, e, 0, h, n + t, s - t),
+    box(w, e, h, h + L.roof, n, s),
+    // The reception desk by the east wall, facing the landside door.
+    box(e - L.desk.back - L.desk.depth, e - L.desk.back, 0, L.desk.height, midZ - L.desk.half, midZ + L.desk.half),
+  ];
+}
+
+/** The hangar's solids, in a fixed order: back (south) wall, west wall, east wall, the two door piers, the lintel, the roof slab. */
+export function jetHangarBoxes(): StaticBox[] {
+  const H = JET_HANGAR;
+  const { west: w, east: e, north: n, south: s, wall: t, eave, door, doorHead, roof } = H;
+  const mid = (w + e) / 2;
+  const [dw, de] = [mid - door / 2, mid + door / 2];
+  return [
+    box(w, e, 0, eave, s - t, s),
+    box(w, w + t, 0, eave, n, s - t),
+    box(e - t, e, 0, eave, n, s - t),
+    box(w + t, dw, 0, eave, n, n + t),
+    box(de, e - t, 0, eave, n, n + t),
+    box(dw, de, doorHead, eave, n, n + t),
+    box(w, e, eave, eave + roof, n, s),
+  ];
+}
+
+/** Every solid of the jet centre's buildings. */
+export function jetCenterStatics(): StaticBox[] {
+  return [...jetLoungeBoxes(), ...jetHangarBoxes()];
 }
