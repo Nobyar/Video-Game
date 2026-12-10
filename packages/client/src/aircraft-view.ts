@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { AIRLINER_TYPES, aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, VehicleModel, type AirlinerType, type VehicleSnapshot } from '@game/shared';
+import { AIRLINER_TYPES, aircraftSpec, gearUp, hoverSet, isHelicopter, nozzle, power, PRIVATE_JET_SHAPE, VehicleModel, type AirlinerType, type VehicleSnapshot } from '@game/shared';
 import { buildAirliner, propHub } from './airliner-model';
 import type { AssetLibrary } from './assets';
 import { gearPhase, labelTriangles, slideTriangles, STRIPPED, type BoxCut, type RotorCut } from './airframe-cut';
@@ -7,11 +7,12 @@ import { toFloat } from './heli-view';
 import { JetExhaust, type Exhaust } from './jet-exhaust';
 import { launchPiece, newFlight, stepPiece, sunk, flatAttitude, type PieceFlight, type StepEvent } from './aircraft-breakup';
 import { DoorGunKit, type DoorGunAim, type DoorGunParts } from './door-gun-view';
+import { buildPrivateJet, MAIN_BAY, NOSE_BAY, privateJetLivery } from './private-jet-model';
 
 /** How to cut and animate one airframe. Positions are the built model's metres: nose on -Z, wheels at y = 0. */
 interface Airframe {
   asset: string;
-  /** A model built in code instead of the asset (the airliners): its own geometries and materials, freed once cut. */
+  /** A model built in code instead of the asset (the private jet, the airliners): its own geometries and materials, freed once cut. */
   build?: () => THREE.Object3D;
   /** Where the main wheels touch (built-model metres along z): a jet rotates nose up about them, not about its middle. */
   mainGearZ?: number;
@@ -125,6 +126,25 @@ export const AIRFRAMES: Record<number, Airframe> = {
       { cut: { min: [-5.6, -0.1, -0.9], max: [-2.25, 3.4, 4.75] } },
       { cut: { min: [2.25, -0.1, -0.9], max: [5.6, 3.4, 4.75] } },
       { cut: { min: [-4, -0.1, 5.0], max: [4, 4.6, 8] } },
+    ],
+  },
+  [VehicleModel.PrivateJet]: {
+    asset: 'private-jet',
+    build: buildPrivateJet,
+    mainGearZ: PRIVATE_JET_SHAPE.gear.mainZ,
+    rotors: [],
+    // The nose leg under the cockpit, and the main legs under the wings, each folding up into its bay (no doors drawn).
+    gear: [
+      { cuts: [{ min: [-0.32, -0.01, PRIVATE_JET_SHAPE.gear.noseZ - 0.4], max: [0.32, NOSE_BAY + 0.01, PRIVATE_JET_SHAPE.gear.noseZ + 0.4] }] },
+      { cuts: [{ min: [-PRIVATE_JET_SHAPE.gear.mainX - 0.35, -0.01, PRIVATE_JET_SHAPE.gear.mainZ - 0.4], max: [-PRIVATE_JET_SHAPE.gear.mainX + 0.35, MAIN_BAY + 0.01, PRIVATE_JET_SHAPE.gear.mainZ + 0.4] }] },
+      { cuts: [{ min: [PRIVATE_JET_SHAPE.gear.mainX - 0.35, -0.01, PRIVATE_JET_SHAPE.gear.mainZ - 0.4], max: [PRIVATE_JET_SHAPE.gear.mainX + 0.35, MAIN_BAY + 0.01, PRIVATE_JET_SHAPE.gear.mainZ + 0.4] }] },
+    ],
+    doors: [],
+    breakup: [
+      // Both wings off at the root, and the tail (fin, tailplane and engines) off the cabin's back.
+      { cut: { min: [-8.2, 0.9, -1], max: [-1.0, 2.4, 4.6] } },
+      { cut: { min: [1.0, 0.9, -1], max: [8.2, 2.4, 4.6] } },
+      { cut: { min: [-3.6, 1.0, 3.2], max: [3.6, 5, 8.2] } },
     ],
   },
   ...Object.fromEntries(AIRLINER_TYPES.map((t) => [t.model, airlinerFrame(t)])),
@@ -284,7 +304,7 @@ export class AircraftView {
   private drawn = new Map<number, Drawn>();
   private built = new Map<number, Built>();
   private loading = new Set<number>();
-  /** Materials of the models built in code (the airliners'), ours to free. */
+  /** Materials of the models built in code (the private jet's, the airliners'), ours to free. */
   private owned = new Set<THREE.Material>();
   private placeholderGeo = new THREE.BoxGeometry(3, 2.6, 14).translate(0, 1.9, 0);
   private discGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
@@ -687,6 +707,7 @@ export class AircraftView {
       fit.add(exhaust.group);
       d.exhaust = exhaust;
     }
+    if (d.model === VehicleModel.PrivateJet) this.paint(fit, privateJetLivery(d.id));
     d.root.add(fit);
     // Each piece's extent in its own frame, for where its lowest point is as it tumbles, and its size for its fire.
     for (const piece of d.pieces) {
@@ -745,6 +766,27 @@ export class AircraftView {
       r.group.scale.set(r.axis === 'x' ? 1 : stub, r.axis === 'y' ? 1 : stub, r.axis === 'z' ? 1 : stub);
     }
   }
+
+  /** Repaints a private jet's paint and stripe in its livery (one copy of each material per livery, freed in dispose). */
+  private paint(fit: THREE.Group, livery: { name: string; paint: number; stripe: number }): void {
+    fit.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const base = mesh.material as THREE.MeshStandardMaterial;
+      const part = base.name === 'private-jet-paint' ? 'paint' : base.name === 'private-jet-stripe' ? 'stripe' : null;
+      if (!part) return;
+      const key = `${livery.name}-${part}`;
+      let m = this.liveries.get(key);
+      if (!m) {
+        m = base.clone();
+        (m as THREE.MeshStandardMaterial).color.setHex(livery[part]);
+        m.name = `${base.name}-${livery.name}`;
+        this.liveries.set(key, m);
+      }
+      mesh.material = m;
+    });
+  }
+  private liveries = new Map<string, THREE.Material>();
 
   /** A material as burnt: its colour taken down to soot, matt, glass smoked over. One copy per material. */
   private burnt(m: THREE.Material): THREE.Material {
@@ -881,6 +923,8 @@ export class AircraftView {
       m.dispose();
     }
     this.owned.clear();
+    for (const m of this.liveries.values()) m.dispose();
+    this.liveries.clear();
   }
 
   /** Whether model `model` can be drawn as itself: built in code, or its asset is in the library. */

@@ -115,6 +115,8 @@ export function boatSeat(model: number | undefined, police = false, seat = 0): S
  */
 const AIRCRAFT_SEATS: Record<number, Seat> = {
   [VehicleModel.F35B]: { kind: SeatKind.Wheel, hip: v3(0, 2.14, -4.32), grip: v3(0, 2.25, -4.65), spread: 0, tilt: 0, hands: { left: v3(-0.27, 2.3, -4.5), right: v3(0.23, 2.22, -4.68) } },
+  // The private jet's pilot in the cockpit's left seat (shared private-jet.ts), hands on the yoke in front.
+  [VehicleModel.PrivateJet]: { kind: SeatKind.Wheel, hip: v3(-0.42, 1.35, -5.1), grip: v3(-0.42, 1.62, -5.6), spread: 0.16, tilt: 0.3 },
   [VehicleModel.Apache]: { kind: SeatKind.Wheel, hip: v3(0, 1.85, -3.1), grip: v3(0, 1.95, -3.5), spread: 0, tilt: 0, hands: { left: v3(-0.3, 1.88, -3.28), right: v3(0.04, 1.98, -3.52) } },
   // Each airliner's captain, in the left-hand seat on its flight deck, hands on the yoke.
   ...Object.fromEntries(
@@ -129,6 +131,7 @@ const AIRCRAFT_SEATS: Record<number, Seat> = {
 export const AIRCRAFT_ROOF: Record<number, number> = {
   [VehicleModel.F35B]: 3.06,
   [VehicleModel.Apache]: 3.1,
+  [VehicleModel.PrivateJet]: 2.62,
   ...Object.fromEntries(AIRLINER_TYPES.map(({ model, shape: s }) => [model, s.axisY + s.radius * 0.75])),
 };
 
@@ -151,6 +154,8 @@ export function cabinRoof(model: number | undefined): number {
  */
 export function aircraftSeatShown(model: number | undefined, seat = 0): boolean {
   if (model === VehicleModel.BlackHawk) return seat > 0 && seat !== BLACK_HAWK_COPILOT;
+  // The private jet has no built-in crew: the pilot, the co-pilot and the cabin's four are all drawn.
+  if (model === VehicleModel.PrivateJet) return true;
   // An airliner's captain at the controls and everyone else in their seats: the cabin windows show them.
   if (airlinerType(model)) return true;
   return !seat && !!pilotSeat(model);

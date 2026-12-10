@@ -9,6 +9,7 @@ import type { Ray, WeaponDef } from './combat';
 import { RocketKind } from './rockets';
 import { flareLoad } from './flares';
 import { APACHE_HULL, BLACK_HAWK_HULL, F35B_HULL } from './aircraft-hulls';
+import { privateJetHull } from './private-jet';
 import { AIRLINER_TYPES, airlinerHull, type AirlinerType } from './airliner';
 
 /**
@@ -197,6 +198,38 @@ export const F35B: AircraftSpec = {
 };
 
 /**
+ * A small private jet (private-jet.ts): a twin-engined business jet, about 16 m long with a 15.4 m span, a pilot, a
+ * co-pilot and four in the cabin. No hover, no weapons, no flares. Slower and gentler than the F-35B: it rotates at
+ * 48 m/s after about 150 m of runway, tops out at 100 m/s (360 km/h, kept to the bay's size like the fighter's), pulls
+ * at most 3.5 g and rolls at a stately rate.
+ */
+export const PRIVATE_JET: AircraftSpec = {
+  kind: 'jet',
+  name: 'Private jet',
+  halfWidth: 1.9,
+  halfHeight: 1.0,
+  halfLength: 8,
+  centre: 1.75,
+  hull: privateJetHull(),
+  mass: 7000,
+  rotorRadius: 0,
+  rotorY: 0,
+  maxSpeed: 100,
+  climb: 6,
+  descend: 5,
+  maxPitch: 0.1,
+  maxRoll: 0.14,
+  tiltRate: 0.6,
+  yawRate: 0.6,
+  toughness: 1,
+  boardRange: 2.4,
+  exitSide: 1.4,
+  eye: 3.2,
+  safeLanding: 4,
+  wing: { stall: 40, rotate: 48, thrust: 10, maxG: 3.5, rollRate: 1.3 },
+};
+
+/**
  * An airliner (airliner.ts): two pilots and seven aboard, no hover, no weapons, no flares. Heavy and slow to answer:
  * the jets rotate at 56 to 58 m/s after about 250 m of runway (the airport's is 540 m), the turboprop at 42; they top
  * out at 85 to 115 m/s (kept to the bay's size like the others), pull at most 2.5 to 2.8 g and roll gently. Each taxis
@@ -238,6 +271,7 @@ const AIRCRAFT: Record<number, AircraftSpec> = {
   [VehicleModel.Apache]: APACHE,
   [VehicleModel.BlackHawk]: BLACK_HAWK,
   [VehicleModel.F35B]: F35B,
+  [VehicleModel.PrivateJet]: PRIVATE_JET,
   ...AIRLINER_SPECS,
 };
 
