@@ -267,17 +267,20 @@ export function dyeBody(model: THREE.Object3D, look: Look): void {
 }
 
 /**
- * Puts outfit colours (sRGB hex, null leaves one as scanned) on a body built from `modelId` that isn't a player's (the
- * march's people): the same dye as a player's look, keyed and shared the same way.
+ * Puts outfit colours and a hair colour (sRGB hex, null leaves one as scanned) on a body built from `modelId` that isn't
+ * a player's (the march's people): the same dyes as a player's look, keyed and shared the same way.
  */
-export function dyeOutfit(model: THREE.Object3D, modelId: string, first: string | null, second: string | null): void {
+export function dyeOutfit(model: THREE.Object3D, modelId: string, first: string | null, second: string | null, hair: string | null = null): void {
   const t = tonesOf(modelId);
-  if (!t || (!first && !second)) return;
+  if (!t || (!first && !second && !hair)) return;
   model.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
     const src = mesh.material as THREE.MeshStandardMaterial;
-    if (src.map && src.name.endsWith('_body')) mesh.material = bodyDye(src, t, first, second, shoeLine(mesh.geometry, t));
+    if (!src.map) return;
+    if ((first || second) && src.name.endsWith('_body')) mesh.material = bodyDye(src, t, first, second, shoeLine(mesh.geometry, t));
+    else if (hair && src.name.endsWith('_opacity')) mesh.material = hairDye(src, t, hair, true);
+    else if (hair && src.name.endsWith('_head')) mesh.material = hairDye(src, t, hair, false, scalpLine(mesh.geometry, t));
   });
 }
 

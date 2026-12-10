@@ -38,8 +38,6 @@ export const AIRPORT_APRON_Z = AO.z + 50;
  * so aircraft taxi from the airline hangars to the runway over it. Just west of the gate shelter, east of the last hangar.
  */
 export const AIRPORT_UNDERPASS_EAST = AIRPORT_SPUR_X - 37;
-/** Where the underpass turns back on itself in a loop under the west end of the apron (x, its straight run's end). */
-export const AIRPORT_UNDERPASS_LOOP_X = AO.x + 80;
 
 export const AIRPORT_LANDS: readonly Land[] = [AIRPORT_BRIDGE, AIRPORT_ISLAND];
 

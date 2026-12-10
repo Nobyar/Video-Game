@@ -1,4 +1,5 @@
 import { CASINO_GARDEN } from '../casino/geometry';
+import { inTaxiLane } from './airport-hangars';
 import { TERRACE_PALMS } from '../casino/terrace';
 import { PALMA_QUAY } from './resort';
 import { bridgesOf, overBridge } from '../bridge';
@@ -105,8 +106,9 @@ export function palmPoses(layout: BlockLayout, spacing = 20): (StandPose & { sca
         const scale = 1.1 + rng.next() * 0.45;
         // No palms on a bridge's deck (drawn after the dice, so every other palm keeps its looks).
         // Nor on the military island, which base-view.ts dresses.
-        // Nor where the Mudshark Tunnel's bores taper into the airport's kerb road (cars come out of it there).
-        if (bridges.some((b) => overBridge(b, x, z)) || onBase(x, z) || (tunnel && nearTunnelTaper(x, z))) continue;
+        // Nor where the Mudshark Tunnel's bores taper into the airport's kerb road (cars come out of it there), nor in an
+        // airline hangar's taxi lane, which an airliner's wings sweep (airport-hangars.ts).
+        if (bridges.some((b) => overBridge(b, x, z)) || onBase(x, z) || (tunnel && nearTunnelTaper(x, z)) || inTaxiLane(x, z)) continue;
         // Nor in the airport car park's way out onto the spur road, where its buses drive out west (Cayo Pilar's longer
         // spur spaced one onto that sidewalk, and the bus stopped against it).
         if (inCarParkExit(x, z)) continue;

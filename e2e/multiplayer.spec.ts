@@ -836,11 +836,10 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   // B sees the car well away from where it was parked, in the snapshots B has received rather than what B last drew: a
   // busy runner's page can draw nothing for seconds and take its snapshots seconds late, so A's predicted 12 m showed
   // as 0 m on B for the default 5 s (CI). The server is sent it at once; B has it within a few seconds however slow.
-  type Received = { snapshotTick: number; vehiclesAt(tick: number): (Car & { fuel: number })[] };
-  const cheetahB = () => b.evaluate(() => {
-    const g = (window as unknown as { __game: Received }).__game;
-    return g.vehiclesAt(g.snapshotTick).find((v) => v.id === 1)!;
-  });
+  // Read the newest snapshot as received, not what B samples to draw: a B knocked down by the launch (CI on PR 115) had
+  // its kill cam hold the drawn snapshots, and B's sampled Cheetah stayed frozen mid-launch while A drove 100 m off.
+  type Received = { snapshotTick: number; vehiclesReceived: (Car & { fuel: number })[] };
+  const cheetahB = () => b.evaluate(() => (window as unknown as { __game: Received }).__game.vehiclesReceived.find((v) => v.id === 1)!);
   // (A slow runner's B showed the car still parked after 20 s, CI on PR 87: 45 s, and say what B had received.)
   const tickB0 = await b.evaluate(() => (window as unknown as { __game: Received }).__game.snapshotTick);
   await expect.poll(async () => {
@@ -849,7 +848,8 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   }, { timeout: 45_000, intervals: [250] }).toBeGreaterThan(8).catch(async (e: Error) => {
     const tickB = await b.evaluate(() => (window as unknown as { __game: Received }).__game.snapshotTick);
     const me = (await game(a, (g) => g.self as { x: number; z: number; vehicle?: number }))!;
-    throw new Error(`${e.message}\nB's snapshot tick ${tickB0} -> ${tickB}; A at ${me.x.toFixed(1)},${me.z.toFixed(1)} in vehicle ${me.vehicle}; B's car ${JSON.stringify(await cheetahB())}; parked ${JSON.stringify(parked)}`);
+    const bNow = await game(b, (g) => g.self);
+    throw new Error(`${e.message}\nB's snapshot tick ${tickB0} -> ${tickB}; A at ${me.x.toFixed(1)},${me.z.toFixed(1)} in vehicle ${me.vehicle}; B ${JSON.stringify(bNow)}; B's car ${JSON.stringify(await cheetahB())}; parked ${JSON.stringify(parked)}`);
   });
   // Driving burned fuel: A's predicted tank and the one B is sent agree within a tenth or two.
   const fuelA = (await game(a, (g) => (g as unknown as { fuel: number | null }).fuel))!;
