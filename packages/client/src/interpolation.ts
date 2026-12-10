@@ -60,6 +60,11 @@ export class SnapshotBuffer {
     return this.frames[0]?.tick ?? 0;
   }
 
+  /** The vehicles in the newest snapshot received, whatever is held (photo mode, the kill cam). */
+  get latestVehicles(): VehicleSnapshot[] {
+    return [...(this.live.at(-1)?.vehicles.values() ?? [])];
+  }
+
   get latestTick(): number {
     return this.live.at(-1)?.tick ?? 0;
   }
