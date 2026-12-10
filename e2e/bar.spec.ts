@@ -54,7 +54,12 @@ async function join(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 90_000 }).toBeGreaterThan(2);
 }
 
+// E orders only while the order prompt is up, and the prompt comes back a frame after the last drink is finished. A
+// page on a slow runner draws a frame a second or slower, so a press straight after `drinking` clears could land before
+// that frame and be ignored (#114's run: no order taken after the first few, and the drinker never went down). Press
+// once the prompt is showing, as a player would.
 const order = async (page: Page): Promise<void> => {
+  await expect.poll(() => game(page, (g) => g.drink.prompt?.bar ?? -1)).toBe(0);
   await page.keyboard.press('KeyE');
 };
 

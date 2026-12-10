@@ -20,6 +20,17 @@ describe('SnapshotBuffer', () => {
     expect(buffer.sample(39, 1 / 30)[0]?.x).toBeCloseTo(39);
   });
 
+  it('gives the newest received vehicles while the drawn snapshots are held (a test reading through the kill cam saw a car frozen)', () => {
+    const car = (x: number) => ({ id: 1, x, y: 0, z: 0, yaw: 0, speed: 0, lateral: 0, spin: 0, steer: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, driver: 0, shift: 0, health: 250, wrecked: false, occupant: 0, police: false, siren: false, fuel: 100 });
+    const buffer = new SnapshotBuffer(4);
+    expect(buffer.latestVehicles).toEqual([]);
+    buffer.push(10, [], [car(0)]);
+    buffer.hold();
+    for (let tick = 12; tick <= 40; tick += 2) buffer.push(tick, [], [car(tick)]);
+    expect(buffer.sampleVehicles(40, 1 / 30)[0]?.x).toBe(0);
+    expect(buffer.latestVehicles[0]?.x).toBe(40);
+  });
+
   it('interpolates between snapshots', () => {
     const buffer = new SnapshotBuffer();
     buffer.push(10, [p(0)]);
