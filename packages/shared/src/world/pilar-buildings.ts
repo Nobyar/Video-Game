@@ -86,10 +86,10 @@ const MIX: Record<District, readonly (readonly [string, number])[]> = {
   homes: [['house', 8], ['apartments', 1], ['shop', 1]],
 };
 
-const pick = (rng: Rng, mix: readonly (readonly [string, number])[]): Plan => {
+const pick = (rng: Rng, mix: readonly (readonly [string, number])[], plans: Record<string, Plan> = PLANS): Plan => {
   let r = rng.next() * mix.reduce((n, [, w]) => n + w, 0);
-  for (const [key, w] of mix) if ((r -= w) < 0) return PLANS[key]!;
-  return PLANS[mix[0]![0]]!;
+  for (const [key, w] of mix) if ((r -= w) < 0) return plans[key]!;
+  return plans[mix[0]![0]]!;
 };
 const between = (rng: Rng, [a, b]: readonly [number, number]): number => a + rng.next() * (b - a);
 /** Half-metre steps, so the kit's modules sit evenly and the numbers stay readable. */
@@ -177,4 +177,95 @@ function layOut(): Footprint[] {
 
 /** Every building on Cayo Pilar, appended after the city's (so no earlier building's index, and pane ids, move). */
 export const PILAR_BUILDINGS: readonly Footprint[] = layOut();
+
+/**
+ * The infill (the owner's ask of 2026-12-09, "more buildings to fill the island"): the corners the street frontages
+ * left empty, packed in rows with their own seed, so the town's lots above don't move. Each zone has its own mix and
+ * the side its buildings front onto (the bay, the sea, or the street beside them), since most stand back from a street.
+ */
+interface InfillZone {
+  name: string;
+  area: { west: number; east: number; north: number; south: number };
+  mix: readonly (readonly [string, number])[];
+  /** The face its buildings front onto; 'road' faces each one toward the nearest street. */
+  front: 'n' | 'e' | 's' | 'w' | 'road';
+  /** The least gap between two of the zone's buildings. */
+  gap: number;
+}
+
+const INFILL_PLANS: Record<string, Plan> = {
+  ...PLANS,
+  flats: { kind: 'apartments', w: [16, 24], d: [12, 16], h: [12, 20], gap: [6, 8] },
+  offices: { kind: 'tower', w: [16, 22], d: [14, 18], h: [16, 26], gap: [5, 7] },
+  bayCafe: { kind: 'cafe', w: [10, 14], d: [8, 10], h: [6, 6.5], gap: [3, 5] },
+  smallFlats: { kind: 'apartments', w: [12, 16], d: [10, 13], h: [10, 15], gap: [4, 6] },
+  smallOffices: { kind: 'tower', w: [12, 16], d: [11, 14], h: [14, 20], gap: [4, 6] },
+};
+
+export const PILAR_INFILL_ZONES: readonly InfillZone[] = [
+  // The south-west corner, west of the south shore street's end: an apartment complex round its courtyards.
+  { name: 'Residencias Pilar Sur', area: { west: 300, east: 570, north: 92, south: 170 }, mix: [['flats', 4], ['smallFlats', 3], ['shop', 1]], front: 's', gap: 7 },
+  // The north-west corner between the park and the north frontage street: offices, shops and flats.
+  { name: 'Pilar Norte', area: { west: 300, east: 497, north: -175, south: -118 }, mix: [['offices', 2], ['smallOffices', 2], ['shop', 2], ['smallFlats', 2]], front: 'e', gap: 5 },
+  // The north shore east of the park, behind the north street's lots: a row of cafés looking out over the bay.
+  { name: 'El Malecón', area: { west: 655, east: 975, north: -235, south: -186 }, mix: [['bayCafe', 4], ['shop', 1]], front: 'n', gap: 3 },
+  // The west and east shores beyond the end streets.
+  { name: 'west shore', area: { west: 300, east: 357, north: -118, south: 92 }, mix: [['smallFlats', 3], ['shop', 2], ['cafe', 1]], front: 'e', gap: 4 },
+  { name: 'east shore', area: { west: 948, east: 995, north: -186, south: 236 }, mix: [['smallFlats', 2], ['shop', 2], ['house', 2]], front: 'w', gap: 4 },
+  // Last, the blocks' insides behind the street lots, town-wide: back-lot flats, garages and workshops off the streets.
+  { name: 'back lots', area: { west: 300, east: 995, north: -175, south: 170 }, mix: [['smallFlats', 3], ['garage', 3], ['shop', 1]], front: 'road', gap: 6 },
+];
+
+/** The side of `r` that faces the nearest of `corridors` (by the gap between them). */
+function nearestSide(r: Rect, corridors: readonly Rect[]): 'n' | 'e' | 's' | 'w' {
+  let best = Infinity;
+  let side: 'n' | 'e' | 's' | 'w' = 's';
+  for (const c of corridors) {
+    const across = c.x0 < r.x1 && c.x1 > r.x0;
+    const along = c.z0 < r.z1 && c.z1 > r.z0;
+    const options: [number, 'n' | 'e' | 's' | 'w'][] = [];
+    if (across) options.push([r.z0 - c.z1, 'n'], [c.z0 - r.z1, 's']);
+    if (along) options.push([r.x0 - c.x1, 'w'], [c.x0 - r.x1, 'e']);
+    for (const [gap, s] of options) if (gap >= 0 && gap < best) [best, side] = [gap, s];
+  }
+  return side;
+}
+
+function layOutInfill(): Footprint[] {
+  const rng = createRng(0x1_f111);
+  const corridors = [...CAYO_PILAR_ROADS, SPUR].map(corridor);
+  const town: Rect[] = PILAR_BUILDINGS.map((q) => ({ x0: q.x - q.w / 2, x1: q.x + q.w / 2, z0: q.z - q.d / 2, z1: q.z + q.d / 2 }));
+  const placed: Rect[] = [];
+  const out: Footprint[] = [];
+  const fits = (r: Rect, low: boolean, pad: number): boolean =>
+    onIsland(r) &&
+    !(r.z1 > HIGHWAY_STRIP.north && r.z0 < HIGHWAY_STRIP.south) &&
+    !corridors.some((c) => overlaps(r, c, 1)) &&
+    !PILAR_RESERVED.some((q) => overlaps(r, { x0: q.west, x1: q.east, z0: q.north, z1: q.south }, CLEARANCE)) &&
+    !town.some((q) => overlaps(r, q, CLEARANCE + 1)) &&
+    !placed.some((q) => overlaps(r, q, pad)) &&
+    (low || r.z1 < LOBE_NORTH || r.x1 < LOBE_WEST);
+  // Row by row, 2 m apart, each spot trying a lot both ways round: the shore strips are shallow and ragged.
+  for (const zone of PILAR_INFILL_ZONES) {
+    const { west, east, north, south } = zone.area;
+    for (let z = north; z < south; z += 2) {
+      for (let x = west; x < east; ) {
+        const def = pick(rng, zone.mix, INFILL_PLANS);
+        const [a, c] = [half(between(rng, def.w)), half(between(rng, def.d))];
+        const h = half(between(rng, def.h));
+        const fit = ([[a, c], [c, a]] as const).map(([w, d]): Rect => ({ x0: x, x1: x + w, z0: z, z1: z + d })).find((r) => r.x1 <= east && r.z1 <= south && fits(r, h <= 8, zone.gap));
+        if (fit) {
+          placed.push(fit);
+          const [w, d] = [fit.x1 - fit.x0, fit.z1 - fit.z0];
+          out.push({ id: `pilar-infill-${out.length}`, kind: def.kind, x: x + w / 2, z: z + d / 2, w, d, h, front: zone.front === 'road' ? nearestSide(fit, corridors) : zone.front });
+          x += w + zone.gap;
+        } else x += 2;
+      }
+    }
+  }
+  return out;
+}
+
+/** The infill's buildings, appended after the town's. */
+export const PILAR_INFILL: readonly Footprint[] = layOutInfill();
 
