@@ -18,6 +18,7 @@ import { CAYO_PILAR_NAME } from './world/cayo-pilar';
 import { PILAR_RAMP_VIADUCTS, RAMP_COLUMN, rampColumns } from './world/pilar-ramps';
 import { campStatics } from './world/pilar-camp';
 import { pilarParkStatics } from './world/pilar-park';
+import { pilarPoliceStatics } from './world/pilar-police';
 import { airportTerminalStatics } from './world/airport-terminal';
 import { airportCarParkStatics } from './world/airport-car-park';
 import { airportGroundVehicleStatics } from './world/airport-ground-vehicles';
@@ -372,9 +373,9 @@ export class PhysicsWorld {
         this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: half, z: 0, w: Math.cos(b.yaw / 2) }));
       }
     }
-    // Cayo Pilar's town furniture: Parque Pilar's fountain, monuments, trunks and benches (pilar-park.ts).
+    // Cayo Pilar's town: Parque Pilar's fountain, monuments, trunks and benches (pilar-park.ts), the police station (pilar-police.ts).
     if (layout.lands.some((l) => l.name === CAYO_PILAR_NAME)) {
-      for (const b of pilarParkStatics()) {
+      for (const b of [...pilarParkStatics(), ...pilarPoliceStatics()]) {
         const desc = RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z);
         if (b.ry) desc.setRotation({ x: 0, y: Math.sin(b.ry / 2), z: 0, w: Math.cos(b.ry / 2) });
         this.world.createCollider(desc);
