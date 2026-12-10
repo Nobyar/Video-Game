@@ -765,7 +765,10 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     const s = (await game(a, (g) => g.self))!;
     const c = (await cheetah()) ?? car;
     const d = Math.hypot(s.x - c.x, s.z - c.z);
-    if (d < 4) break;
+    // Close enough is when Use would board the Cheetah. Within 4 m of it, a longer traffic car stopped alongside can be
+    // the nearer by boarding reach (bumper distance), and Use started a carjack on that car instead (CI on PR 125: a
+    // car 3 m off beside the Cheetah 2.5 m off, never boarded), so keep walking in until the Cheetah is the one.
+    if (d < 4 && (await game(a, (g) => (g as unknown as { boardable: number }).boardable)) === c.id) break;
     if (d < best - 1) [best, bestAt] = [d, Date.now()];
     if (Date.now() - bestAt > stall) throw new Error(`A never reached the Cheetah (no closer for ${stall / 1000} s)\n${JSON.stringify({ me: s, car: c })}`);
     // On-foot momentum (#230) carves a sprint's turns wide: sprinting to within 6 m left A circling the car at 4.6 m on
